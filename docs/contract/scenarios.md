@@ -2303,7 +2303,7 @@ A coordinate is `null` unless its `<axis>_state` says it was read or derived; th
 
 The arrows of the drawing that read the row:
 
-- box `bundle` (`oeo:OEO_00020227`), property `dc:acronym`
+- box `bundle` (`oeo:OEO_00020227`), property `dc:acronym`, brick `fact`
 
 ### `at`
 
@@ -3158,7 +3158,7 @@ A coordinate is `null` unless its `<axis>_state` says it was read or derived; th
 
 The arrows of the drawing that read the row:
 
-- box `bundle` (`oeo:OEO_00020227`), property `rdfs:label`
+- box `bundle` (`oeo:OEO_00020227`), property `rdfs:label`, brick `fact`
 
 ### `at`
 

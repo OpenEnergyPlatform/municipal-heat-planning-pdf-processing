@@ -59,6 +59,15 @@ Whether *row* holds a value looked up outside the document
 (`completion.row_of`). Such a row keeps the page of the reading it was
 found with, so its page says nothing of where its value stands.
 
+### looked_up_by_doi
+
+```python
+def looked_up_by_doi(row: dict) -> bool
+```
+
+Whether *row* holds a value of the catalogue's record that a DOI of
+the publication found.
+
 ### read_in_front
 
 ```python
@@ -75,8 +84,10 @@ def in_order(rows: list, front: set, order: list) -> list
 
 The readings of a front field that count: the first of the ways in
 *order* (rule `front_order`) that has any. "front": those read on a
-*front* page, "catalogue": those looked up in the catalogue, "any":
-every one of *rows*.
+*front* page, "catalogue": those looked up in the catalogue,
+"catalogue_doi": those of the catalogue's record a DOI found (first for
+a field of the rule `catalogue_first_fields`), "any": every one of
+*rows*.
 
 ### pick_one
 

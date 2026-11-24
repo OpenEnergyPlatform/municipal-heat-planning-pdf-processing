@@ -39,7 +39,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-from .graphkit import NOT_IN_GRAPH, ttl_literal, ttl_string
+from .graphkit import NOT_IN_GRAPH, ttl_escape, ttl_literal, ttl_string
 
 KINDS = ("object", "condition", "facts", "nodes", "address", "class",
          "evidence", "name", "check", "claims", "value")
@@ -182,8 +182,8 @@ def _fact(call: Call) -> list:
     if value in (None, ""):
         return []
     datatype = call.settings.get("datatype")
-    return [(f'"{value}"^^{datatype}' if datatype else ttl_string(value),
-             value)]
+    return [(f'"{ttl_escape(value)}"^^{datatype}' if datatype
+             else ttl_string(value), value)]
 
 
 def _decimal(call: Call) -> list:

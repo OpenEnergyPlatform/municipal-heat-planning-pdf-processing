@@ -9,19 +9,37 @@ the parameters its front pages do not give: the DOI, the year and, where
 they name no author, the authors. The year is the value, as the parameter
 defines it, and the record keeps the full date.
 
-The record is the first one these keys find, in this order: the DOI the
-corpus index holds for the document (`DocumentMeta.doi` in the run's
-database), the DOI the harvest read, the title the harvest read. The index's DOI goes first because it
-belongs to this very file, while a DOI read off the page can be one the
-paper cites, such as a dataset's. A DOI names one publication, so its
-record is taken as it is; a record the title finds counts only where at
-least two of its authors' family names stand among the authors the harvest
-read, those of the front pages where it read any there, or one where either
-side names one author.
+Where a DOI the publication carries itself finds the record (the one the corpus
+index holds, or one read on its front pages), the fields of the graph rule
+`catalogue_first_fields` (the title, the authors, the year and the DOI) come
+from it whatever the front pages print, and the graph takes them first (owner
+decisions 2026-11-24: a list of authors read off a title page joined people in
+one node, split one into two and kept footnote marks; what the catalogue can
+give is preferred). The record's title is told without markup. Every author the
+record gives carries its OpenAlex id and its ORCID, which the graph compares a
+person of the OEKG with (`known.py`).
+
+A value looked up is a statement about this publication: the record was found
+by its own DOI or title, so the row's work is this publication whatever work
+the row it was found with was read for. A document that prints no title is
+asked by its DOI, where one is known, and its rows stand on the DOI row read,
+else on a row made of the document alone.
+
+The record is the first one these keys find, in this order: the DOI the corpus
+index holds for the document (`DocumentMeta.doi` in the run's database), the
+DOI the harvest read, the title the harvest read. The index's DOI goes first
+because it belongs to this very file, while a DOI read off the page can be one
+the paper cites, such as a dataset's: a DOI read is a key only where its row is
+about this publication, and what its record gives goes first only where it was
+read on a front page. A DOI names one publication, so its record is taken as it
+is; a record the title finds counts only where at least two of its authors'
+family names stand among the authors the harvest read, those of the front pages
+where it read any there, or one where either side names one author.
 
 Such a row is built like a computed one: its quote and its passage are those
 of the read value the record was found with, the printed DOI, else the
-title; the record stands beside it (`catalogue`), and the flag `catalogue`
+title (a title row of this publication where there is one); the record
+stands beside it (`catalogue`), and the flag `catalogue`
 makes it a D (`trust.FLAG_REASONS`). A value the document prints on its
 front pages goes first: a parameter read there, or looked up already, is not
 looked up. One read only elsewhere is, since a chapter on other studies and
@@ -44,6 +62,7 @@ Author: Felix Vossel
 """
 from __future__ import annotations
 
+import html
 import json
 import re
 import sqlite3
@@ -56,7 +75,10 @@ from collections import Counter
 from typing import Callable, Optional
 
 from docpipe import rules
+from docpipe.extraction import fields
+from docpipe.extraction.addressed import THIS_PUBLICATION
 from docpipe.extraction.trust import CATALOGUE
+from docpipe.extraction.verify import TIER_TEXT
 from docpipe.store.schema import readonly_uri
 from profiles.scenarios.front import (front_pages, in_order, looked_up,
                                       read_in_front)
@@ -76,6 +98,9 @@ FIELDS = "id,doi,display_name,publication_date,publication_year,authorships"
 TITLE = "publication_title"
 AUTHOR = "publication_author"
 DOI = "publication_doi"
+# The coordinate that says which work a value is about; a looked-up value
+# is about the publication itself (`addressed.THIS_PUBLICATION`).
+WORK = "work"
 SOURCE = "OpenAlex"
 
 # The keys a record is found by, in the order the rule `catalogue_key_order`
@@ -172,6 +197,30 @@ def authors_of(record: dict) -> list:
             for entry in record.get("authorships") or ()]
 
 
+def people_of(record: dict) -> list:
+    """(name, who the catalogue says it is) for every author of the record
+    that has a name, in the record's order: the OpenAlex id and the ORCID of
+    its own entry, where it has them, what a node of the OEKG is compared
+    with before it is taken for the same person (`known.py`). Each from its
+    own entry, so that two authors of one name keep their own."""
+    out = []
+    for entry in record.get("authorships") or ():
+        author = entry.get("author") or {}
+        name = author.get("display_name") or ""
+        if words(name):
+            out.append((name, {key: author[key] for key in ("id", "orcid")
+                               if author.get(key)}))
+    return out
+
+
+def first_fields() -> tuple:
+    """The fields whose values the catalogue's record gives first where a
+    DOI of the publication found it (graph rule `catalogue_first_fields`),
+    asked for even where the front pages print them."""
+    from docpipe import graphfile
+    return tuple(graphfile.get("catalogue_first_fields", "scenarios") or ())
+
+
 def matched(record: dict, read: list) -> list:
     """The family names of the record's authors that stand among the words
     of the authors the harvest read, each once, in the record's order."""
@@ -245,9 +294,34 @@ def _one(value) -> list:
     return [value] if value else []
 
 
+# A tag of the markup a catalogue writes a title with, by its form: a name
+# right after "<" or "</", attributes only as name="value", closed by ">" or
+# "/>". "x<y and y>z" and "1 < 2" are no tags; a pair of signs that encloses
+# exactly this form ("a<b>c") reads as one.
+_TAG = re.compile(
+    r"""</?([A-Za-z][\w:.-]*)"""
+    r"""(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>=]+))*\s*/?>""")
+# The tags that break a line: a space stands for them, nothing for the others
+# (CO<sub>2</sub> is CO2).
+_BREAKS = ("br", "p", "div", "li", "tr", "td", "th")
+
+
+def title_of(record: dict) -> Optional[str]:
+    """The record's title as text: its HTML entities unescaped, then its
+    markup tags removed (`_TAG`; a tag that breaks a line leaves a space),
+    and every run of space one space. Unescaped first, so that markup the
+    catalogue holds escaped goes as well. None where it has none."""
+    text = html.unescape(str(record.get("display_name") or ""))
+    text = _TAG.sub(
+        lambda tag: " " if tag.group(1).lower() in _BREAKS else "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text or None
+
+
 # The parameters a record can fill, each with the values it takes from it;
 # the rule `catalogue_fills` says which of them it does.
-FILLED = {DOI: lambda record: _one(doi_of(record)),
+FILLED = {TITLE: lambda record: _one(title_of(record)),
+          DOI: lambda record: _one(doi_of(record)),
           "publication_date": lambda record: _one(year_of(record)),
           AUTHOR: lambda record: [name for name in authors_of(record)
                                   if words(name)]}
@@ -266,8 +340,17 @@ def evidence(record: dict, key: tuple, hit: list) -> dict:
 def row_of(anchor: dict, uri: str, value: str, record: dict, key: tuple,
            hit: list) -> dict:
     """A looked-up value in the shape of the read row it was found with:
-    its quote and its passage, the record beside it."""
+    its quote and its passage, the record beside it. The row is about this
+    publication whatever work the anchor was read for, since the record was
+    found by this publication's own key: its work is this publication, a
+    coordinate decided by rule, and carries none of the anchor's evidence for
+    its work."""
     row = dict(anchor)
+    for name in [name for name in row
+                 if name == WORK or name.startswith(f"{WORK}_")]:
+        del row[name]
+    row[WORK] = THIS_PUBLICATION
+    row[f"{WORK}_state"] = fields.DERIVED
     row.update(parameter=uri, value=value, value_raw=value,
                flags=[flag for flag in anchor.get("flags") or ()
                       if flag in rules.get("catalogue_inherited_flags",
@@ -304,13 +387,18 @@ def complete(report, spec, *, fetch: Optional[Callable] = None,
              catalogue_doi: Optional[str] = None,
              db=None) -> Optional[dict]:
     """Fill what the document's front pages leave open of DOI, year and
-    authors from its catalogue record. *catalogue_doi* is the DOI the corpus
+    authors from its catalogue record, and give the fields of the graph rule
+    `catalogue_first_fields` from it whatever the front pages print, where
+    a DOI of the publication finds it (the one the corpus index holds, or
+    one read on a front page); an author so given carries who the catalogue
+    says it is (`people_of`). *catalogue_doi* is the DOI the corpus
     index holds for the document; where it is not given, it is read from
     *db*, the run's database. What it came to, for the trace, or None where
     nothing was open."""
     known = {parameter.uri for parameter in spec.parameters}
     front = front_pages([row for row in report.tuples
-                         if row.get("parameter") == TITLE])
+                         if row.get("parameter") == TITLE
+                         and not looked_up(row)])
 
     def given(uri: str) -> bool:
         """Whether a front page gave *uri*, or the catalogue was asked."""
@@ -319,28 +407,58 @@ def complete(report, spec, *, fetch: Optional[Callable] = None,
             or any(looked_up(row) for row in rows)
     wanted = [uri for uri in rules.get("catalogue_fills", "scenarios")
               if uri in FILLED and uri in known and not given(uri)]
-    if not wanted:
+    # Asked for even where a front page printed them, once: only where the
+    # catalogue was not asked for them already (owner decision 2026-11-24).
+    first = [uri for uri in first_fields()
+             if uri in FILLED and uri in known and uri not in wanted
+             and not any(looked_up(row) for row in report.tuples
+                         if row.get("parameter") == uri)]
+    if not wanted and not first:
         return None
 
     def rows_of(uri: str) -> list:
         return [row for row in report.tuples if row.get("parameter") == uri
                 and isinstance(row.get("value"), str) and row["value"].strip()]
 
-    title_row = _most_read(in_order(rows_of(TITLE), front))
-    # Without a title the graph has no node to put a value on.
-    if title_row is None:
+    def own(uri: str, rows: list) -> list:
+        """The rows of *rows* that are about this publication, as the graph
+        takes them (`fields.in_parameter`, which knows the entry by its
+        name as a reading writes it and by its key)."""
+        field = spec.by_uri.get(uri)
+        return [row for row in rows
+                if field is not None and fields.in_parameter(field, row)]
+
+    # The title the catalogue gave is no title read, and none to anchor on.
+    titles = [row for row in rows_of(TITLE) if not looked_up(row)]
+    # A row about another work is no anchor of this publication's values,
+    # where one is about it.
+    title_row = _most_read(in_order(own(TITLE, titles) or titles, front))
+    if catalogue_doi is None and db is not None:
+        catalogue_doi = _index_doi_in(db, report.document_id)
+    # A key to the record is a DOI of this publication: never one read for
+    # a work it cites, whose record would be taken for its own; and not one
+    # the catalogue gave, whose record was found by the title and asked by
+    # that DOI would count as found by one.
+    doi_row = _most_read(in_order(own(DOI, [
+        row for row in rows_of(DOI)
+        if bare_doi(row["value"]) and not looked_up(row)]), front))
+    index_doi = bare_doi(catalogue_doi)
+    # Without a title the graph has no node to put a value on, unless a DOI
+    # finds the record that gives it one.
+    if title_row is None and not index_doi and doi_row is None:
         return {"outcome": "no_title", "open": wanted}
     if offline():
         return {"outcome": "offline", "open": wanted}
-    if catalogue_doi is None and db is not None:
-        catalogue_doi = _index_doi_in(db, report.document_id)
-    doi_row = _most_read(in_order([row for row in rows_of(DOI)
-                                   if bare_doi(row["value"])], front))
-    index_doi = bare_doi(catalogue_doi)
-    offered = {BY_INDEX_DOI: ((index_doi, title_row) if index_doi else None),
+    # The row a looked-up value stands on: the title read; else the DOI read;
+    # else a row made of the document alone.
+    anchor_row = title_row if title_row is not None else (
+        doi_row if doi_row is not None else
+        {"tier": TIER_TEXT, "provenance": {"document_id": report.document_id}})
+    offered = {BY_INDEX_DOI: ((index_doi, anchor_row) if index_doi else None),
                BY_READ_DOI: ((bare_doi(doi_row["value"]), doi_row)
                              if doi_row is not None else None),
-               BY_TITLE: (title_row["value"], title_row)}
+               BY_TITLE: ((title_row["value"], title_row)
+                          if title_row is not None else None)}
     keys = []
     for kind in rules.get("catalogue_key_order", "scenarios"):
         if offered.get(kind) is None:
@@ -351,9 +469,25 @@ def complete(report, spec, *, fetch: Optional[Callable] = None,
                                     for k in keys if k[0] != BY_TITLE):
             continue
         keys.append((kind, value, row))
-    read = [row.get("value") for row in in_order(
-        [row for row in report.tuples if row.get("parameter") == AUTHOR],
-        front)]
+    def its_own(kind: str, row: dict) -> bool:
+        """Whether a record this key finds is the publication's beyond
+        doubt, so that what it gives goes first: found by the DOI the
+        corpus index holds, or by a DOI of the publication read on one of
+        its front pages. A title only narrows it down, and a DOI read
+        further in may be one of a work the text cites."""
+        return kind == BY_INDEX_DOI or (
+            kind == BY_READ_DOI and bool(read_in_front([row], front)))
+
+    if not any(its_own(kind, row) for kind, _, row in keys):
+        first = []
+        if not wanted:
+            return None
+    # The authors a record the title finds is matched against are those of
+    # this publication, where it names any.
+    authors = [row for row in report.tuples
+               if row.get("parameter") == AUTHOR]
+    read = [row.get("value")
+            for row in in_order(own(AUTHOR, authors) or authors, front)]
 
     record = key = anchor = None
     try:
@@ -380,13 +514,22 @@ def complete(report, spec, *, fetch: Optional[Callable] = None,
             and not accepted(record, read)):
         return {"outcome": "authors", "open": wanted, "id": record.get("id"),
                 "matched": hit}
+    if not its_own(key[0], anchor):
+        first = []
     taken = []
-    for uri in wanted:
-        values = FILLED[uri](record)
-        for value in values:
-            report.tuples.append(row_of(anchor, uri, value, record, key, hit))
-        if values:
+    for uri in wanted + first:
+        given = (people_of(record) if uri == AUTHOR
+                 else [(value, None) for value in FILLED[uri](record)])
+        for value, person in given:
+            row = row_of(anchor, uri, value, record, key, hit)
+            if person is not None:
+                row["catalogue"]["person"] = person
+            report.tuples.append(row)
+        if given:
             taken.append(uri)
+    # Open is what the front pages left open and the record did not give; a
+    # field the catalogue only went first for was never open.
     return {"outcome": "taken" if taken else "empty", "filled": taken,
             "open": [uri for uri in wanted if uri not in taken],
+            "first": [uri for uri in first if uri in taken],
             "id": record.get("id"), "key": key[0], "matched": hit}

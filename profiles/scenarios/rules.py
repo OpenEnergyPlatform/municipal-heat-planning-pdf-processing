@@ -259,4 +259,36 @@ GRAPH = (
          decided="2026-11-05",
          where="profiles/scenarios/front.py, profiles/scenarios/kg.py",
          title="Fields won by front-page readings"),
+    rule("oekg_bundles_address", "graph", "Nodes the OEKG already holds",
+         "text",
+         "Where the OEKG lists its scenario bundles publicly, each with its "
+         "organisations, funders, study reports and authors. The graph "
+         "calls a node the OEKG already holds by the OEKG's address where it "
+         "is surely the same one, and gives no bundle an acronym a bundle "
+         "there has for another publication. Empty: nothing is compared.",
+         empty=True, decided="2026-11-24",
+         where="profiles/scenarios/known.py",
+         title="Where the OEKG lists its bundles"),
+    rule("oekg_own_mark", "graph", "Nodes the OEKG already holds", "text",
+         "How the acronym of a bundle ends that this graph's harvest loaded "
+         "into the OEKG before and nobody has checked yet. Such a bundle is "
+         "this graph's own earlier writing and is not compared with. Empty: "
+         "every bundle there is compared with.",
+         empty=True, decided="2026-11-24",
+         where="profiles/scenarios/known.py (own)",
+         title="Mark of the harvest's own bundles"),
+    rule("oekg_kept_hours", "graph", "Nodes the OEKG already holds",
+         "number",
+         "For how many hours the list read from the OEKG is used again "
+         "before it is read anew. Where the OEKG cannot be reached, the "
+         "list kept last is used whatever its age. 0: read it every time.",
+         least=0, decided="2026-11-24",
+         where="profiles/scenarios/known.py (snapshot)",
+         title="Hours a read list is used"),
+    rule("oekg_timeout_s", "graph", "Nodes the OEKG already holds",
+         "number",
+         "The seconds the OEKG is waited for per request when its list is "
+         "read.", least=1,
+         where="profiles/scenarios/known.py (fetch)",
+         title="Time limit per request to the OEKG"),
 ) + FRONT_RULES + READINGS

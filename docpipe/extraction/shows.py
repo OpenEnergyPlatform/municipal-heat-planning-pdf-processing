@@ -187,6 +187,20 @@ def _field(req, value, spec):
     return OMIT
 
 
+def _field_example(req, value, spec):
+    """The example the spec gives of the field: a line as a document prints
+    it and the values it gives (`addressed.field_example`), where the rule
+    `field_example` shows it in the request's step; nothing where the rule
+    is off, the field is no field of the spec or the spec gives none."""
+    from .addressed import field_example
+    if not rules.get("field_example"):
+        return OMIT
+    parameter = (value.parameter if type(value).__name__ == "FieldItem"
+                 else value)
+    example = field_example(parameter) if parameter is not None else None
+    return OMIT if example is None else example
+
+
 def _list(req, value, spec):
     """The entries a value of the field is chosen from, numbered."""
     if type(value).__name__ == "FieldItem":
@@ -722,6 +736,11 @@ SHOWS: dict = {
     "field": ("the field and what it means",
               "The name of a field of the Spec and what a value of it is "
               "(rule field_text: in short or whole).", _field),
+    "field_example": ("the field's example",
+                      "The example the Spec gives of the field: a line as a "
+                      "document prints it and the values it gives (rule "
+                      "field_example); nothing where the rule is off.",
+                      _field_example),
     "list": ("the field's list",
              "The entries a value of the field is chosen from, numbered, "
              "with what each means where the list is short.", _list),

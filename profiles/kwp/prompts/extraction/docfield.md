@@ -8,9 +8,11 @@ Nenne jede gezeigte Zeile, die einen Wert des Felds unter "field" sagt, unter "q
 * Vor jeder Zeile steht ihre Adresse mit dem Buchstaben ihres Blocks. Eine Zeile, die "|" teilt, hat Zellen, ab 1 gezählt, wo immer sie steht: A19.2 ist die zweite Zelle der Zeile A19.
 * Worte, die nur benennen, worum es im Feld geht, etwa ein Titel oder eine Überschrift, die das Thema der Zeilen darunter nennt, sind kein Wert.
 <!-- way: answer_with=address -->
-* "words" sind die Worte des Werts, wie die Zeile sie druckt, Zeichen für Zeichen. Geht eine Angabe über mehrere Zeilen, reicht "at" von der ersten bis zur letzten, etwa A3-A5.
+* "words" ist der Wert allein, sauber geschrieben: Lass Fußnotenzeichen und den Text davor und danach weg, und schreibe ein am Zeilenende getrenntes Wort als ein Wort. Aus der Zeile „Auftragnehmer: Ingenieurbüro Muster- mann1, Bearbeitung: Dr. A. Beispiel“ ist der Wert „Ingenieurbüro Mustermann“. Füge kein Wort hinzu und ändere keinen Buchstaben.
+* Geht ein Wert in der nächsten Zeile weiter, etwa ein Name am Zeilenende, lies ihn ganz: "at" reicht dann von seiner ersten bis zu seiner letzten Zeile, etwa A3-A4.
 <!-- way: answer_with=quote -->
-* "words" sind die Worte des Werts, wie die Zeile sie druckt, Zeichen für Zeichen. Geht eine Angabe über mehrere Zeilen, steht unter "quote" der Text aller dieser Zeilen, ohne ihre Adressen.
+* "words" ist der Wert allein, sauber geschrieben: Lass Fußnotenzeichen und den Text davor und danach weg, und schreibe ein am Zeilenende getrenntes Wort als ein Wort. Aus der Zeile „Auftragnehmer: Ingenieurbüro Muster- mann1, Bearbeitung: Dr. A. Beispiel“ ist der Wert „Ingenieurbüro Mustermann“. Füge kein Wort hinzu und ändere keinen Buchstaben.
+* Geht ein Wert in der nächsten Zeile weiter, etwa ein Name am Zeilenende, lies ihn ganz: unter "quote" steht dann der Text aller seiner Zeilen, ohne ihre Adressen.
 <!-- /way -->
 * Mehrere Werte, etwa zwei Organisationen, sind mehrere Einträge.
 
@@ -18,6 +20,9 @@ Antworte mit genau einem JSON-Objekt in einer Zeile, ohne Text oder Codeblock da
 {{example}}
 Wo keine Zeile einen druckt, in dieser Form:
 {{nothing}}
+
+<!-- with: example -->
+"example" zeigt eine Zeile aus einem anderen Plan und die Werte, die sie ergibt. Bei einem Feld mit Liste steht jeder Wert mit dem Namen des Eintrags, den seine Worte meinen ("entry_name"); deine Antwort nennt die Nummer des Eintrags.
 
 <!-- with: list -->
 "list" nennt die Einträge, die ein Wert dieses Felds sein kann, jeden unter seiner Nummer. "entry" ist die Nummer des Eintrags, den die Worte eines Werts meinen, nach der Bedeutung, nicht nach der Schreibweise: der genaueste Eintrag, den die Worte tragen, 0 wenn keiner passt. Nennt "list" Gruppen von Einträgen, ist "entry" die Nummer der Gruppe.

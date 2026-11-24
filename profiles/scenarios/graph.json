@@ -32,7 +32,17 @@
       "trust",
       "contested"
     ],
-    "corroborated_by_place": true
+    "corroborated_by_place": true,
+    "catalogue_first_fields": [
+      "publication_title",
+      "publication_author",
+      "publication_date",
+      "publication_doi"
+    ],
+    "oekg_bundles_address": "https://openenergyplatform.org/api/v0/scenario-bundles/",
+    "oekg_own_mark": " [harvest]",
+    "oekg_kept_hours": 24,
+    "oekg_timeout_s": 60
   },
   "map": {
     "prefixes": {
@@ -52,6 +62,41 @@
         }
       ],
       "front_pages": "publication_title",
+      "facts": {
+        "preset": "bundle_facts",
+        "python": "def run(call):\n    \"\"\"What the document's bundle is called: its name, the first of the\n    fields of label_from the publication gives (the study's name as printed,\n    else the title); its acronym, the printed one (acronym_from) where no\n    other bundle has it, else with the first author and the year, else the\n    first author and the year, a letter against a collision; and what its\n    scenarios' addresses start with, the DOI, else the title.\"\"\"\n    return kg.bundle_facts(call.doc, call.settings)\n",
+        "settings": {
+          "label_from": [
+            "study_project_name",
+            "publication_title"
+          ],
+          "acronym_from": "study_acronym",
+          "particles": [
+            "van",
+            "von",
+            "der",
+            "den",
+            "de",
+            "del",
+            "della",
+            "di",
+            "da",
+            "du",
+            "dos",
+            "das",
+            "do",
+            "la",
+            "le",
+            "ten",
+            "ter",
+            "zu"
+          ],
+          "shared": "{acronym} {author}{year}",
+          "alone": "{author}{year}",
+          "letters": "abcdefghijklmnopqrstuvwxyz",
+          "against_oekg": true
+        }
+      },
       "check": [
         {
           "preset": "crawl_crosscheck",
@@ -113,7 +158,6 @@
           "folder": "",
           "key": "scenariobundle",
           "from": [
-            "study_project_name",
             "publication_doi",
             "publication_title"
           ],
@@ -143,12 +187,13 @@
           "folder": "scenario",
           "key": "scenariofactsheet",
           "from": [
-            "publication_title",
+            "@fact:publication",
             "@name"
           ],
           "fold": true
         },
-        "uuid": "oeo:OEO_00390095"
+        "uuid": "oeo:OEO_00390095",
+        "required": true
       },
       {
         "id": "author",
@@ -156,12 +201,13 @@
         "count": "per_distinct",
         "of": "publication_author",
         "address": {
-          "folder": "",
-          "key": "author",
-          "from": [
-            "@name"
-          ],
-          "fold": true
+          "preset": "known_node",
+          "python": "def run(call):\n    \"\"\"The node the OEKG already holds where it is surely this one: an\n    organisation or a funder of exactly this name and no other of it, a\n    person with the same family name and the same identity in the catalogue.\n    Else the address made of the name.\"\"\"\n    return kg.known_node(call)\n",
+          "settings": {
+            "kind": "person",
+            "folder": "",
+            "key": "author"
+          }
         }
       },
       {
@@ -170,12 +216,13 @@
         "count": "per_distinct",
         "of": "study_organisation",
         "address": {
-          "folder": "",
-          "key": "organisation",
-          "from": [
-            "@name"
-          ],
-          "fold": true
+          "preset": "known_node",
+          "python": "def run(call):\n    \"\"\"The node the OEKG already holds where it is surely this one: an\n    organisation or a funder of exactly this name and no other of it, a\n    person with the same family name and the same identity in the catalogue.\n    Else the address made of the name.\"\"\"\n    return kg.known_node(call)\n",
+          "settings": {
+            "kind": "organisation",
+            "folder": "",
+            "key": "organisation"
+          }
         }
       },
       {
@@ -184,12 +231,13 @@
         "count": "per_distinct",
         "of": "study_funder",
         "address": {
-          "folder": "",
-          "key": "funder",
-          "from": [
-            "@name"
-          ],
-          "fold": true
+          "preset": "known_node",
+          "python": "def run(call):\n    \"\"\"The node the OEKG already holds where it is surely this one: an\n    organisation or a funder of exactly this name and no other of it, a\n    person with the same family name and the same identity in the catalogue.\n    Else the address made of the name.\"\"\"\n    return kg.known_node(call)\n",
+          "settings": {
+            "kind": "funder",
+            "folder": "",
+            "key": "funder"
+          }
         }
       },
       {
@@ -231,7 +279,7 @@
         "first_in_file": "skip_other",
         "evidence": true,
         "label": "label",
-        "note": "Mints the study report, named by its DOI where one is read, else by its title, and written only where its title is read. Where no project name was read the DOI, else the title, also keys the bundle's IRI, never its label; the title is half of every scenario factsheet's IRI."
+        "note": "Mints the study report, named by its DOI where one is read, else by its title, and written only where its title is read. The bundle is named the same way, and every scenario factsheet by it and its own name."
       },
       {
         "from": "report",
@@ -266,19 +314,27 @@
         "from": "study_project_name",
         "to": "bundle",
         "property": "rdfs:label",
-        "pick": "one_reading",
+        "brick": "fact",
+        "settings": {
+          "fact": "bundle_label"
+        },
         "single": true,
         "first_in_file": "skip_other",
         "label": "label",
-        "note": "Mints the bundle and labels it with the study's name the document prints. Where it prints none the bundle has no label and the publication's DOI, else its title, keys its IRI."
+        "note": "Writes the document's fact bundle_label: the study's name as the publication prints it, else the publication's title, also where no name is read. The bundle's IRI is its publication's: the DOI, else the title."
       },
       {
         "from": "study_acronym",
         "to": "bundle",
         "property": "dc:acronym",
-        "pick": "one_reading",
+        "brick": "fact",
+        "settings": {
+          "fact": "bundle_acronym"
+        },
         "single": true,
-        "first_in_file": "skip_other"
+        "first_in_file": "skip_other",
+        "label": "acronym",
+        "note": "Writes the document's fact bundle_acronym, also where none is printed: the printed acronym where no other bundle has it, else with the first author and the year, else the first author and the year, a letter against a collision."
       },
       {
         "from": "publication_abstract",

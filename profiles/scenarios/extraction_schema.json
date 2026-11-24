@@ -490,7 +490,7 @@
      "parameter": {
       "const": "publication_abstract",
       "description": "Spec parameter: Abstract.",
-      "x-description-source": "A summary of this document and its study, word for word and complete as the document prints it. Do not write a summary of your own.",
+      "x-description-source": "A summary of this publication and its study, as the publication prints it.",
       "x-question": "WHICH field is this value? Decide by what the source says about it: the label, the unit and the heading of the section. Quote the place it follows from."
      },
      "parameter_link_quote": {
@@ -930,7 +930,7 @@
      "parameter": {
       "const": "publication_author",
       "description": "Spec parameter: Author.",
-      "x-description-source": "An author of this document, one tuple each, spelled as the document prints it: whoever wrote this document. Never the authors or the publisher of a study, report or article the document cites, presents or compares.",
+      "x-description-source": "An author is an agent that creates or has created written work: whoever wrote this publication.",
       "x-question": "WHICH field is this value? Decide by what the source says about it: the label, the unit and the heading of the section. Quote the place it follows from."
      },
      "parameter_link_quote": {
@@ -1376,7 +1376,7 @@
      "parameter": {
       "const": "publication_date",
       "description": "Spec parameter: Publication year.",
-      "x-description-source": "The year this document was published in, four digits and exactly as it stands in the document. Not the year of the data, not a year projected in the text, and never the year of a study, report or article the document cites, presents or compares.",
+      "x-description-source": "The publication date of this publication: the year it was published in.",
       "x-question": "WHICH field is this value? Decide by what the source says about it: the label, the unit and the heading of the section. Quote the place it follows from."
      },
      "parameter_link_quote": {
@@ -1817,7 +1817,7 @@
      "parameter": {
       "const": "publication_doi",
       "description": "Spec parameter: DOI.",
-      "x-description-source": "The Digital Object Identifier of this document. Only the DOI itself, without the prefix doi: and without the URL before it. Never the DOI of a study, report, article or dataset the document cites, presents, compares or uses.",
+      "x-description-source": "The DOI (digital object identifier) of this publication.",
       "x-question": "WHICH field is this value? Decide by what the source says about it: the label, the unit and the heading of the section. Quote the place it follows from."
      },
      "parameter_link_quote": {
@@ -2257,7 +2257,7 @@
      "parameter": {
       "const": "publication_title",
       "description": "Spec parameter: Publication title.",
-      "x-description-source": "The title of this document, the study report: the whole title as the document prints it. Only this document's own title, never that of a study, report or article it cites, presents or compares.",
+      "x-description-source": "The title of this publication, the whole title.",
       "x-question": "WHICH field is this value? Decide by what the source says about it: the label, the unit and the heading of the section. Quote the place it follows from."
      },
      "parameter_link_quote": {
@@ -5411,7 +5411,7 @@
      "parameter": {
       "const": "study_acronym",
       "description": "Spec parameter: Project acronym.",
-      "x-description-source": "The short name (acronym) of the study this document reports on, as the document prints it.",
+      "x-description-source": "The short name (acronym) of the study this publication reports on.",
       "x-question": "WHICH field is this value? Decide by what the source says about it: the label, the unit and the heading of the section. Quote the place it follows from."
      },
      "parameter_link_quote": {
@@ -5713,6 +5713,7 @@
     "type": "object",
     "x-kg": [
      {
+      "brick": "fact",
       "class": "oeo:OEO_00020227",
       "property": "dc:acronym",
       "to": "bundle"
@@ -5851,7 +5852,7 @@
      "parameter": {
       "const": "study_descriptor",
       "description": "Spec parameter: Topic keyword.",
-      "x-description-source": "A keyword that describes the study, chosen from value_classes. These are the keywords the OEKG allows for a study; the spellings beside them come from the ontology itself. 'none of these keywords' means the text names a topic of the study but no keyword covers it; that is a finding and is counted. value_raw takes the document's wording. One tuple per keyword; a study may carry several.",
+      "x-description-source": "A keyword that describes the study this publication reports on.",
       "x-question": "WHICH field is this value? Decide by what the source says about it: the label, the unit and the heading of the section. Quote the place it follows from."
      },
      "parameter_link_quote": {
@@ -6593,7 +6594,7 @@
      "parameter": {
       "const": "study_funder",
       "description": "Spec parameter: Funder.",
-      "x-description-source": "A funder of the work: a body that supports it by giving money. Only who pays, not who contributed to the content.",
+      "x-description-source": "A funder is a sponsor that supports by giving money: who paid for the work of this publication.",
       "x-question": "WHICH field is this value? Decide by what the source says about it: the label, the unit and the heading of the section. Quote the place it follows from."
      },
      "parameter_link_quote": {
@@ -7039,7 +7040,7 @@
      "parameter": {
       "const": "study_organisation",
       "description": "Spec parameter: Involved organisation.",
-      "x-description-source": "An organisation in which this document was created, one tuple per organisation, spelled as in the document.",
+      "x-description-source": "An organisation in which this publication was created.",
       "x-question": "WHICH field is this value? Decide by what the source says about it: the label, the unit and the heading of the section. Quote the place it follows from."
      },
      "parameter_link_quote": {
@@ -7485,7 +7486,7 @@
      "parameter": {
       "const": "study_project_name",
       "description": "Spec parameter: Project name.",
-      "x-description-source": "The name of the study this document reports on, as the document prints it. A study is a project with the goal to methodologically investigate something. The title of this document is the report's, not the study's name.",
+      "x-description-source": "The name of the study this publication reports on. A study is a project with the goal to methodologically investigate something. The title of this publication is the report's, not the study's name.",
       "x-question": "WHICH field is this value? Decide by what the source says about it: the label, the unit and the heading of the section. Quote the place it follows from."
      },
      "parameter_link_quote": {
@@ -7787,6 +7788,7 @@
     "type": "object",
     "x-kg": [
      {
+      "brick": "fact",
       "class": "oeo:OEO_00020227",
       "property": "rdfs:label",
       "to": "bundle"
@@ -7925,7 +7927,7 @@
      "parameter": {
       "const": "study_sector",
       "description": "Spec parameter: Covered sector.",
-      "x-description-source": "A sector the study covers, chosen from value_classes. These are the sectors the OEKG allows for this field; many belong to a particular sector division and carry its name in front (CRF, KSG, NC/BR, RED). Take the most specific class the text supports. 'none of these sectors' means the text names a sector that none of the classes matches. value_raw takes the document's wording. One tuple per sector.",
+      "x-description-source": "A sector the study covers. A sector is a subdivision of a system.",
       "x-question": "WHICH field is this value? Decide by what the source says about it: the label, the unit and the heading of the section. Quote the place it follows from."
      },
      "parameter_link_quote": {
@@ -9293,7 +9295,7 @@
      "parameter": {
       "const": "study_sector_division",
       "description": "Spec parameter: Sector division.",
-      "x-description-source": "A sector division the study is based on, chosen from value_classes: a specific way to subdivide a system, such as the CRF of the IPCC guidelines for national greenhouse gas inventories, NACE, an energy balance, the annex of the German Climate Protection Act (KSG) or the study's own list of sectors. A sector itself is no division. Take the most specific entry the text supports: 'CRF sectors (IPCC 2006)' for the 2006 Guidelines or CRF tables from 2015 on, 'CRF sectors (IPCC 1996)' for the Revised 1996 Guidelines or CRF tables until 2014, 'CRF sector division' for the CRF without its version. A division no narrower entry matches, such as a model's own sectors or the study's own list of sectors, is 'sector division'. value_raw takes the document's wording of the division. One tuple per division.",
+      "x-description-source": "A sector division the study is based on. A sector division is a specific way to subdivide a system; the study's own list of sectors can be one.",
       "x-question": "WHICH field is this value? Decide by what the source says about it: the label, the unit and the heading of the section. Quote the place it follows from."
      },
      "parameter_link_quote": {
@@ -9928,7 +9930,7 @@
      "parameter": {
       "const": "study_technology",
       "description": "Spec parameter: Covered technology.",
-      "x-description-source": "A technology the study covers, chosen from value_classes. These are the technology classes the OEKG allows for this field. Take the most specific class the text supports: where it says offshore wind, that is 'offshore wind power technology' and not merely 'wind power technology'. 'none of these technologies' means the text names a technology that none of the classes matches; that is a finding and is counted. value_raw takes the document's wording. One tuple per technology.",
+      "x-description-source": "A technology the study covers. A technology describes how to combine artificial objects or other material entities and processes in a specific way.",
       "x-question": "WHICH field is this value? Decide by what the source says about it: the label, the unit and the heading of the section. Quote the place it follows from."
      },
      "parameter_link_quote": {

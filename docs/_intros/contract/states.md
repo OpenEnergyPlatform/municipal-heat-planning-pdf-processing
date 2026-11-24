@@ -34,7 +34,11 @@ where no request read the coordinate (`fields.derives`, `surveyed.derive_left`
 once the coordinates were asked, owner decision 2026-11-07); a coordinate
 asked and left open loses its answer, quote and state to it. The years between
 the first and the last year of a span the plan states are `derived` too, from the
-span (`reading.span_rows`). Which parameter a row belongs to is a separate
+span (`reading.span_rows`), and so is the work of a value the scenarios profile
+looked up in the catalogue: the record was found by the publication's own key, so
+the value is about this publication by rule (`completion.row_of`). A coordinate
+with an entry a value must have (`keep`) counts a `derived` entry like one read
+(`fields.kept`). Which parameter a row belongs to is a separate
 decision, `derive_parameter`; in this flow nobody asks it: a row is read
 for the one field its request names, and the fold writes its `parameter_state` as
 `derived` (`pipeline.fold_claims`, owner decision 2026-11-05). `out_of_slice` is

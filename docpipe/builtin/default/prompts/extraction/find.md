@@ -4,7 +4,7 @@ Name every value of the field under "field" that the lines under "passage" print
 Name every value of the field under "field" that the lines under "passage" print, each with its line, character for character, and its words.
 <!-- /way -->
 
-* Each line starts with its address. A line that "|" divides has cells, counted from 1, wherever it stands: in "12 | Oslo | 2030 | 4.2 |" the cell 12.4 is "4.2". A table's title, head and the notes under it stand in every piece of it under the same addresses, an indented row with the rows it stands under, and so does a figure's caption.
+* Each line starts with its address. A line that "|" divides has cells, counted from 1, wherever it stands: in "12 | Oslo | 2030 | 4.2 |" the cell 12.3 is "4.2". A table's title, head and the notes under it stand in every piece of it under the same addresses, an indented row with the rows it stands under, and so does a figure's caption.
 * A value is what the field means ("means"), as this document states it for itself.
 * Words that only name what the field is about, such as a heading that names the topic of the lines below it, are no value of it.
 <!-- way: find_again_way=same -->
@@ -12,10 +12,11 @@ Name every value of the field under "field" that the lines under "passage" print
 * This is a second reading of these lines. Name every value of the field the lines print, also where you are unsure it belongs to the field; what no line prints stays no value.
 <!-- /way -->
 <!-- way: answer_with=address -->
-* "at" is the value's cell where it stands in a line with cells, else its line; where a value runs over several lines, from the first to the last, such as 4-6. "words" are the value as the line prints it, character for character.
+* "at" is the value's cell where it stands in a line with cells, else its line; where a value goes on in the next line, read it whole, from its first line to its last, such as 4-6.
 <!-- way: answer_with=quote -->
-* "quote" is the value's line, character for character, without the address before it; where a value runs over several lines, the text of all of them. "words" are the value as the line prints it, character for character.
+* "quote" is the value's line, character for character, without the address before it; where a value goes on in the next line, read it whole: the text of all its lines.
 <!-- /way -->
+* "words" are the value alone, written cleanly: leave out footnote marks and the text around the value, and write a word that a line end splits as one word. From the line "Jane Q. Doe1,* and John Smi- th2 are with" the values are "Jane Q. Doe" and "John Smith". Add no word and change no letter; a number stays as the line prints it.
 * Name each value once, several of one line each on its own.
 
 Answer with exactly one JSON object on one line, with no text or code block before or after it. No Backticks! Where lines print values, in this form:

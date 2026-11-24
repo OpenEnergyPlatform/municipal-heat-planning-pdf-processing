@@ -261,6 +261,155 @@ def quote_in(source: str, quote: str) -> bool:
     return flat(quote) in flat(source)
 
 
+# -- an answer that leaves something out of its line --------------------------
+
+# What a line may print inside a word of an answer without it being part of
+# the word: what is neither a letter nor a digit. The hyphen and the space a
+# line end left in a word, an accent the text layer tore off its letter.
+_INSIDE = r"[\W_]*?"
+# A number of an answer is a whole number of the line, not a piece of a
+# longer one: no digit stands right before or after it, and none with a
+# point or a comma between.
+_NUMBER_STARTS = r"(?<!\d)(?<!\d[.,])"
+_NUMBER_ENDS = r"(?!\d)(?![.,]\d)"
+# The signs a number is printed with: one right before its first digit is
+# part of the number (owner decision 2026-11-01).
+_SIGNS = "+-−–"
+_LETTER = re.compile(r"[^\W\d_]")
+
+
+def _plain(text: str) -> tuple:
+    """(*text* as `left_out` compares it, the place in *text* each of its
+    characters stands at): every letter without its accents, and folded
+    unless the rule `match_case` says case counts. An accent counts for
+    nothing on either side: the one a text layer tore off its letter is
+    found only so."""
+    keep = rules.get("match_case")
+    chars, places = [], []
+    for at, char in enumerate(text):
+        for part in unicodedata.normalize("NFKD", char):
+            if unicodedata.combining(part):
+                continue
+            for one in (part if keep else part.casefold()):
+                chars.append(one)
+                places.append(at)
+    return "".join(chars), places
+
+
+def _word_pattern(word: str) -> Optional[str]:
+    """The pattern of one word of an answer: its letters and digits in
+    their order. Between two of them the line may print what is neither
+    (`_INSIDE`), and the word may print such a sign the line does not. Not
+    so between two digits: there the line prints exactly what the word
+    prints, so that a number stays the number the line prints; it is a
+    whole number of the line (`_NUMBER_STARTS`, `_NUMBER_ENDS`), and a sign
+    the word prints right before it is printed there by the line as well
+    (`_SIGNS`; a hyphen after a letter joins two parts of a name and is no
+    sign). None for a word without a letter or a digit."""
+    chars = [(found.start(), found.group())
+             for found in re.finditer(r"[^\W_]", word)]
+    if not chars:
+        return None
+    parts = []
+    for index, (at, char) in enumerate(chars):
+        before_at, before = chars[index - 1] if index else (None, "")
+        if char.isdigit() and before.isdigit():
+            parts.append(re.escape(word[before_at + 1:at]))
+        else:
+            if before.isdigit():
+                parts.append(_NUMBER_ENDS)
+            if index:
+                parts.append(_INSIDE)
+            if char.isdigit():
+                parts.append(_NUMBER_STARTS)
+                if at and word[at - 1] in _SIGNS and (
+                        at == 1 or not word[at - 2].isalnum()):
+                    parts.append(re.escape(word[at - 1]))
+        parts.append(re.escape(char))
+    if chars[-1][1].isdigit():
+        parts.append(_NUMBER_ENDS)
+    return "".join(parts)
+
+
+def left_out(words, text) -> Optional[tuple]:
+    """Where *words* stand in *text* with something left out, as far as the
+    rule `answer_leaves_out` lets an answer leave something out of its line
+    (owner decision 2026-11-24: a value is told without the artefacts of
+    its line, and is still not invented). The (start, end) in `flat(text)`
+    of the shortest stretch the words were taken from, None where they do
+    not stand in it so.
+
+      "words"    every word of the answer, one after the other, whatever
+                 the text prints between two of them. Inside a word the
+                 text may print what is neither a letter nor a digit
+                 between two of its characters: the hyphen and the space of
+                 a line end, an accent torn off its letter
+      "marks"    the same, and between two words the text prints no letter:
+                 a footnote mark, the number of a line
+      "nothing"  never: an answer stands in its line as it is, or not
+
+    No letter and no digit of the words is added to what the text prints,
+    changed or put in another order. A word is looked for as a value has
+    always been looked for in its quote, as a run of characters: the text
+    may print a letter right at it, the footnote mark "a" of "Garciaa,b" or
+    the next word where the space between two is lost ("vanVuuren").
+
+    A number of the words is a number of the text: with every sign the
+    words print between its digits and with its sign, and not a piece of a
+    longer number ("12" stands in neither "1.155,2" nor "312", "4.5" not in
+    "45", "-5" not in "5"). Words without any letter are a number alone,
+    and a number stands in its line as it is: None.
+    """
+    way = rules.get("answer_leaves_out")
+    if way == "nothing" or not isinstance(words, str) \
+            or not isinstance(text, str):
+        return None
+    wanted = _plain(flat(words))[0]
+    if _LETTER.search(wanted) is None:
+        return None
+    patterns = [re.compile(part)
+                for part in map(_word_pattern, wanted.split()) if part]
+    if not patterns:
+        return None
+    said, places = _plain(flat(text))
+    best = None
+    for first in patterns[0].finditer(said):
+        end, apart = first.end(), False
+        for pattern in patterns[1:]:
+            found = pattern.search(said, end)
+            if found is None:
+                end = None
+                break
+            if way == "marks" and _LETTER.search(said, end, found.start()):
+                # A letter between two words: from this start the words
+                # stand apart, from a later one they may not.
+                apart = True
+                break
+            end = found.end()
+        if end is None:
+            # After a later start stands less: no later one fits either.
+            break
+        if apart:
+            continue
+        if best is None or end - first.start() < best[1] - best[0]:
+            best = (first.start(), end)
+    if best is None:
+        return None
+    return places[best[0]], places[best[1] - 1] + 1
+
+
+def said_in(words, quote) -> bool:
+    """Do *words*, the words an answer gave itself, stand in *quote*: as
+    they are, or with what the rule `answer_leaves_out` lets them leave out
+    (`left_out`)? The one question every check of an answer's own words
+    against its quote asks, so that none refuses what the reading
+    (`addressed.resolve`) took."""
+    if not isinstance(words, str) or not isinstance(quote, str):
+        return False
+    return flat(words).casefold() in flat(quote).casefold() \
+        or left_out(words, quote) is not None
+
+
 # What joins a name or a number to more of itself: "SSP5-3.4-OS",
 # "non-OECD", "11.109", "1.109,5". A stretch with a letter or a digit right
 # beside it, or one of these and then a letter or a digit, is part of a
@@ -498,7 +647,13 @@ def value_in_quote(raw: dict, parameter: Parameter, quote: str) -> bool:
         return compared(canonical_number(raw.get("value"))) \
             in numbers_in(quote)
     wording = wording_of(raw, parameter)
-    return flat(str(wording)).casefold() in flat(quote).casefold()
+    if flat(str(wording)).casefold() in flat(quote).casefold():
+        return True
+    # What an answer leaves out of its line it leaves out of the words it
+    # gave itself, never of the name of a list's entry.
+    own = raw.get("value_raw") \
+        if parameter.is_entry or parameter.is_numeric else wording
+    return left_out(own, quote) is not None
 
 
 def number_outside_quote(claim: dict) -> bool:

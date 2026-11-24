@@ -128,8 +128,11 @@ def backed(target, answer, wording: Optional[str], quote: str,
         return False
     if isinstance(target, fields.Slot):
         return answer_in_quote(target, answer, wording, quote)
-    return value_in_quote({"value": answer, "value_raw": wording or answer},
-                          target, quote)
+    # Only a wording the answer gave is its own words: the name of a list's
+    # entry is looked for as it is (`verify.value_in_quote`).
+    return value_in_quote(
+        {"value": answer, **({"value_raw": wording} if wording else {})},
+        target, quote)
 
 
 def _value_agrees(row: dict, parameter, reply: dict, shown: list) -> Optional[bool]:

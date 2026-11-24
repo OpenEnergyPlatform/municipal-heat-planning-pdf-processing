@@ -72,7 +72,7 @@ def at_step(kind: str, **values):
 
 STANDARD = {
     "check_quote_shown": True, "check_answer_in_quote": True,
-    "settled_years_taken": "all",
+    "answer_leaves_out": "words", "settled_years_taken": "all",
     "link_range_ends": True, "split_across": False,
     "split_table_head": True, "split_caption": True,
     "split_figure_numbers": True,

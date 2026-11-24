@@ -96,6 +96,129 @@ member, and words found to name no scenario (an empty list) none (owner
 decision 2026-11-09). With *name_in_quote* a name the publication's
 passage does not print names nothing.
 
+### publication_key
+
+```python
+def publication_key(doc) -> Optional[str]
+```
+
+What names the publication from run to run: its DOI, else its title,
+as the study report's address takes them.
+
+### family_name
+
+```python
+def family_name(name, particles=PARTICLES) -> str
+```
+
+The family name of a person as an acronym writes it: the one word
+before the comma where the name is written "Family, Given", else the
+last word of the name, with the words right before it that belong to it
+in small letters (*particles*, or written small: "Detlef P. van Vuuren"
+-> "vanVuuren", "Emilio Lèbre La Rovere" -> "laRovere"). Left out: the
+other people of a list read as one name ("A & B", "A et al."), the
+marks of footnotes, affiliations and contact around it ("Nico Bauer1 ✉",
+"Yi-Ming Wei a,b"), and initials after it ("Roberts H"). A name printed
+in capitals is written as a name ("JENNIFER MORRIS" -> "Morris"); the
+letters otherwise as written, no space between the words of it.
+
+### clean_acronym
+
+```python
+def clean_acronym(text) -> str
+```
+
+A printed acronym as the graph writes it: the space a line break
+leaves after a hyphen gone ("CD- LINKS" -> "CD-LINKS"), signs before or
+after it that are no part of a name gone ("#AEO2018" -> "AEO2018"), a
+bracket it opens and closes kept ("Clim2Power (C2P)"), runs of space
+one.
+
+### first_author
+
+```python
+def first_author(doc) -> Optional[str]
+```
+
+The first of the authors the graph takes for the publication, in the
+order it takes them in.
+
+### year_of
+
+```python
+def year_of(doc) -> Optional[str]
+```
+
+The year the publication came out, as the graph takes it.
+
+### publications_of
+
+```python
+def publications_of(doc) -> set
+```
+
+What a bundle of the OEKG about the same publication would say of it:
+its DOI, lower case, and its title, folded as `known.py` folds one.
+
+### bundle_facts
+
+```python
+def bundle_facts(doc, settings: dict) -> dict
+```
+
+What the document's bundle is called, as facts of the document:
+`publication`, which its scenarios' addresses start with (its DOI, else
+its title); `bundle_label`, the value of the first field of the setting
+`label_from` the document gives; `bundle_acronym` and `acronym_made`,
+how it came about (`release_acronyms`).
+
+### oekg_held
+
+```python
+def oekg_held(writer) -> dict
+```
+
+What the OEKG holds (`known.current`), read once per graph the
+writer writes: it does not change while one graph is written.
+
+### release_acronyms
+
+```python
+def release_acronyms(writer, doc, settings: dict,
+                     held: Optional[dict] = None) -> dict
+```
+
+{document: {bundle_acronym, acronym_made}} of every document of the
+harvest the writer was handed that the graph writes, worked out once:
+what a probe of the same drawing writes (`Writer.fresh`) is what the
+graph will hold. Without a harvest, of *doc* alone.
+
+### acronyms_of
+
+```python
+def acronyms_of(entries: list, settings: dict,
+                held: Optional[dict] = None) -> dict
+```
+
+The acronyms of the bundles of *entries*, [(document, its written
+document)], as the scheme above gives them. *settings*: `acronym_from`,
+the field of the printed acronym; `particles`, the words before a
+family name that belong to it (`family_name`); `shared`, the form of a printed
+acronym another bundle has too; `alone`, the form where none is printed;
+`letters`, the letters that tell the rest apart; `against_oekg`, whether
+a bundle of the OEKG about another publication counts as another
+bundle.
+
+### known_node
+
+```python
+def known_node(call) -> Optional[str]
+```
+
+The address of a node of a box of names: the node the OEKG holds
+where it is surely this one (`known.same_node`), else the address made
+of its name, folded, as the box has always made it.
+
 ### study_of
 
 ```python
@@ -147,6 +270,15 @@ def property_of(source: str, to: str, brick: Optional[str] = None) -> str
 
 The property of the drawing's arrow from *source* to *to*, of the
 one whose block goes by *brick* where it is given (`name_of`).
+
+### fact_property
+
+```python
+def fact_property(box_id: str, fact: str) -> str
+```
+
+The property of the drawing's arrow to *box_id* that writes the
+document's fact *fact*.
 
 ### normalise
 

@@ -4,12 +4,23 @@ the corpus index holds, then by the DOI the harvest read, then by the title,
 AND a record a DOI finds is taken without an author match, while one the
 title finds counts only where two of its authors' family names stand among
 the authors read, or one where either side names one author, AND never over
-a value the document prints, AND not without a title read; such a row is
-quoted by the read value it was found with and carries its record, AND is
-graded D for its own reason, AND is a valid harvest row, AND carries the
-work the read value it was found with was read for (owner decisions
-2026-11-07), AND once the catalogue cannot be reached the run asks it no
-more.
+a DOI or a year the document prints, while the title, the authors, the year
+and the DOI of a record a DOI found are given whatever it prints
+(`catalogue_first_fields`), AND a DOI the catalogue gave is no key to it,
+AND a DOI read for another work is no key to it, AND what a record gives goes
+first only where the DOI the index holds or a DOI of the publication read on
+a front page found it, AND two authors of one name keep each their own
+identity, AND the trace names as open only what the front pages left open,
+AND not without a title read unless a DOI is known; such a row is quoted by
+the read value it was found with and carries its record, AND is graded D for
+its own reason, AND is a valid harvest row, AND is about this publication
+whatever work the row it was found with was read for, derived and without
+that row's evidence of its work, AND the row it was found with stays as it
+is, AND the anchor is a title row of this publication where there is one,
+AND the catalogue's title is told without its markup, AND a record without a
+title gives none, AND a document without a read title whose DOI finds a
+record gets the record's title, AND once the catalogue cannot be reached the
+run asks it no more.
 
 A field its front pages give, or one looked up already, is not looked up,
 AND one read only elsewhere is; the record is found with the title AND the
@@ -19,6 +30,7 @@ there (owner decision 2026-11-05).
 
 Each promise has a case that breaks it by construction beside the one that
 keeps it."""
+import copy
 import io
 import json
 import sqlite3
@@ -28,6 +40,7 @@ from pathlib import Path
 import pytest
 
 from docpipe.extraction import runner
+from docpipe.extraction.fields import DERIVED
 from docpipe.extraction.pipeline import DocumentReport
 from docpipe.extraction.spec import load as load_spec
 from docpipe.extraction.trust import CATALOGUE, LEVEL_D, trust
@@ -52,6 +65,10 @@ def read(parameter, value, quote=None) -> dict:
             "work_quote": quote or value, "work_state": "read",
             "tier": "text_located", "provenance": dict(PASSAGE)}
 
+
+# What the rule `catalogue_first_fields` has the catalogue give first.
+FIRST = ("publication_title", "publication_author", "publication_date",
+         "publication_doi")
 
 AUTHORS = [read("publication_author", name, f"{name} Center for Research")
            for name in ("Jing-Yu Liu*", "Shinichiro Fujimori1",
@@ -136,20 +153,37 @@ def test_one_author_on_either_side_is_enough_and_must_be_that_one():
         assert bool(looked_up(report)) is taken, authors
 
 
-def test_a_value_the_document_prints_goes_first():
+def test_a_value_the_document_prints_goes_first(monkeypatch):
     printed = read("publication_doi", "10.1000/printed",
                    "doi: 10.1000/printed, Carbon Management")
     report = report_of(read("publication_title", TITLE), *AUTHORS, printed)
     completion.complete(report, SPEC, fetch=looked(RECORD)[0],
                         fetch_doi=looked(RECORD)[0])
+    # the printed DOI stays beside the record's
     assert [row["value"] for row in report.tuples
-            if row["parameter"] == "publication_doi"] == ["10.1000/printed"]
-    assert list(looked_up(report)) == ["publication_date"]
+            if row["parameter"] == "publication_doi"] == ["10.1000/printed",
+                                                          DOI]
+    # The title, the authors, the year and the DOI come from the record a DOI
+    # found whatever the document prints (`catalogue_first_fields`); the
+    # printed DOI stays beside the record's.
+    assert set(looked_up(report)) == set(FIRST)
+    assert looked_up(report)["publication_doi"]["value"] == DOI
+    assert printed in report.tuples
     year = read("publication_date", "2018", "Published 2018, Carbon Management")
     both = report_of(read("publication_title", TITLE), *AUTHORS, printed, year)
     fetch, asked = looked(RECORD)
-    assert completion.complete(both, SPEC, fetch=fetch, fetch_doi=fetch) is None
-    assert asked == []
+    outcome = completion.complete(both, SPEC, fetch=fetch, fetch_doi=fetch)
+    assert asked == ["10.1000/printed"]
+    assert set(outcome["filled"]) == set(FIRST)
+    assert set(looked_up(both)) == set(FIRST)
+    # the failure by construction: a field the rule does not name keeps what
+    # the document prints
+    monkeypatch.setattr(completion, "first_fields",
+                        lambda: ("publication_author",))
+    kept = report_of(read("publication_title", TITLE), *AUTHORS, printed, year)
+    outcome = completion.complete(kept, SPEC, fetch=fetch, fetch_doi=fetch)
+    assert outcome["filled"] == ["publication_author"]
+    assert list(looked_up(kept)) == ["publication_author"]
 
 
 def test_without_a_title_read_nothing_is_looked_up():
@@ -160,14 +194,257 @@ def test_without_a_title_read_nothing_is_looked_up():
     assert looked_up(report) == {}
 
 
-def test_a_looked_up_row_carries_the_work_of_the_row_it_was_found_with():
+def test_a_looked_up_row_is_this_publications_whatever_work_its_anchor_has():
     for work in ("work:this_publication", "out:another_work"):
-        title = dict(read("publication_title", TITLE), work=work)
+        title = dict(read("publication_title", TITLE), work=work,
+                     work_means=["Another study"], work_window=["own", 1])
         report = report_of(title, *AUTHORS)
         completion.complete(report, SPEC, fetch=looked(RECORD)[0])
         rows = list(looked_up(report).values())
-        assert rows and all(row["work"] == work and row["work_state"] == "read"
-                            for row in rows), work
+        assert rows and all(
+            row["work"] == "work:this_publication"
+            and row["work_state"] == DERIVED for row in rows), work
+        # the anchor's evidence of its work is not the row's
+        for row in rows:
+            assert {key for key in row
+                    if key.startswith("work_")} == {"work_state"}
+
+
+def test_the_row_a_looked_up_row_was_found_with_keeps_its_coordinates():
+    anchor = dict(read("publication_title", TITLE), work="out:another_work",
+                  work_means=["Another study"])
+    before = copy.deepcopy(anchor)
+    row = completion.row_of(anchor, "publication_date", "2018", RECORD,
+                            (completion.BY_TITLE, TITLE), [])
+    assert anchor == before
+    assert row["work"] == "work:this_publication"
+    # the row takes the rest of the anchor's coordinates and its quote
+    assert row["quote"] == anchor["quote"] and row["tier"] == anchor["tier"]
+    # in a report too: the title row read stays as read
+    report = report_of(anchor, *AUTHORS)
+    completion.complete(report, SPEC, fetch=looked(RECORD)[0])
+    assert anchor == before and anchor in report.tuples
+
+
+@pytest.mark.parametrize("this, another", [
+    # the entry's name, as a reading writes it (`pipeline.merge_field`)
+    ("this publication", "another work"),
+    # the entry's key
+    ("work:this_publication", "out:another_work")])
+def test_the_anchor_is_a_title_row_of_this_publication_where_one_exists(
+        this, another):
+    other = dict(read("publication_title", "Net Zero by 2050"), work=another)
+    own = dict(read("publication_title", TITLE), work=this)
+    # the other work's title is read more often
+    report = report_of(other, dict(other), dict(other), own, *AUTHORS)
+    fetch, asked = looked(RECORD)
+    completion.complete(report, SPEC, fetch=fetch, fetch_doi=lambda doi: None)
+    assert asked == [TITLE]
+    # the failure by construction: where no title is of this publication, the
+    # most read of all is the anchor
+    fetch, asked = looked(RECORD)
+    completion.complete(report_of(other, dict(other), *AUTHORS), SPEC,
+                        fetch=fetch, fetch_doi=lambda doi: None)
+    assert asked == ["Net Zero by 2050"]
+
+
+def test_a_work_a_rule_decided_counts_like_one_read():
+    """A value is one of its parameter where its work is this publication,
+    read so OR decided so by rule, AND not where it is another work's, AND
+    not where its work stayed open."""
+    from docpipe.extraction import fields
+    title = SPEC.by_uri["publication_title"]
+    row = read("publication_title", TITLE)
+    assert fields.in_parameter(title, row)
+    assert fields.in_parameter(title, dict(row, work_state=DERIVED))
+    # the failures by construction
+    slots = fields.axis_slots(title)
+    assert not fields.closed(slots, dict(row, work_state=DERIVED))
+    for work in ("another work", "out:another_work"):
+        assert not fields.in_parameter(title, dict(row, work=work))
+        assert not fields.in_parameter(
+            title, dict(row, work=work, work_state=DERIVED))
+        # decided as another work, nothing after it is asked
+        assert fields.closed(slots, dict(row, work=work, work_state=DERIVED))
+    for state in ("unstated", "exhausted", "unanswered", "unbacked"):
+        assert not fields.in_parameter(title, dict(row, work_state=state))
+
+
+def test_a_record_the_title_alone_finds_gives_nothing_the_document_prints():
+    """The catalogue goes first only where a DOI found the record: one the
+    title found fills what is open, AND neither its authors nor its title
+    join those the document prints."""
+    report = report_of(read("publication_title", TITLE), *AUTHORS)
+    outcome = completion.complete(report, SPEC, fetch=looked(RECORD)[0],
+                                  fetch_doi=no_doi)
+    assert outcome["key"] == completion.BY_TITLE and outcome["first"] == []
+    assert set(looked_up(report)) == {"publication_doi", "publication_date"}
+    # the failure by construction: the same record, found by the DOI the
+    # index holds, gives all four
+    report = report_of(read("publication_title", TITLE), *AUTHORS)
+    completion.complete(report, SPEC, fetch=no_doi, catalogue_doi=DOI,
+                        fetch_doi=looked(RECORD)[0])
+    assert set(looked_up(report)) == set(FIRST)
+
+
+def test_a_doi_read_for_another_work_is_no_key_to_this_publication():
+    """The catalogue is asked with keys of this publication: a DOI read for
+    a work it cites finds no record of it."""
+    cited = dict(on(read("publication_doi", CITED, f"doi:{CITED}"), 29),
+                 work="another work")
+    report = report_of(read("publication_title", TITLE), *AUTHORS, cited)
+    outcome = completion.complete(report, SPEC, fetch=looked(RECORD)[0],
+                                  fetch_doi=no_doi)
+    assert outcome["key"] == completion.BY_TITLE and outcome["first"] == []
+    assert "publication_title" not in looked_up(report)
+    assert "publication_author" not in looked_up(report)
+    # the failure by construction: the same row about this publication is a
+    # key, and the catalogue is asked by it
+    own = dict(cited, work="this publication")
+    fetch, asked = looked(RECORD)
+    completion.complete(report_of(read("publication_title", TITLE), *AUTHORS,
+                                  own), SPEC, fetch=no_doi, fetch_doi=fetch)
+    assert asked == [CITED]
+
+
+def test_what_a_record_gives_goes_first_only_by_a_doi_the_publication_carries():
+    """By the DOI the index holds or a DOI read on a front page: a DOI read
+    further in, which may be one of a work the text cites, fills what is
+    open AND gives nothing first."""
+    inside = on(read("publication_doi", DOI, f"https://doi.org/{DOI}"), 29)
+    report = report_of(read("publication_title", TITLE), *AUTHORS, inside)
+    outcome = completion.complete(report, SPEC, fetch=no_doi,
+                                  fetch_doi=looked(RECORD)[0])
+    assert outcome["key"] == completion.BY_READ_DOI
+    assert outcome["first"] == []
+    assert set(looked_up(report)) == {"publication_doi", "publication_date"}
+    # the failures by construction: the same DOI on a front page, and the
+    # same DOI held by the index, give all four first
+    front = on(inside, 1)
+    report = report_of(read("publication_title", TITLE), *AUTHORS, front)
+    completion.complete(report, SPEC, fetch=no_doi,
+                        fetch_doi=looked(RECORD)[0])
+    assert set(looked_up(report)) == set(FIRST)
+    report = report_of(read("publication_title", TITLE), *AUTHORS, inside)
+    completion.complete(report, SPEC, fetch=no_doi, catalogue_doi=DOI,
+                        fetch_doi=looked(RECORD)[0])
+    assert set(looked_up(report)) == set(FIRST)
+
+
+def test_two_authors_of_one_name_keep_each_their_own_identity():
+    found = {**RECORD, "authorships": [
+        {"author": {"display_name": "Wei Li", "id": "https://openalex.org/A1",
+                    "orcid": "https://orcid.org/0000-0001"}},
+        {"author": {"display_name": "Wei Li",
+                    "id": "https://openalex.org/A2"}},
+        {"author": {"display_name": ""}}]}
+    report = report_of(read("publication_title", TITLE))
+    completion.complete(report, SPEC, fetch=no_doi, catalogue_doi=DOI,
+                        fetch_doi=looked(found)[0])
+    people = [row["catalogue"]["person"] for row in report.tuples
+              if row["parameter"] == "publication_author"]
+    assert people == [{"id": "https://openalex.org/A1",
+                       "orcid": "https://orcid.org/0000-0001"},
+                      {"id": "https://openalex.org/A2"}]
+
+
+def test_the_trace_names_as_open_only_what_the_front_pages_left_open():
+    """A field the catalogue only goes first for was never open: a record
+    that has no value for it leaves nothing open."""
+    printed = [read("publication_title", TITLE), *AUTHORS,
+               read("publication_doi", DOI, f"https://doi.org/{DOI}"),
+               read("publication_date", "2018", "Published 2018, Carbon")]
+    undated = {key: value for key, value in RECORD.items()
+               if key not in ("publication_year", "publication_date")}
+    outcome = completion.complete(report_of(*printed), SPEC, fetch=no_doi,
+                                  fetch_doi=looked(undated)[0])
+    assert outcome["open"] == []
+    assert "publication_date" not in outcome["first"]
+    assert "publication_title" in outcome["first"]
+    # the failure by construction: a year the front pages do not print was
+    # open, and stays so where the record has none
+    open_year = report_of(*printed[:-1])
+    outcome = completion.complete(open_year, SPEC, fetch=no_doi,
+                                  fetch_doi=looked(undated)[0])
+    assert outcome["open"] == ["publication_date"]
+
+
+def test_the_catalogue_title_is_told_without_its_markup():
+    marked = ("Mitigating CO<sub>2</sub> &amp; <i>methane</i>:\n  a  1.5 "
+              "&lt; 2 study")
+    told = completion.title_of({"display_name": marked})
+    assert told == "Mitigating CO2 & methane: a 1.5 < 2 study"
+    # the failure by construction: the title as the catalogue holds it is
+    # not the text told
+    assert marked != told
+    # a title without markup stays as it is, its comparison signs too, also
+    # where they enclose letters: only what has the form of a tag goes
+    for plain in (TITLE, "Emissions < 2 degrees and > 1 degree",
+                  "emissions x<y and y>z", "Cost <b and c> trend"):
+        assert completion.title_of({"display_name": plain}) == plain
+    # markup the catalogue holds escaped goes as well, and a tag that breaks
+    # a line leaves a space where one that marks a word leaves none
+    assert completion.title_of(
+        {"display_name": "Net-zero &lt;i&gt;EU&lt;/i&gt;"}) == "Net-zero EU"
+    assert completion.title_of(
+        {"display_name": 'Part 1<br>Part 2 of <span class="x">CO<sub>2'
+                         '</sub></span>'}) == "Part 1 Part 2 of CO2"
+    # a record without a title gives none
+    for empty in ({}, {"display_name": None}, {"display_name": ""},
+                  {"display_name": "<i></i>  "}):
+        assert completion.title_of(empty) is None
+        assert completion.FILLED["publication_title"](empty) == []
+    report = report_of(read("publication_title", TITLE), *AUTHORS)
+    found = {**RECORD, "display_name": None}
+    completion.complete(report, SPEC, fetch=no_doi,
+                        fetch_doi=looked(found)[0], catalogue_doi=DOI)
+    assert "publication_title" not in looked_up(report)
+    # and a record with one gives it, told without markup
+    report = report_of(read("publication_title", TITLE), *AUTHORS)
+    found = {**RECORD, "display_name": "A <b>bold</b> title"}
+    completion.complete(report, SPEC, fetch=no_doi,
+                        fetch_doi=looked(found)[0], catalogue_doi=DOI)
+    assert looked_up(report)["publication_title"]["value"] == "A bold title"
+
+
+def test_a_document_without_a_read_title_is_asked_by_its_doi():
+    fetch, asked = looked(RECORD)
+    report = report_of(*AUTHORS)
+    outcome = completion.complete(report, SPEC, fetch=no_doi, fetch_doi=fetch,
+                                  catalogue_doi=DOI)
+    assert asked == [DOI] and outcome["outcome"] == "taken"
+    got = looked_up(report)
+    assert got["publication_title"]["value"] == RECORD["display_name"]
+    # a row made of the document alone: its id, no quote, no page
+    for row in got.values():
+        assert row["provenance"] == {"document_id": 4,
+                                     "via": CATALOGUE}
+        assert not row.get("quote") and row["work"] == "work:this_publication"
+        assert trust(row)["level"] == LEVEL_D
+    # where a DOI row was read, the rows stand on it
+    printed = read("publication_doi", DOI, f"doi:{DOI} Received")
+    report = report_of(printed)
+    completion.complete(report, SPEC, fetch=no_doi, fetch_doi=looked(RECORD)[0])
+    assert {row["quote"] for row in looked_up(report).values()} \
+        == {printed["quote"]}
+    assert looked_up(report)["publication_title"]["provenance"]["page"] == 1
+
+
+def test_a_document_without_title_and_doi_is_not_asked_at_all():
+    report = report_of(*AUTHORS)
+    outcome = completion.complete(report, SPEC, fetch=no_doi, fetch_doi=no_doi)
+    assert outcome["outcome"] == "no_title" and looked_up(report) == {}
+    # the failure by construction: a DOI the catalogue does not hold finds
+    # nothing, and the document stays without a title
+    fetch, asked = looked(None)
+    report = report_of(*AUTHORS)
+    outcome = completion.complete(report, SPEC, fetch=no_doi, fetch_doi=fetch,
+                                  catalogue_doi=DOI)
+    assert asked == [DOI] and outcome["outcome"] == "no_hit"
+    assert looked_up(report) == {}
+    # a record the title would find is not asked for without a title
+    assert completion.complete(report_of(), SPEC, fetch=no_doi,
+                               fetch_doi=no_doi)["outcome"] == "no_title"
 
 
 def test_a_looked_up_row_is_a_valid_harvest_row():
@@ -196,8 +473,9 @@ def test_a_printed_doi_finds_the_record_without_authors_and_fills_them():
     outcome = completion.complete(report, SPEC, fetch=no_doi, fetch_doi=by_doi)
     assert asked == [DOI] and outcome["key"] == completion.BY_READ_DOI
     got = [row for row in report.tuples if row.get("catalogue")]
-    assert {row["parameter"] for row in got} == {"publication_date",
-                                                 "publication_author"}
+    assert {row["parameter"] for row in got} == {
+        "publication_date", "publication_author", "publication_title",
+        "publication_doi"}
     assert [row["value"] for row in got
             if row["parameter"] == "publication_author"] == [
         "Jingyu Liu", "Shinichiro Fujimori", "Kiyoshi Takahashi"]
@@ -240,15 +518,6 @@ def test_the_index_doi_goes_before_the_printed_one_and_the_title():
                                   catalogue_doi="10.1000/unknown")
     assert asked == ["10.1000/unknown", DOI]
     assert outcome["key"] == completion.BY_READ_DOI
-
-
-def test_authors_from_the_record_never_join_authors_the_text_names():
-    report = report_of(read("publication_title", TITLE), AUTHORS[0])
-    completion.complete(report, SPEC, fetch=no_doi,
-                        fetch_doi=looked(RECORD)[0], catalogue_doi=DOI)
-    assert [row["value"] for row in report.tuples
-            if row["parameter"] == "publication_author"] == [
-        AUTHORS[0]["value"]]
 
 
 def test_an_unreachable_catalogue_is_asked_no_more_in_the_run():
@@ -356,30 +625,36 @@ def by_index(doi):
     return RECORD if doi == DOI else None
 
 
-def test_a_field_read_only_off_the_front_pages_is_looked_up():
+def test_a_field_read_only_off_the_front_pages_is_looked_up(monkeypatch):
     title, year = (read("publication_title", TITLE),
                    read("publication_date", "2018", "Published 2018"))
     cited = on(read("publication_doi", CITED, f"doi:{CITED}"), 29)
     report = report_of(title, *AUTHORS, year, cited)
     outcome = completion.complete(report, SPEC, fetch=no_doi,
                                   fetch_doi=by_index, catalogue_doi=DOI)
-    assert outcome["filled"] == ["publication_doi"]
+    # The authors come from the record the DOI found whatever the front
+    # pages print (`catalogue_first_fields`).
+    assert outcome["filled"] == ["publication_doi", "publication_title",
+                                 "publication_author", "publication_date"]
     assert looked_up(report)["publication_doi"]["value"] == DOI
-    # the failure by construction: the same DOI on the title page is the
-    # document's own, and nothing is looked up
-    fetch, asked = looked(RECORD)
+    # the failure by construction: with no field named by the rule, the same
+    # DOI on the title page is the document's own and is not looked up
+    monkeypatch.setattr(completion, "first_fields", lambda: ())
     front = report_of(title, *AUTHORS, year, on(cited, 1))
-    assert completion.complete(front, SPEC, fetch=fetch, fetch_doi=fetch,
-                               catalogue_doi=DOI) is None
-    assert asked == []
+    outcome = completion.complete(front, SPEC, fetch=no_doi,
+                                  fetch_doi=by_index, catalogue_doi=DOI)
+    assert outcome is None and looked_up(front) == {}
 
 
 def test_a_field_looked_up_already_is_not_looked_up_again():
     report = report_of(read("publication_title", TITLE), *AUTHORS)
     completion.complete(report, SPEC, fetch=looked(RECORD)[0])
     assert set(looked_up(report)) == {"publication_doi", "publication_date"}
+    # The DOI the record found by the title gave is no key to the catalogue,
+    # so the authors are not asked by it either.
     fetch, asked = looked(RECORD)
-    assert completion.complete(report, SPEC, fetch=fetch) is None
+    assert completion.complete(report, SPEC, fetch=fetch,
+                               fetch_doi=fetch) is None
     assert asked == []
     # the failure by construction: without the rows looked up it is asked
     fresh = report_of(*[row for row in report.tuples

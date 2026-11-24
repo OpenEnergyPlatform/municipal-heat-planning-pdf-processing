@@ -68,6 +68,21 @@ def looked_up(row: dict) -> bool:
         or isinstance(row.get("catalogue"), dict)
 
 
+# The way of `in_order` that takes the catalogue's record only where the
+# publication's DOI found it: a DOI names one publication, a title only
+# narrows it down (the keys `index_doi` and `doi` of `completion.py`).
+CATALOGUE_BY_DOI = "catalogue_doi"
+DOI_KEYS = ("index_doi", "doi")
+
+
+def looked_up_by_doi(row: dict) -> bool:
+    """Whether *row* holds a value of the catalogue's record that a DOI of
+    the publication found."""
+    record = row.get("catalogue")
+    return looked_up(row) and isinstance(record, dict) \
+        and record.get("key") in DOI_KEYS
+
+
 def read_in_front(rows: list, front: set) -> list:
     """The rows of *rows* read on one of the *front* pages."""
     return [row for row in rows
@@ -77,10 +92,14 @@ def read_in_front(rows: list, front: set) -> list:
 def in_order(rows: list, front: set, order: list) -> list:
     """The readings of a front field that count: the first of the ways in
     *order* (rule `front_order`) that has any. "front": those read on a
-    *front* page, "catalogue": those looked up in the catalogue, "any":
-    every one of *rows*."""
+    *front* page, "catalogue": those looked up in the catalogue,
+    "catalogue_doi": those of the catalogue's record a DOI found (first for
+    a field of the rule `catalogue_first_fields`), "any": every one of
+    *rows*."""
     ways = {"front": lambda: read_in_front(rows, front),
             "catalogue": lambda: [row for row in rows if looked_up(row)],
+            CATALOGUE_BY_DOI: lambda: [row for row in rows
+                                       if looked_up_by_doi(row)],
             "any": lambda: list(rows)}
     for way in order:
         found = ways[way]()
@@ -352,4 +371,23 @@ FRONT_RULES = (
          choices=("front", "catalogue", "any"), decided="2026-11-05",
          where="docpipe/extraction/readings.py (in_order)",
          title="Order of front-field readings"),
+    rule("catalogue_first_fields", "graph", GROUP, "texts",
+         "The fields whose values come from the catalogue's record first "
+         "where a DOI the publication carries itself found that record, the "
+         "one the corpus index holds or one read on its front pages: then "
+         "only its values count, in the record's order, and a reading of the "
+         "paper with the same value stands beside it as further evidence. "
+         "Where no such DOI found a record, the readings count as without "
+         "this rule; a DOI read further in may be one of a work the paper "
+         "cites. The catalogue is asked for these fields even where the "
+         "front pages print them. Today the title, the authors, the year and "
+         "the DOI: a list of names read off a title page joins people, "
+         "splits them and keeps footnote marks, and where the catalogue "
+         "gives a value it is preferred. Remove a field to take the paper's "
+         "own reading first again.",
+         empty=True, decided="2026-11-24",
+         where="docpipe/extraction/readings.py (in_order), "
+               "docpipe/extraction/graph.py (order_of), "
+               "profiles/scenarios/completion.py (complete)",
+         title="Fields the catalogue gives first"),
 )

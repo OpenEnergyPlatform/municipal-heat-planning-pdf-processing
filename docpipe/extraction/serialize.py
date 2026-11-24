@@ -127,6 +127,11 @@ def run(jsonl_dir: Path, out_path: Path,
     (`apply_graph_file`).
     """
     harvest = collect(jsonl_dir)
+    # A serializer that decides something across documents (an acronym no
+    # other bundle of the graph has) gets the whole harvest first.
+    prepare = getattr(serializer, "prepare", None)
+    if callable(prepare):
+        prepare(harvest)
     decided = (read_decisions(gold, harvest, gold_source)
                if gold is not None else {})
     given = count_decisions(decided)

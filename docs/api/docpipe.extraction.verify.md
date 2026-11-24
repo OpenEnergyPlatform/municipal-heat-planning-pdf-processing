@@ -151,6 +151,52 @@ def quote_in(source: str, quote: str) -> bool
 
 Whitespace-collapsed literal containment — corrections.py semantics.
 
+### left_out
+
+```python
+def left_out(words, text) -> Optional[tuple]
+```
+
+Where *words* stand in *text* with something left out, as far as the
+rule `answer_leaves_out` lets an answer leave something out of its line
+(owner decision 2026-11-24: a value is told without the artefacts of
+its line, and is still not invented). The (start, end) in `flat(text)`
+of the shortest stretch the words were taken from, None where they do
+not stand in it so.
+
+  "words"    every word of the answer, one after the other, whatever
+             the text prints between two of them. Inside a word the
+             text may print what is neither a letter nor a digit
+             between two of its characters: the hyphen and the space of
+             a line end, an accent torn off its letter
+  "marks"    the same, and between two words the text prints no letter:
+             a footnote mark, the number of a line
+  "nothing"  never: an answer stands in its line as it is, or not
+
+No letter and no digit of the words is added to what the text prints,
+changed or put in another order. A word is looked for as a value has
+always been looked for in its quote, as a run of characters: the text
+may print a letter right at it, the footnote mark "a" of "Garciaa,b" or
+the next word where the space between two is lost ("vanVuuren").
+
+A number of the words is a number of the text: with every sign the
+words print between its digits and with its sign, and not a piece of a
+longer number ("12" stands in neither "1.155,2" nor "312", "4.5" not in
+"45", "-5" not in "5"). Words without any letter are a number alone,
+and a number stands in its line as it is: None.
+
+### said_in
+
+```python
+def said_in(words, quote) -> bool
+```
+
+Do *words*, the words an answer gave itself, stand in *quote*: as
+they are, or with what the rule `answer_leaves_out` lets them leave out
+(`left_out`)? The one question every check of an answer's own words
+against its quote asks, so that none refuses what the reading
+(`addressed.resolve`) took.
+
 ### times_stated
 
 ```python

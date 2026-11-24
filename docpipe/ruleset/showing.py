@@ -96,6 +96,17 @@ RULES: tuple = (
               "search", "phrase", "sentences"),
        where="addressed.py (field_shown), shows.py (_description)",
        title="How much of a field's description"),
+    _r("field_example", "flow", SHOWN, "switch",
+       "On: a request shows, with the field it asks about, the example the "
+       "spec gives of it: one line as a document prints it and the values "
+       "it gives. An example says what a value of the field is more "
+       "plainly than a description, and takes room in every request that "
+       "shows it. Off: no example of the field is shown.",
+       steps=("docfield", "works", "find", "coord", "work_coordinate",
+              "search", "phrase", "sentences"),
+       decided="2026-11-24",
+       where="shows.py (_field_example), addressed.py (field_example)",
+       title="Show the field's example"),
     _r("show_passage_page", "flow", SHOWN, "switch",
        "Whether a request shows the page of each chunk it shows. The page "
        "tells the model where in the document a chunk stands. Off: no page "

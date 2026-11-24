@@ -34,6 +34,7 @@ Author: Felix Vossel
 """
 from __future__ import annotations
 
+import contextvars
 import logging
 import re
 from collections import Counter
@@ -45,10 +46,23 @@ from .bricks import Call, literal, registry
 from .fields import COORDINATE_KEYS
 from .graphkit import NOT_IN_GRAPH, ttl_comment, ttl_literal
 from .identity import tuple_ids
-from .readings import front_pages, in_order, pick_one, settle
+from .readings import (CATALOGUE_BY_DOI, front_pages, in_order, looked_up,
+                       pick_one, settle)
 from .trust import check_prose, render, transcribed_documents, trust
 
 log = logging.getLogger(__name__)
+
+# A probe (`Writer.fresh`) writes what the graph will hold and says nothing:
+# the writer that writes the graph says it, once.
+_PROBING = contextvars.ContextVar("graph_probing", default=False)
+
+
+class _NotWhileProbing(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not _PROBING.get()
+
+
+log.addFilter(_NotWhileProbing())
 
 COUNTS = ("per_document", "per_name", "per_distinct", "per_answer",
           "per_value", "per_object")
@@ -306,8 +320,9 @@ class Document:
             return self._chosen[field_]
         offered = self.by_field.get(field_) or []
         value = None
-        if offered and field_ in (self.rule("front_first_fields") or ()):
-            offered = in_order(offered, self.front, self.rule("front_order"))
+        order = self.order_of(field_)
+        if offered and order:
+            offered = in_order(offered, self.front, order)
         if offered:
             value, others = pick_one(offered, self.rule("pick_one_order"))
             if others:
@@ -319,6 +334,24 @@ class Document:
         """The one reading of *field_* already chosen, None where none
         was."""
         return self._chosen.get(field_)
+
+    def order_of(self, field_: str) -> list:
+        """In which order the readings of *field_* count (`in_order`), empty
+        where they all count alike: for a field of the rule
+        `catalogue_first_fields` the catalogue's record found by the
+        publication's DOI first (owner decision 2026-11-24, on the OEKG's
+        review of the authors), then as without that rule: for a field of
+        `front_first_fields` the order of `front_order`, else every reading
+        alike."""
+        first = field_ in (self.rule("catalogue_first_fields") or ())
+        front = field_ in (self.rule("front_first_fields") or ())
+        if not first and not front:
+            return []
+        order = list(self.rule("front_order") or ()) if front else ["any"]
+        if first:
+            order = [CATALOGUE_BY_DOI] + [way for way in order
+                                          if way != CATALOGUE_BY_DOI]
+        return order
 
     def address_of_answer(self, box_id: str, answer) -> Optional[str]:
         box = self.writer.drawing.box[box_id]
@@ -414,9 +447,37 @@ class Writer:
         # document was transcribed" it would raise every transcribed value.
         self.transcribed = transcribed_documents(db_path)
         self.memory = Memory()
+        # The whole harvest this writer writes one document of at a time,
+        # where it was handed over (`prepare`): what a block decides across
+        # documents, such as an acronym no other bundle of the graph may
+        # have, reads it. None: a block sees only its own document.
+        self.harvest: Optional[dict] = None
+        # What such a block worked out once for the whole harvest, kept for
+        # the next document (`release`); a probe is a writer that writes
+        # the harvest once for it (`fresh`).
+        self.release: dict = {}
+        self.probing = False
         prose = drawing.evidence.get("prose")
         if prose:
             check_prose(prose, "graph.json map.evidence.prose")
+
+    def prepare(self, harvest: dict) -> None:
+        """Hand over the whole harvest, {document: rows}, before its
+        documents are written one by one (`serialize.run`)."""
+        self.harvest = dict(harvest)
+        self.release = {}
+
+    def fresh(self) -> "Writer":
+        """A writer of the same drawing, rules and settings that has written
+        nothing yet: a block that has to know how the other documents come
+        out writes them with it, and this writer's memory stays its own."""
+        twin = Writer(self.drawing, spec=self.spec, rules=self.rules,
+                      bricks=self.bricks, db_path=self.db_path,
+                      strict=self.strict, extra=dict(self.extra),
+                      required=self.required, space=self.space)
+        twin.harvest = self.harvest
+        twin.probing = True
+        return twin
 
     # -- bricks
     def brick(self, ref, kind: str):
@@ -466,6 +527,14 @@ class Writer:
         where they come from, when they count, how they are written and what
         an absent one does (`graphblocks.parts_name`)."""
         address = box.get("address") or {}
+        if graphblocks.shape(address):
+            # An address may be a block wherever a box has one: it says the
+            # address itself, such as a node another graph already holds
+            # (owner decision 2026-11-24, on the OEKG's review).
+            iri = self.call(address, "address", doc=doc, node=node,
+                            row=row, label=label)
+            return (iri or None), (node.name if node is not None
+                                   and iri else None)
         if any(doc.chosen(field_) in (None, "")
                for field_ in address.get("needs") or ()):
             return None, None
@@ -490,6 +559,12 @@ class Writer:
     # -- one document
     def write(self, name: str, rows: list,
               decided: Optional[dict] = None) -> Optional["Written"]:
+        if self.probing and not _PROBING.get():
+            token = _PROBING.set(True)
+            try:
+                return self.write(name, rows, decided)
+            finally:
+                _PROBING.reset(token)
         drawing = self.drawing
         doc = Document(self, name, rows, decided)
         # The document last written, kept for what measures a harvest.
@@ -510,8 +585,12 @@ class Writer:
             doc.by_field.setdefault(row.get("parameter"), []).append(row)
         front = drawing.document.get("front_pages")
         if front:
+            # Of the titles read: one the catalogue gave keeps the page of
+            # the row it was found with, which says nothing of where a title
+            # stands (`readings.looked_up`).
             doc.front = front_pages(
-                doc.by_field.get(front, ()),
+                [row for row in doc.by_field.get(front, ())
+                 if not looked_up(row)],
                 which=self.rules.get("front_pages_rule"),
                 extra=self.rules.get("front_pages_extra"))
         # 2. the rows of a box of numbers
@@ -564,7 +643,10 @@ class Writer:
                 continue
             doc.nodes[box["id"]] = [Node(box["id"], iri, key=iri, name=label,
                                          rows=list(doc.rows))]
-        for check in drawing.document.get("check") or ():
+        # A probe writes what the graph will hold and says nothing: the
+        # writer that writes the graph says it, once (`fresh`).
+        for check in () if self.probing else (
+                drawing.document.get("check") or ()):
             self.call(check, "check", doc=doc)
         # 6. one node, two documents
         for box in drawing.boxes:
@@ -604,12 +686,21 @@ class Writer:
                              "out of the strict graph", name, box["id"],
                              ", ".join(sorted(set(needed) - present)))
                     return None
-        # 9. the nodes of names and of readings
+        # 9. the nodes of names and of readings; a box the drawing requires
+        # that has none leaves the document out whole, as a required box of
+        # the document or of numbers does (a bundle without a scenario, oekg
+        # review of 2026-11-23, point 5)
         for box in drawing.boxes:
             if box["count"] == "per_name":
                 doc.nodes[box["id"]] = self._names_box(doc, box)
             elif box["count"] == "per_distinct":
                 doc.nodes[box["id"]] = self._distinct(doc, box)
+            else:
+                continue
+            if box.get("required") and not doc.nodes[box["id"]]:
+                log.info("graph: %s: no %s -- nothing written", name,
+                         box["id"])
+                return None
         # 10. what every node says
         entries: dict = {}
         for box in drawing.boxes:
@@ -623,7 +714,8 @@ class Writer:
                 doc.nodes[box["id"]] = self._objects(doc, box)
                 for node in doc.nodes[box["id"]]:
                     entries[id(node)] = self._entries(doc, box, node)
-        self._log(doc, entries)
+        if not self.probing:
+            self._log(doc, entries)
         left = {key: found for key, found in doc.asked.items()
                 if key not in doc.recorded}
         if left:
@@ -884,9 +976,10 @@ class Writer:
         every = [row for row in every
                  if self.condition(box.get("when"), doc, row) is None]
         taken = every
-        if box.get("of") in (self.rules.get("front_first_fields") or ()):
-            taken = in_order(every, doc.front,
-                             self.rules.get("front_order"))
+        order = doc.order_of(box.get("of")) \
+            if isinstance(box.get("of"), str) else []
+        if order:
+            taken = in_order(every, doc.front, order)
         keys = {doc.fold(row[reads]) for row in taken}
         groups: dict = {}
         for row in taken + [row for row in every
@@ -1538,6 +1631,7 @@ def make_serializer(profile, db_path=None, *, strict: bool = False,
 
     serializer.claims = {}
     serializer.writer = writer
+    serializer.prepare = writer.prepare
     if writer.drawing.document.get("decisions"):
         serializer.decisions = {}
     return serializer

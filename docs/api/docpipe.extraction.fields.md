@@ -446,8 +446,11 @@ Is the value of *claim* a value of its parameter by *slot*, a
 coordinate with an entry it must have (`Slot.keep`, owner decisions
 2026-11-07)? True where the coordinate was read as that entry, False
 where it was read as another, None where it is open or *slot* has no
-such entry. The answer is the entry's label, as `pipeline.merge_field`
-writes it, or its key.
+such entry. A coordinate a rule decided (`DERIVED`) counts like one
+read: it is as settled, and a value the catalogue gave for this
+publication is one of it by rule (`profiles.scenarios.completion`). The
+answer is the entry's label, as `pipeline.merge_field` writes it, or its
+key.
 
 ### closed
 

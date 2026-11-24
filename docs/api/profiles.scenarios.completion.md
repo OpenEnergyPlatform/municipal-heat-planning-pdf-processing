@@ -12,19 +12,37 @@ the parameters its front pages do not give: the DOI, the year and, where
 they name no author, the authors. The year is the value, as the parameter
 defines it, and the record keeps the full date.
 
-The record is the first one these keys find, in this order: the DOI the
-corpus index holds for the document (`DocumentMeta.doi` in the run's
-database), the DOI the harvest read, the title the harvest read. The index's DOI goes first because it
-belongs to this very file, while a DOI read off the page can be one the
-paper cites, such as a dataset's. A DOI names one publication, so its
-record is taken as it is; a record the title finds counts only where at
-least two of its authors' family names stand among the authors the harvest
-read, those of the front pages where it read any there, or one where either
-side names one author.
+Where a DOI the publication carries itself finds the record (the one the corpus
+index holds, or one read on its front pages), the fields of the graph rule
+`catalogue_first_fields` (the title, the authors, the year and the DOI) come
+from it whatever the front pages print, and the graph takes them first (owner
+decisions 2026-11-24: a list of authors read off a title page joined people in
+one node, split one into two and kept footnote marks; what the catalogue can
+give is preferred). The record's title is told without markup. Every author the
+record gives carries its OpenAlex id and its ORCID, which the graph compares a
+person of the OEKG with (`known.py`).
+
+A value looked up is a statement about this publication: the record was found
+by its own DOI or title, so the row's work is this publication whatever work
+the row it was found with was read for. A document that prints no title is
+asked by its DOI, where one is known, and its rows stand on the DOI row read,
+else on a row made of the document alone.
+
+The record is the first one these keys find, in this order: the DOI the corpus
+index holds for the document (`DocumentMeta.doi` in the run's database), the
+DOI the harvest read, the title the harvest read. The index's DOI goes first
+because it belongs to this very file, while a DOI read off the page can be one
+the paper cites, such as a dataset's: a DOI read is a key only where its row is
+about this publication, and what its record gives goes first only where it was
+read on a front page. A DOI names one publication, so its record is taken as it
+is; a record the title finds counts only where at least two of its authors'
+family names stand among the authors the harvest read, those of the front pages
+where it read any there, or one where either side names one author.
 
 Such a row is built like a computed one: its quote and its passage are those
 of the read value the record was found with, the printed DOI, else the
-title; the record stands beside it (`catalogue`), and the flag `catalogue`
+title (a title row of this publication where there is one); the record
+stands beside it (`catalogue`), and the flag `catalogue`
 makes it a D (`trust.FLAG_REASONS`). A value the document prints on its
 front pages goes first: a parameter read there, or looked up already, is not
 looked up. One read only elsewhere is, since a chapter on other studies and
@@ -121,6 +139,28 @@ it displays ("Jingyu Liu" -> liu).
 def authors_of(record: dict) -> list
 ```
 
+### people_of
+
+```python
+def people_of(record: dict) -> list
+```
+
+(name, who the catalogue says it is) for every author of the record
+that has a name, in the record's order: the OpenAlex id and the ORCID of
+its own entry, where it has them, what a node of the OEKG is compared
+with before it is taken for the same person (`known.py`). Each from its
+own entry, so that two authors of one name keep their own.
+
+### first_fields
+
+```python
+def first_fields() -> tuple
+```
+
+The fields whose values the catalogue's record gives first where a
+DOI of the publication found it (graph rule `catalogue_first_fields`),
+asked for even where the front pages print them.
+
 ### matched
 
 ```python
@@ -172,6 +212,17 @@ def doi_of(record: dict) -> Optional[str]
 def year_of(record: dict) -> Optional[str]
 ```
 
+### title_of
+
+```python
+def title_of(record: dict) -> Optional[str]
+```
+
+The record's title as text: its HTML entities unescaped, then its
+markup tags removed (`_TAG`; a tag that breaks a line leaves a space),
+and every run of space one space. Unescaped first, so that markup the
+catalogue holds escaped goes as well. None where it has none.
+
 ### evidence
 
 ```python
@@ -188,7 +239,11 @@ def row_of(anchor: dict, uri: str, value: str, record: dict, key: tuple,
 ```
 
 A looked-up value in the shape of the read row it was found with:
-its quote and its passage, the record beside it.
+its quote and its passage, the record beside it. The row is about this
+publication whatever work the anchor was read for, since the record was
+found by this publication's own key: its work is this publication, a
+coordinate decided by rule, and carries none of the anchor's evidence for
+its work.
 
 ### complete
 
@@ -200,7 +255,11 @@ def complete(report, spec, *, fetch: Optional[Callable] = None,
 ```
 
 Fill what the document's front pages leave open of DOI, year and
-authors from its catalogue record. *catalogue_doi* is the DOI the corpus
+authors from its catalogue record, and give the fields of the graph rule
+`catalogue_first_fields` from it whatever the front pages print, where
+a DOI of the publication finds it (the one the corpus index holds, or
+one read on a front page); an author so given carries who the catalogue
+says it is (`people_of`). *catalogue_doi* is the DOI the corpus
 index holds for the document; where it is not given, it is read from
 *db*, the run's database. What it came to, for the trace, or None where
 nothing was open.

@@ -12,7 +12,9 @@ may belong to another work. For these fields a reading on a front page goes
 first; where there is none, the record the catalogue holds for the
 publication (`completion.py`); only then a reading anywhere else. The
 completion looks a field up wherever no front page gave it, and the graph
-takes its value in this order (`kg.py`). The fields, which pages are front
+takes its value in this order (`kg.py`); a field of the rule
+`catalogue_first_fields` takes the record a DOI found first and is looked
+up even where a front page gives it. The fields, which pages are front
 pages and the order are graph rules (`front_first_fields`,
 `front_pages_rule`, `front_pages_extra`, `front_order`), read when a
 reading is placed.
