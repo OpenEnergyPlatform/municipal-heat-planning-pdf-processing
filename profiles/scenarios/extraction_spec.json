@@ -77,17 +77,17 @@
     {
       "uri": "publication_title",
       "label": "Publication title",
-      "description": "The title of this document, the study report: the whole title as the document prints it. Only this document's own title, never that of a study, report or article it cites, presents or compares.",
+      "description": "The title of this publication, the whole title.",
       "value_type": "text",
       "axes": {
         "work": "shared"
       },
       "example": {
-        "source": "Global Energy and Climate Outlook 2023: Transforming Energy Systems for a Net Zero Future. JRC Science for Policy Report.",
+        "source": "ARTICLE Open Access Pathways to a carbon-neutral island: a model comparison1",
         "tuples": [
           {
-            "value": "Global Energy and Climate Outlook 2023: Transforming Energy Systems for a Net Zero Future",
-            "quote": "Global Energy and Climate Outlook 2023: Transforming Energy Systems for a Net Zero Future. JRC Science for Policy Report."
+            "value": "Pathways to a carbon-neutral island: a model comparison",
+            "quote": "ARTICLE Open Access Pathways to a carbon-neutral island: a model comparison1"
           }
         ]
       },
@@ -97,21 +97,25 @@
     {
       "uri": "publication_author",
       "label": "Author",
-      "description": "An author of this document, one tuple each, spelled as the document prints it: whoever wrote this document. Never the authors or the publisher of a study, report or article the document cites, presents or compares.",
+      "description": "An author is an agent that creates or has created written work: whoever wrote this publication.",
       "value_type": "text",
       "axes": {
         "work": "shared"
       },
       "example": {
-        "source": "Keramidas, K., Fosse, F., Diaz Vazquez, A., Dowling, P., Garaffa, R., Després, J.",
+        "source": "Jane Q. Doe1,*, John Smith2 and Maria Garcia-Lopez1",
         "tuples": [
           {
-            "value": "Keramidas, K.",
-            "quote": "Keramidas, K., Fosse, F., Diaz Vazquez, A., Dowling, P., Garaffa, R., Després, J."
+            "value": "Jane Q. Doe",
+            "quote": "Jane Q. Doe1,*, John Smith2 and Maria Garcia-Lopez1"
           },
           {
-            "value": "Fosse, F.",
-            "quote": "Keramidas, K., Fosse, F., Diaz Vazquez, A., Dowling, P., Garaffa, R., Després, J."
+            "value": "John Smith",
+            "quote": "Jane Q. Doe1,*, John Smith2 and Maria Garcia-Lopez1"
+          },
+          {
+            "value": "Maria Garcia-Lopez",
+            "quote": "Jane Q. Doe1,*, John Smith2 and Maria Garcia-Lopez1"
           }
         ]
       },
@@ -121,17 +125,17 @@
     {
       "uri": "publication_date",
       "label": "Publication year",
-      "description": "The year this document was published in, four digits and exactly as it stands in the document. Not the year of the data, not a year projected in the text, and never the year of a study, report or article the document cites, presents or compares.",
+      "description": "The publication date of this publication: the year it was published in.",
       "value_type": "text",
       "axes": {
         "work": "shared"
       },
       "example": {
-        "source": "Publications Office of the European Union, Luxembourg, 2023, doi:10.2760/58255, JRC135619.",
+        "source": "Received: 3 March 2031; Accepted: 14 June 2031; Published: 2 July 2031",
         "tuples": [
           {
-            "value": "2023",
-            "quote": "Publications Office of the European Union, Luxembourg, 2023, doi:10.2760/58255, JRC135619."
+            "value": "2031",
+            "quote": "Received: 3 March 2031; Accepted: 14 June 2031; Published: 2 July 2031"
           }
         ]
       },
@@ -141,17 +145,17 @@
     {
       "uri": "publication_doi",
       "label": "DOI",
-      "description": "The Digital Object Identifier of this document. Only the DOI itself, without the prefix doi: and without the URL before it. Never the DOI of a study, report, article or dataset the document cites, presents, compares or uses.",
+      "description": "The DOI (digital object identifier) of this publication.",
       "value_type": "text",
       "axes": {
         "work": "shared"
       },
       "example": {
-        "source": "Publications Office of the European Union, Luxembourg, 2023, doi:10.2760/58255, JRC135619.",
+        "source": "Published online 2 July 2031. https://doi.org/10.1234/example.2031.5678",
         "tuples": [
           {
-            "value": "10.2760/58255",
-            "quote": "Publications Office of the European Union, Luxembourg, 2023, doi:10.2760/58255, JRC135619."
+            "value": "10.1234/example.2031.5678",
+            "quote": "Published online 2 July 2031. https://doi.org/10.1234/example.2031.5678"
           }
         ]
       },
@@ -161,17 +165,17 @@
     {
       "uri": "publication_abstract",
       "label": "Abstract",
-      "description": "A summary of this document and its study, word for word and complete as the document prints it. Do not write a summary of your own.",
+      "description": "A summary of this publication and its study, as the publication prints it.",
       "value_type": "text",
       "axes": {
         "work": "shared"
       },
       "example": {
-        "source": "Abstract This report presents the results of the 2023 edition of the Global Energy and Climate Outlook, which assesses the implications of current climate pledges for the global energy system.",
+        "source": "Abstract This paper compares three pathways to a carbon-neutral energy supply of a small island. It shows that electrification of heating and transport is the largest lever.",
         "tuples": [
           {
-            "value": "This report presents the results of the 2023 edition of the Global Energy and Climate Outlook, which assesses the implications of current climate pledges for the global energy system.",
-            "quote": "Abstract This report presents the results of the 2023 edition of the Global Energy and Climate Outlook, which assesses the implications of current climate pledges for the global energy system."
+            "value": "This paper compares three pathways to a carbon-neutral energy supply of a small island. It shows that electrification of heating and transport is the largest lever.",
+            "quote": "Abstract This paper compares three pathways to a carbon-neutral energy supply of a small island. It shows that electrification of heating and transport is the largest lever."
           }
         ]
       },
@@ -181,21 +185,21 @@
     {
       "uri": "study_organisation",
       "label": "Involved organisation",
-      "description": "An organisation in which this document was created, one tuple per organisation, spelled as in the document.",
+      "description": "An organisation in which this publication was created.",
       "value_type": "text",
       "axes": {
         "work": "shared"
       },
       "example": {
-        "source": "European Commission, Joint Research Centre (JRC), Seville, Spain, and Potsdam Institute for Climate Impact Research (PIK).",
+        "source": "1 Institute for Energy Systems, Example University, 12345 Sampletown, Germany",
         "tuples": [
           {
-            "value": "Joint Research Centre",
-            "quote": "European Commission, Joint Research Centre (JRC), Seville, Spain, and Potsdam Institute for Climate Impact Research (PIK)."
+            "value": "Institute for Energy Systems",
+            "quote": "1 Institute for Energy Systems, Example University, 12345 Sampletown, Germany"
           },
           {
-            "value": "Potsdam Institute for Climate Impact Research",
-            "quote": "European Commission, Joint Research Centre (JRC), Seville, Spain, and Potsdam Institute for Climate Impact Research (PIK)."
+            "value": "Example University",
+            "quote": "1 Institute for Energy Systems, Example University, 12345 Sampletown, Germany"
           }
         ]
       },
@@ -205,17 +209,21 @@
     {
       "uri": "study_funder",
       "label": "Funder",
-      "description": "A funder of the work: a body that supports it by giving money. Only who pays, not who contributed to the content.",
+      "description": "A funder is a sponsor that supports by giving money: who paid for the work of this publication.",
       "value_type": "text",
       "axes": {
         "work": "shared"
       },
       "example": {
-        "source": "This work was funded by the German Federal Ministry of Education and Research under grant 01LA1809A.",
+        "source": "This work was supported by the Sample Research Council (grant no. SRC-2031-77) and the Example Foundation.",
         "tuples": [
           {
-            "value": "German Federal Ministry of Education and Research",
-            "quote": "This work was funded by the German Federal Ministry of Education and Research under grant 01LA1809A."
+            "value": "Sample Research Council",
+            "quote": "This work was supported by the Sample Research Council (grant no. SRC-2031-77) and the Example Foundation."
+          },
+          {
+            "value": "Example Foundation",
+            "quote": "This work was supported by the Sample Research Council (grant no. SRC-2031-77) and the Example Foundation."
           }
         ]
       },
@@ -225,17 +233,17 @@
     {
       "uri": "study_project_name",
       "label": "Project name",
-      "description": "The name of the study this document reports on, as the document prints it. A study is a project with the goal to methodologically investigate something. The title of this document is the report's, not the study's name.",
+      "description": "The name of the study this publication reports on. A study is a project with the goal to methodologically investigate something. The title of this publication is the report's, not the study's name.",
       "value_type": "text",
       "axes": {
         "work": "shared"
       },
       "example": {
-        "source": "This report was prepared within the project Enabling Ambitious Climate Policy Assessment (ENGAGE), funded under Horizon 2020.",
+        "source": "This report was prepared within the project Pathways for Island Decarbonisation (PATHISLE), funded by the Sample Research Council.",
         "tuples": [
           {
-            "value": "Enabling Ambitious Climate Policy Assessment",
-            "quote": "This report was prepared within the project Enabling Ambitious Climate Policy Assessment (ENGAGE), funded under Horizon 2020."
+            "value": "Pathways for Island Decarbonisation",
+            "quote": "This report was prepared within the project Pathways for Island Decarbonisation (PATHISLE), funded by the Sample Research Council."
           }
         ]
       },
@@ -245,17 +253,17 @@
     {
       "uri": "study_acronym",
       "label": "Project acronym",
-      "description": "The short name (acronym) of the study this document reports on, as the document prints it.",
+      "description": "The short name (acronym) of the study this publication reports on.",
       "value_type": "text",
       "axes": {
         "work": "shared"
       },
       "example": {
-        "source": "This report was prepared within the project Enabling Ambitious Climate Policy Assessment (ENGAGE), funded under Horizon 2020.",
+        "source": "This report was prepared within the project Pathways for Island Decarbonisation (PATHISLE), funded by the Sample Research Council.",
         "tuples": [
           {
-            "value": "ENGAGE",
-            "quote": "This report was prepared within the project Enabling Ambitious Climate Policy Assessment (ENGAGE), funded under Horizon 2020."
+            "value": "PATHISLE",
+            "quote": "This report was prepared within the project Pathways for Island Decarbonisation (PATHISLE), funded by the Sample Research Council."
           }
         ]
       },
@@ -265,7 +273,7 @@
     {
       "uri": "study_descriptor",
       "label": "Topic keyword",
-      "description": "A keyword that describes the study, chosen from value_classes. These are the keywords the OEKG allows for a study; the spellings beside them come from the ontology itself. 'none of these keywords' means the text names a topic of the study but no keyword covers it; that is a finding and is counted. value_raw takes the document's wording. One tuple per keyword; a study may carry several.",
+      "description": "A keyword that describes the study this publication reports on.",
       "value_type": "category",
       "axes": {
         "work": "shared"
@@ -459,17 +467,22 @@
         }
       },
       "example": {
-        "source": "This study compares decarbonisation pathways for the European energy system and quantifies the negative emissions each of them requires.",
+        "source": "Keywords: sector coupling; energy demand; island tourism",
         "tuples": [
           {
-            "value": "decarbonisation pathway",
-            "value_raw": "decarbonisation pathways",
-            "quote": "This study compares decarbonisation pathways for the European energy system and quantifies the negative emissions each of them requires."
+            "value": "sector coupling",
+            "value_raw": "sector coupling",
+            "quote": "Keywords: sector coupling; energy demand; island tourism"
           },
           {
-            "value": "negative emission",
-            "value_raw": "negative emissions",
-            "quote": "This study compares decarbonisation pathways for the European energy system and quantifies the negative emissions each of them requires."
+            "value": "energy demand",
+            "value_raw": "energy demand",
+            "quote": "Keywords: sector coupling; energy demand; island tourism"
+          },
+          {
+            "value": "none of these keywords",
+            "value_raw": "island tourism",
+            "quote": "Keywords: sector coupling; energy demand; island tourism"
           }
         ]
       },
@@ -479,7 +492,7 @@
     {
       "uri": "study_sector_division",
       "label": "Sector division",
-      "description": "A sector division the study is based on, chosen from value_classes: a specific way to subdivide a system, such as the CRF of the IPCC guidelines for national greenhouse gas inventories, NACE, an energy balance, the annex of the German Climate Protection Act (KSG) or the study's own list of sectors. A sector itself is no division. Take the most specific entry the text supports: 'CRF sectors (IPCC 2006)' for the 2006 Guidelines or CRF tables from 2015 on, 'CRF sectors (IPCC 1996)' for the Revised 1996 Guidelines or CRF tables until 2014, 'CRF sector division' for the CRF without its version. A division no narrower entry matches, such as a model's own sectors or the study's own list of sectors, is 'sector division'. value_raw takes the document's wording of the division. One tuple per division.",
+      "description": "A sector division the study is based on. A sector division is a specific way to subdivide a system; the study's own list of sectors can be one.",
       "value_type": "category",
       "axes": {
         "work": "shared"
@@ -582,7 +595,7 @@
           {
             "value": "CRF sectors (IPCC 2006)",
             "value_raw": "Common Reporting Format (CRF) of the 2006 IPCC Guidelines",
-            "quote": "following the Common Reporting Format (CRF) of the 2006 IPCC Guidelines"
+            "quote": "Emissions are reported for energy industries, manufacturing industries, transport and residential buildings, following the Common Reporting Format (CRF) of the 2006 IPCC Guidelines."
           }
         ]
       },
@@ -592,7 +605,7 @@
     {
       "uri": "study_sector",
       "label": "Covered sector",
-      "description": "A sector the study covers, chosen from value_classes. These are the sectors the OEKG allows for this field; many belong to a particular sector division and carry its name in front (CRF, KSG, NC/BR, RED). Take the most specific class the text supports. 'none of these sectors' means the text names a sector that none of the classes matches. value_raw takes the document's wording. One tuple per sector.",
+      "description": "A sector the study covers. A sector is a subdivision of a system.",
       "value_type": "category",
       "axes": {
         "work": "shared"
@@ -1586,7 +1599,7 @@
     {
       "uri": "study_technology",
       "label": "Covered technology",
-      "description": "A technology the study covers, chosen from value_classes. These are the technology classes the OEKG allows for this field. Take the most specific class the text supports: where it says offshore wind, that is 'offshore wind power technology' and not merely 'wind power technology'. 'none of these technologies' means the text names a technology that none of the classes matches; that is a finding and is counted. value_raw takes the document's wording. One tuple per technology.",
+      "description": "A technology the study covers. A technology describes how to combine artificial objects or other material entities and processes in a specific way.",
       "value_type": "category",
       "axes": {
         "work": "shared"

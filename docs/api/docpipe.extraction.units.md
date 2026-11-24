@@ -436,7 +436,7 @@ def ends_abbreviated(text: str, after: str = "") -> bool
 
 Does *text* end with an abbreviation or an ordinal, whose point ends
 no sentence? *after* is what follows the break, which completes an
-abbreviation of two parts ("z." and "B.").
+abbreviation of two parts ("z." and "B."). Case does not count.
 
 ### sentences_of
 

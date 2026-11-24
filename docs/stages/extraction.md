@@ -176,7 +176,9 @@ code's to look up.
 
 A section is cut first at its line ends and then at its sentence ends, a
 heading a line of its own (`units.sentences_of`). An abbreviation ("z. B.",
-"S. 12", "et al.", the rule `abbreviations`) and an ordinal ("3. Oktober") end no
+"S. 12", "et al.", the rule `abbreviations`, compared without case: "Z. B." and
+"z. b." are one entry; the cost is that a sentence ending in the word "no."
+joins the next) and an ordinal ("3. Oktober") end no
 sentence, and a number such as "1.155 MWh" never breaks, since a sentence ends
 only where a mark is followed by a space. A table is its title lines, its head
 lines and its body rows, numbered in that order from 1 (the rule under the
@@ -409,7 +411,8 @@ with their addresses, and nothing else; a field with a list shows the list too
 (see below). The reply is
 `{"found": [{"at": ..., "words": ...}]}`: one entry for each value, its address
 (the cell where the value stands in a cell line, else the line, a stretch where
-it runs over several) and its words as the line prints them; an empty list says
+it runs over several) and its words, the value alone, told cleanly (see
+"Value and quote are apart"); an empty list says
 the piece holds none. Every request that finds values (the presets find, docfield, works) shows
 two example replies in its prompt: one with a find at the request's own first line
 (a cell where that line has cells) and one with no finds
@@ -438,7 +441,8 @@ What the answer names is looked up and checked (`addressed.resolve`). An
 address that names no line or cell the request showed is `not_an_address`;
 words that do not stand in the line or cell they name, compared with the
 whitespace, ligature and quotation-mark fold of `verify.flat` and without case,
-are `words_not_in_line`; words left empty are the cell's, or the lines' of a
+are `words_not_in_line`, unless they stand there with what the rule
+`answer_leaves_out` lets them leave out; words left empty are the cell's, or the lines' of a
 stretch, and a single line without a cell needs words. Where the address names
 a row and only one of its cells holds the words, the cell is that one. A number
 is its words' one number, with its printed sign (`addressed.number_of`: "750.940
@@ -1586,6 +1590,65 @@ requests, which is how requests came to time out in bulk (see the unserved
 rule above). vLLM 0.28 and later recover: a request that hits a stale cache
 entry fails once.
 
+### Value and quote are apart
+
+Owner decisions 2026-11-24, for every profile, kwp included. Only the quote must
+be character-exact: it is the line the model's address names, and it is what the
+reader sees as evidence. The value must not be invented, but it is told cleanly,
+without the artefacts of its line: a footnote mark, the text around it, the
+hyphen and space a line end left in a word. From the line "Jane Q. Doe1,* and John
+Smi- th2 are with" the values are "Jane Q. Doe" and "John Smith"; the prompts of
+`find` and `docfield` say so, with such an example of their own profile.
+
+The rule `answer_leaves_out` (`verify.left_out`) says how much the words of an
+answer may leave out of the line they are taken from:
+
+| Choice | The words stand in the line when |
+|---|---|
+| `words` (the standard, every profile) | every word of the answer stands in the line, in the same order; the line may print more between two words, and inside a word only characters that are neither letters nor digits may be missing |
+| `marks` | the same, but between two words the line may print only characters that are no letters (a footnote mark, a line number) |
+| `nothing` | the words stand in the line as they are |
+
+Under no choice is a letter or a digit added, changed or put in another order. A
+number stays the number the line prints: with its sign and every sign between its
+digits, and never a piece of a longer number ("12" stands in neither "1.155,2" nor
+"312", "4.5" not in "45", "-5" not in "5"); an answer without any letter is a
+number alone and stands in its line as it is, so the numbers of a profile are read
+as before. A word is looked for as a value has always been looked for in its quote,
+as a run of characters: the line may print a letter right at it, the footnote mark
+"a" of "Garciaa,b" or the next word where the space between two is lost. An accent
+counts for nothing on either side, since one a text layer tore off its letter is
+found only so; case is folded unless the rule `match_case` says it counts. The name
+of an entry of a list is looked for as it is, and a longer entry of another option
+at the place of a wording still wins.
+
+Every place that holds an answer's own words to its quote asks the same question
+(`verify.said_in`: as they are, or with what the rule lets them leave out), so that
+none refuses what the reading took: the reading of a find (`addressed.resolve`,
+`words_not_in_line`), the check of a value (`verify.value_in_quote`), of a
+coordinate (`pipeline.answer_in_quote`), of a print that no entry of its list fits
+(`pipeline._print_read`, the unit), of the plan's word for a year
+(`pipeline.named_year`) and of a review answer (`review.backed`). They stay the two
+checks the owner allows, the quote stands in a shown line and the answer stands in
+the quote; the rule only widens what "stands in" means for words. No new reason for
+a refusal comes with it.
+
+A text value that left something out of its line keeps the line's own wording
+beside it: `value_raw` holds "John Smi- th" where the value is "John Smith", the
+stretch of the line from the first of its words to the last. A value that stands
+in its line as it is has no `value_raw`, whatever marks stand right at it, as ever.
+
+The request for a field asked once per document can also show the spec's example
+of the field (rule `field_example`, off in the default profile and in kwp, on in
+the `document_fields` step of the scenarios profile). It is a part of its own
+beside the field (`example`, the input `field_example` of the preset `docfield`):
+the line a document prints (`line`) and the values it gives (`values`; a value of a
+list as its words and the name of its entry, `entry_name`, since an answer names an
+entry by its number in the request's list), `addressed.field_example`. Only a
+request that carries one is told what it is (the part `with: example` of the
+prompt). It says what a value of the field is more plainly than a description and
+takes room in each request that shows it.
+
 ### Merging a coordinate
 
 `pipeline.merge_field` folds each field's answers onto the open rows,
@@ -1609,9 +1672,10 @@ carry the ontology's English names, which stand in no German plan, and
 corpus_m5 had dropped 284,643 quantity answers on exactly that gap before
 this widened (`answer_in_quote`, `pipeline.py`, owner's decision
 2026-09-13); a wording that is given still has to stand in the quote
-itself. A wording speaks only for a choice from a list: a text answer is
-its own wording and has to stand in its quote itself, whatever is written
-beside it (owner decision 2026-11-04). The same holds for a name on an axis
+itself (as it is, or with what `answer_leaves_out` lets it leave out, never for
+the name of a list's entry). A wording speaks only for a choice from a list: a
+text answer is its own wording and has to stand in its quote itself, whatever is
+written beside it (owner decision 2026-11-04). The same holds for a name on an axis
 of names: its own quote prints it and its raw is the name itself. Only an
 entry listed beside the names (`Axis.beside`, `fields.beside_names`; below,
 Coordinates) is read from a wording: the answer naming it is read where its
@@ -1646,7 +1710,8 @@ it claims is counted `raw_foreign` rather than trusted silently.
 last check against the spec's closed lists and the literal source text. A
 number is compared digit for digit after `canonical_number` normalises
 locale grouping and decimal marks; a category or text value is compared
-case- and whitespace-folded against its own wording, through `verify.flat`
+case- and whitespace-folded against its own wording, through `verify.flat`, or
+with what `answer_leaves_out` lets a wording leave out (`verify.left_out`)
 (`verify.py`): a category's wording is its `value_raw` where one is given,
 any other value's is the value itself (`verify.wording_of`, owner decision
 2026-11-04). A category value that is none of its list's entries is
@@ -1858,10 +1923,17 @@ the document (`runner.make_completer`, `profiles/<name>/completion.py:
 complete(report, spec, db=)`, with the run's database for what the profile
 looks up there), in the run and in the probe alike. Each lookup is
 traced as `completion` with what it came to, and `stats.py` counts them by
-outcome. scenarios looks up DOI, year and authors where the paper's front
-pages do not print them (see the profile). Such a row is built like a computed one: its quote and its
+outcome. scenarios looks up title, DOI, year and authors (see the profile): what the front
+pages do not print and, where a DOI the publication carries itself finds the
+record (the one the corpus index holds, or one read on a front page), what the
+graph rule `catalogue_first_fields` names whatever they print (owner decisions
+2026-11-24). A key to the record is always a row about this publication, never a
+DOI read for a work it cites. Such a row is built like a computed one: its quote and its
 passage are the read value it was looked up with, the record stands beside it
-(`catalogue`), and the flag `catalogue` makes it a D.
+(`catalogue`), and the flag `catalogue` makes it a D. A looked-up row is about
+this publication, so its coordinate `work` is decided by rule (state `derived`,
+`THIS_PUBLICATION`) and not copied from the row it was found with; `fields.kept`
+counts such a coordinate like one read.
 
 ### Trust levels
 

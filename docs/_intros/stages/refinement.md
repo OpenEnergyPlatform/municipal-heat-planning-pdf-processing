@@ -353,7 +353,7 @@ an authors' block can be headed by the document's title; the rule
 figures, and segments into the previous kept section (never into a heading
 left behind by a removal), whether that
 section came from the same window or, via `previous_kept`, the window
-before it. `cover` drops the section whole, tables, figures and heading included, where it is the first page or the text before the first heading; the guards that refuse `remove` do not apply to it. `keep` and `replace` pass the section through as is.
+before it. `cover` drops the section whole, tables, figures and heading included, where it is the first page or the text before the first heading; the guards that refuse `remove` do not apply to it. The scenarios refinement prompt tells a cover by what a publisher, a repository or a download put there: "To cite this article", "You may also like", "Related content" over other articles, "This content was downloaded from", an archive's notice such as "Originally published as", an accepted manuscript's PII and "Please cite this article as"; the publication's own cover or title page is none (owner decisions 2026-11-14 and 2026-11-24). `keep` and `replace` pass the section through as is.
 
 ### Cleanup and reporting
 

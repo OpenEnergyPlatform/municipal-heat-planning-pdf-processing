@@ -58,6 +58,28 @@ RULES = (
          steps=tuple(dict.fromkeys(("find", "docfield", "coord", "search")
                                    + CHECKED)),
          title="Answer must be in its quote"),
+    rule("answer_leaves_out", "spec", "What a quote must show", "choice",
+         "What the words of an answer may leave out of the line they are "
+         "taken from, so that a value is told without what the line prints "
+         "around and inside it. Words: every word of the answer stands in "
+         "the line, in the same order; the line may print more between two "
+         "of them, and inside a word nothing but characters that are neither "
+         "letters nor digits, such as the hyphen and the space of a line "
+         "end. Marks: the same, and between two words the line prints no "
+         "letter, only marks such as a footnote mark. Nothing: the words "
+         "stand in the line as they are. Under no choice may an answer add a "
+         "letter or a digit, change one or put its words in another order. A "
+         "number stays the number the line prints: with its sign and every "
+         "sign between its digits, never a piece of a longer number; an "
+         "answer that is a number alone stands in the line as it is. The "
+         "name of a list's entry is always looked for as it is.",
+         choices=("words", "marks", "nothing"), decided="2026-11-24",
+         where="verify.py (left_out, said_in, value_in_quote), addressed.py "
+               "(resolve), pipeline.py (answer_in_quote, _print_read, "
+               "named_year)",
+         steps=tuple(dict.fromkeys(("find", "docfield", "coord", "search")
+                                   + CHECKED)),
+         title="What an answer may leave out"),
     # -- spec: lists and wording ----------------------------------------------
     # -- spec: numbers and years ----------------------------------------------
     rule("settled_years_taken", "spec", "Numbers and years", "choice",

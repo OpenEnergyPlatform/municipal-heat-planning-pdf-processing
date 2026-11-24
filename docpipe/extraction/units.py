@@ -81,10 +81,10 @@ NUMBER_LINE = "number"
 
 def _abbreviation_ends() -> tuple:
     """The abbreviations whose point ends no sentence (rule
-    `abbreviations`, both languages, written as the plan prints them),
-    longest first, matched at the end of the text before a break."""
+    `abbreviations`, both languages, case folded), longest first, matched
+    at the end of the case folded text before a break."""
     return rules.derived("units.abbreviations", lambda: tuple(sorted(
-        {flat(a) for a in rules.get("abbreviations")}, key=len,
+        {flat(a).casefold() for a in rules.get("abbreviations")}, key=len,
         reverse=True)))
 
 
@@ -138,12 +138,12 @@ _ADDRESS = re.compile(r"^\s*([A-Z])?\s*(\d+)(?:\.(\d+))?"
 def ends_abbreviated(text: str, after: str = "") -> bool:
     """Does *text* end with an abbreviation or an ordinal, whose point ends
     no sentence? *after* is what follows the break, which completes an
-    abbreviation of two parts ("z." and "B.")."""
-    tail = flat(text)
+    abbreviation of two parts ("z." and "B."). Case does not count."""
+    tail = flat(text).casefold()
     ordinal = _ordinal()
     if ordinal is not None and ordinal.search(tail):
         return True
-    word = flat(after).split(" ", 1)[0] if after else ""
+    word = flat(after).casefold().split(" ", 1)[0] if after else ""
     for abbreviation in _abbreviation_ends():
         whole = tail
         if word and " " in abbreviation \

@@ -6,21 +6,26 @@ Name every shown line that prints a value of the field under "field" for this pu
 
 * A value is what the field means ("means"), of this publication itself, not of a work it cites, presents or compares.
 * Each line starts with its address and the letter of its block. A line that "|" divides has cells, counted from 1, wherever it stands: A19.2 is the second cell of line A19.
-* Words that only name what the field is about, such as a title or a heading that names the topic of the lines below it, are no value of it.
+* A heading that only names what stands below it is no value: under the heading "Sectors" stand the sectors. The publication's own title is no such heading and can print a value, such as a keyword.
+* A name is a value only where the line says it is what the field means: in "the High Demand scenario", High Demand names a scenario, not a study.
+* One entry is one value: one author, one organisation, one keyword. A line that prints three authors gives three entries.
+* "words" are the value alone, written cleanly: leave out footnote marks and the text around the value, and write a word that a line end splits as one word. From the line "Jane Q. Doe1,* and John Smi- th2 are with" the values are "Jane Q. Doe" and "John Smith". Add no word and change no letter.
 <!-- way: answer_with=address -->
-* "words" are the value as the line prints it, character for character. Where a value runs over several lines, such as an abstract, "at" spans them from the first to the last, such as A3-A5.
+* Where a value goes on in the next line, such as an abstract or a name at a line end, read it whole: "at" then runs from its first line to its last, such as A3-A4.
 <!-- way: answer_with=quote -->
-* "words" are the value as the line prints it, character for character. Where a value runs over several lines, such as an abstract, "quote" is the text of all of them, without their addresses.
+* Where a value goes on in the next line, such as an abstract or a name at a line end, read it whole: "quote" is then the text of all its lines, without their addresses.
 <!-- /way -->
-* Several values, such as two authors, are several entries.
 
 Answer with exactly one JSON object on one line, with no text or code block before or after it. No Backticks! Where lines print values, in this form:
 {{example}}
 Where no line prints one, in this form:
 {{nothing}}
 
+<!-- with: example -->
+"example" shows a line of another publication and the values it gives. For a field with a list it shows each value with the name of the entry its words mean ("entry_name"); your answer gives the entry's number.
+
 <!-- with: list -->
-"list" holds the entries a value of this field can be, each under its number, with what it means ("means") where the list says so. "entry" is the number of the entry whose meaning the value's words fit, also where they use other words than the entry's name: the most specific such entry, 0 where none fits. Where "list" names groups of entries, "entry" is the number of the group.
+"list" holds the entries a value of this field can be, each under its number, with what it means ("means") where the list says so. "entry" is the number of the entry whose meaning the value's words fit, also where they use other words than the entry's name: the most specific such entry, 0 where none fits. An entry such as "none of these keywords" is only for words that name something of this kind that no other entry means. Where "list" names groups of entries, "entry" is the number of the group.
 
 <!-- with: title_page -->
 "title_page" are the first lines of the publication's first page, under the letter T.

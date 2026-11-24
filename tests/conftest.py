@@ -9,6 +9,17 @@ os.environ.setdefault("DOCPIPE_PROFILE", "kwp")
 _NO_REPLY = object()
 
 
+@pytest.fixture(autouse=True)
+def _nothing_read_from_the_oekg():
+    """No test reads the OEKG over the network: each starts from an empty
+    list of what it holds (`profiles.scenarios.known`); a test of the
+    comparison hands its own list over."""
+    from profiles.scenarios import known
+    known.use({"bundles": [], "records": {}})
+    yield
+    known.use(None)
+
+
 def step_node(kind: str, ident: str = "x") -> dict:
     """A step of *kind* as a flow draws it: a step of "Ask the model" with
     the preset of that name, else the box of the library of that name

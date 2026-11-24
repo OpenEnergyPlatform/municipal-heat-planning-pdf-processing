@@ -262,32 +262,36 @@ def test_the_scenarios_graph_parses_and_carries_the_shapes_paths():
     assert len(list(graph.subject_objects(uuid))) == 2
 
 
+def scenario(name="Reference"):
+    """A row naming a scenario of the publication: a publication is written
+    only with one."""
+    return {"parameter": "scenario_label", "value": name, "value_uri": name,
+            "value_raw": name, "quote": f"the {name} scenario"}
+
+
 def test_a_node_two_documents_describe_keeps_the_first_value_of_a_single_path():
-    def rows(title, author, abstract):
-        return [{"parameter": "publication_title", "value": title,
-                 "quote": title},
+    # Two documents of one publication describe one bundle and one author.
+    def rows(author, abstract):
+        return [{"parameter": "publication_title", "value": "Paper A",
+                 "quote": "Paper A"},
                 {"parameter": "publication_author", "value": author,
                  "quote": author},
-                {"parameter": "study_project_name", "value": "ENGAGE",
-                 "quote": "the ENGAGE project"},
                 {"parameter": "publication_abstract", "value": abstract,
-                 "quote": abstract}]
+                 "quote": abstract},
+                scenario()]
     serializer = make_serializer(Path("no-such.db"))
-    first = serializer("a", rows("Paper A", "Sergey Paltsev", "Abstract A"))
-    second = serializer("b", rows("Paper B", "SERGEY PALTSEV", "Abstract B"))
+    first = serializer("a", rows("Sergey Paltsev", "Abstract A"))
+    second = serializer("b", rows("SERGEY PALTSEV", "Abstract B"))
     graph = Graph().parse(data=first + "\n" + second, format="turtle")
     label = URIRef("http://www.w3.org/2000/01/rdf-schema#label")
     author = next(graph.objects(predicate=URIRef(OEO + "OEO_00000506")))
     assert [str(o) for o in graph.objects(author, label)] == ["Sergey Paltsev"]
-    bundle = next(graph.subjects(predicate=None,
+    bundles = set(graph.subjects(predicate=None,
                                  object=URIRef(OEO + "OEO_00020227")))
+    assert len(bundles) == 1
     abstract = URIRef("http://purl.org/dc/terms/abstract")
-    assert [str(o) for o in graph.objects(bundle, abstract)] == ["Abstract A"]
-    # Both reports are their own nodes and keep their own titles.
-    reports = set(graph.subjects(predicate=None,
-                                 object=URIRef(OEO + "OEO_00020012")))
-    assert {str(graph.value(r, label)) for r in reports} == {"Paper A",
-                                                             "Paper B"}
+    assert [str(o) for o in graph.objects(bundles.pop(), abstract)] == [
+        "Abstract A"]
 
 
 # Promise (owner decision 2026-11-14): a publication is named by its DOI
@@ -305,7 +309,7 @@ def reports(*documents):
 
 def titled(title, doi=None):
     rows = [{"parameter": "publication_title", "value": title,
-             "quote": title}]
+             "quote": title}, scenario()]
     if doi:
         rows.append({"parameter": "publication_doi", "value": doi,
                      "quote": f"https://doi.org/{doi}"})
@@ -319,34 +323,12 @@ def test_a_publication_is_named_by_its_doi_and_written_only_with_a_title():
     # the failure by construction: without a DOI one title names one node
     assert len(reports(("a", titled(same)), ("b", titled(same)))) == 1
     doi_only = [{"parameter": "publication_doi", "value": "10.1/x",
-                 "quote": "https://doi.org/10.1/x"}]
+                 "quote": "https://doi.org/10.1/x"}, scenario()]
     assert reports(("c", doi_only)) == set()
 
 
-# Promise: a bundle is labelled with the study name the document prints, AND
-# where it prints none the bundle carries no label, never the report's title
-# (owner decision 2026-11-07); two such papers stay two bundles in the upload
-# body, which then names no label.
-def bundle_labels(rows):
-    serializer = make_serializer(Path("no-such.db"))
-    graph = Graph().parse(data=serializer("doc", rows), format="turtle")
-    label = URIRef("http://www.w3.org/2000/01/rdf-schema#label")
-    bundle = next(graph.subjects(predicate=None,
-                                 object=URIRef(OEO + "OEO_00020227")))
-    return [str(o) for o in graph.objects(bundle, label)]
-
-
-def test_a_bundle_is_labelled_only_by_the_study_name_the_document_prints():
-    title = {"parameter": "publication_title", "value": "Net-zero EU",
-             "quote": "Net-zero EU"}
-    named = {"parameter": "study_project_name", "value": "ENGAGE",
-             "quote": "the ENGAGE project"}
-    assert bundle_labels([title, named]) == ["ENGAGE"]
-    # the failure by construction: no study name, and the title stays the
-    # report's
-    assert bundle_labels([title]) == []
-
-
+# Promise: two publications stay two bundles in the upload body, AND a
+# bundle without a label names none there.
 def test_papers_without_a_study_name_stay_apart_and_name_no_bundle_label():
     from profiles.scenarios import oekg_api
 
@@ -371,7 +353,7 @@ def dated(*years_on_pages, title_page=1):
              "quote": "Net-zero EU", "provenance": {"page": title_page}},
             {"parameter": "publication_author", "value": "Ioannis Tsiropoulos",
              "quote": "Ioannis Tsiropoulos",
-             "provenance": {"page": title_page}}]
+             "provenance": {"page": title_page}}, scenario()]
     return rows + [{"parameter": "publication_date", "value": year,
                     "quote": f"Published {year}", "provenance": {"page": page}}
                    for year, page in years_on_pages]
@@ -435,7 +417,7 @@ def authors_of(text):
 
 def written_by(*names_on_pages):
     rows = [{"parameter": "publication_title", "value": "Net-zero EU",
-             "quote": "Net-zero EU", "provenance": {"page": 1}}]
+             "quote": "Net-zero EU", "provenance": {"page": 1}}, scenario()]
     return rows + [{"parameter": "publication_author", "value": name,
                     "quote": name,
                     "provenance": {"page": page, "owner_kind": "section",
@@ -487,6 +469,7 @@ def confirmed_lines(*readings):
                  "value": "Ioannis Tsiropoulos", "quote": "Ioannis Tsiropoulos",
                  "provenance": {"page": 1, "owner_kind": "section",
                                 "owner_id": 1}})
+    rows.append(scenario())
     serializer = make_serializer(Path("no-such.db"))
     mark = PROSE["corroborated"]
     return sum(mark in line for line in serializer("doc", rows).splitlines())

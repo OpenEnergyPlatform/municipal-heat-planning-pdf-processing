@@ -12,10 +12,11 @@ Name every value of the field under "field" that the lines under "passage" print
 * This is a second reading of these lines. Name every value of the field the lines print, also where you are unsure it belongs to the field; what no line prints stays no value.
 <!-- /way -->
 <!-- way: answer_with=address -->
-* "at" is the value's cell where it stands in a line with cells, else its line; where a value runs over several lines, from the first to the last, such as 4-6. "words" are the value as the line prints it, character for character.
+* "at" is the value's cell where it stands in a line with cells, else its line; where a value goes on in the next line, read it whole, from its first line to its last, such as 4-6.
 <!-- way: answer_with=quote -->
-* "quote" is the value's line, character for character, without the address before it; where a value runs over several lines, the text of all of them. "words" are the value as the line prints it, character for character.
+* "quote" is the value's line, character for character, without the address before it; where a value goes on in the next line, read it whole: the text of all its lines.
 <!-- /way -->
+* "words" are the value alone, written cleanly: leave out footnote marks and the text around the value, and write a word that a line end splits as one word. From the line "the High Demand1 and Low- Carbon2 scenarios reach" the values are "High Demand" and "Low-Carbon". Add no word and change no letter; a number stays as the line prints it.
 * Name each value once, several of one line each on its own.
 
 Answer with exactly one JSON object on one line, with no text or code block before or after it. No Backticks! Where lines print values, in this form:

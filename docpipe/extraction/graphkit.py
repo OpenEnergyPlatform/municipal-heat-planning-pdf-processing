@@ -83,10 +83,26 @@ def ttl_comment(text, indent: str = "") -> str:
     return "\n".join(lines)
 
 
+# The characters XML 1.0 has no place for (its production Char): the C0
+# controls but tab, line feed and carriage return, the surrogates and the two
+# non-characters at the end of the first plane. A graph that is exported as
+# RDF/XML cannot hold a literal with one of them: a PDF's bell character in
+# one abstract broke a bundle's page and the export of the whole OEKG (oekg
+# review of 2026-11-23, point 11).
+NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def xml_safe(text) -> str:
+    """*text* without the characters XML 1.0 cannot carry (`NOT_XML`);
+    every other character stays as it is."""
+    return NOT_XML.sub("", str(text))
+
+
 def ttl_escape(text) -> str:
     """The inside of a Turtle "..." literal, every character that would end
-    or break a single-line literal written out."""
-    return (str(text).replace("\\", "\\\\").replace('"', '\\"')
+    or break a single-line literal written out, and none XML 1.0 cannot
+    carry (`xml_safe`)."""
+    return (xml_safe(text).replace("\\", "\\\\").replace('"', '\\"')
             .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t"))
 
 
@@ -100,8 +116,9 @@ def ttl_literal(text) -> str:
 
     Abstracts do, so the long form is used whenever the text is not a single
     clean line. A single line is not escaped past its backslashes and quotes.
+    No character XML 1.0 cannot carry is written (`xml_safe`).
     """
-    s = str(text)
+    s = xml_safe(text)
     escaped = s.replace("\\", "\\\\").replace('"', '\\"')
     if "\n" in s or "\r" in s:
         return '"""' + escaped.replace("\r", "") + '"""'

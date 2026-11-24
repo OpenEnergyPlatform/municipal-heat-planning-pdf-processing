@@ -147,3 +147,35 @@ def test_a_figure_is_its_caption_for_words_and_its_numbers_for_numbers():
     bare = chunks_of(passage_of(figure, {"caption": caption, "numbers": []}),
                      8)
     assert pieces_for(bare, False) == pieces_for(bare, True) == bare
+
+
+def test_an_abbreviation_ends_no_sentence_whatever_case_it_is_printed_in():
+    """Text that ends in an abbreviation of the rule ends no sentence there
+    whatever case the text prints it in, AND a word that merely ends in the
+    letters of an abbreviation still ends its sentence, AND an abbreviation
+    of two parts split by the break is recognised in either case, AND with
+    an empty rule every full stop before a capital letter ends a sentence."""
+    from docpipe import rules
+    grant = ("This research has been supported by the Bundesministerium "
+             "für Bildung und Forschung (grant no. 03EK3046A, START "
+             "project, and grant no. 03SFK5A, ARIADNE project), the Deutsche "
+             "Forschungsgemeinschaft (grant no. 5 ARIADNE).")
+    assert len(sentences_of(grant)) == 1
+    # breaks by construction: the case is read, so these would split.
+    assert sentences_of("See grant NO. 5 Alpha.") == ["See grant NO. 5 Alpha."]
+    assert sentences_of("See FIG. Alpha shows it.") == [
+        "See FIG. Alpha shows it."]
+    # a word that only ends in the letters still ends its sentence.
+    assert sentences_of("It is a casino. Alpha won.") == [
+        "It is a casino.", "Alpha won."]
+    assert sentences_of("It is a CASINO. Alpha won.") == [
+        "It is a CASINO.", "Alpha won."]
+    # two parts split by the break, in either case.
+    with rules.overlaid(abbreviations=["z. B."]):
+        assert sentences_of("Siehe z. B. Alpha.") == ["Siehe z. B. Alpha."]
+        assert sentences_of("Siehe Z. B. Alpha.") == ["Siehe Z. B. Alpha."]
+        assert sentences_of("Siehe z. Beta.") == ["Siehe z.", "Beta."]
+    # an empty rule: every full stop before a capital ends a sentence.
+    with rules.overlaid(abbreviations=[]):
+        assert sentences_of("grant no. 5 Alpha. See Fig. Beta.") == [
+            "grant no.", "5 Alpha.", "See Fig.", "Beta."]

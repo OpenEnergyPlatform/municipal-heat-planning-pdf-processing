@@ -94,7 +94,7 @@ drawing.
 | Part of `map` | What it says |
 |---|---|
 | `prefixes`, `prefix_width`, `legal_forms` | the Turtle header, and the legal forms a name is folded without |
-| `document` | `facts` (a brick that looks up what is known of the document beyond its harvest), `admit` (conditions a row must meet to be taken at all), `check` (diagnostics over what was chosen), `front_pages` (the field whose readings find the title pages), `claims` (what the provenance file records), `decisions` (people's decisions are kept beside the values), `strict` (the profile also writes a strict graph) |
+| `document` | `facts` (a brick that looks up what is known of the document beyond its harvest, or works it out over the whole harvest, as `bundle_facts` does for a bundle's label and acronym), `admit` (conditions a row must meet to be taken at all), `check` (diagnostics over what was chosen), `front_pages` (the field whose readings find the title pages), `claims` (what the provenance file records), `decisions` (people's decisions are kept beside the values), `strict` (the profile also writes a strict graph) |
 | `evidence` | how a passage is shown above a triple: the `prose` of a trust line, the `join`, the `nodes` an evidence node is addressed with |
 | `boxes` | a class of the graph: `class`, `count`, `address`, `written`, `required`, `once`, `same_node`, `uuid`, `evidence`, `admit`, `table` and the keys a count asks for (below) |
 | `arrows` | from a field, a fact or a box to a box: `property`, `brick` (or any block, below) with `settings`, `objects`, `evidence`, `pick`, `first_in_file`, `when`, `note`, `label`, `accepted` |
@@ -222,7 +222,7 @@ value first.
 | `classes` | per class `{"written": false}` (its nodes and every triple that names them leave the graph) or `{"address": {"folder", "key", "base"}}` (the nodes are named anew: the folder under the base and a UUID over the values of the key properties) |
 | `constraints` | per `"<constraint> <property> <class>"` an effect: `report` (the default), `leave_out_value`, `leave_out_paper` or `stop`; a constraint of the node as a whole has `-` for the property (`Or - OEO_00020227`: none of the properties of an sh:or on the node) |
 | `map` | the drawing (above): prefixes, document, evidence, boxes and arrows; checked by `map_problem` on every load and save |
-| `rules` | writer rules the profile's `rules.py: GRAPH` declares, each read where it is used (`graphfile.get`). Both profiles: `base` (the base IRI), `pick_one_order` (which reading of a field written once wins), `settle_order`, `rounding_tolerance` and `contested_in_full` (how different numbers on one place are settled), kwp also `drawn_tolerance` (how far apart a number read off a picture may lie from another and still be the same statement), `corroborated_by_place` (whether a value that two different passages print, a number or a name, is marked as confirmed). Scenarios also `scenario_types_always`, `evidence_as`, `front_first_fields`, `front_pages_rule`, `front_pages_extra` and `front_order` (front pages and their order) |
+| `rules` | writer rules the profile's `rules.py: GRAPH` declares, each read where it is used (`graphfile.get`). Both profiles: `base` (the base IRI), `pick_one_order` (which reading of a field written once wins), `settle_order`, `rounding_tolerance` and `contested_in_full` (how different numbers on one place are settled), kwp also `drawn_tolerance` (how far apart a number read off a picture may lie from another and still be the same statement), `corroborated_by_place` (whether a value that two different passages print, a number or a name, is marked as confirmed). Scenarios also `scenario_types_always`, `evidence_as`, `front_first_fields`, `catalogue_first_fields` (fields whose catalogue record goes first), `front_pages_rule`, `front_pages_extra`, `front_order` (front pages and their order), and `oekg_bundles_address`, `oekg_own_mark`, `oekg_kept_hours` and `oekg_timeout_s` (the OEKG's bundle list) |
 
 `serialize.apply_graph_file` runs after the graph is written, by `--serialize`
 and by the gate. The gate shuts for a constraint whose effect is `stop`. With
@@ -461,7 +461,7 @@ at most once the arrows say `pick: one_reading` (`readings.pick_one`: the readin
 most sources agree on, a tie to the one located on its page, then to the
 longer; a reading contained in another never wins) and the rest are counted
 contested. The fields in the graph file's rule `front_first_fields` are read on
-the front pages first, then the catalogue's record, then anywhere.
+the front pages first, then the catalogue's record, then anywhere; for those of `catalogue_first_fields` (title, authors, year and DOI) the record a DOI found comes first.
 
 Every scenario scope row belongs to the scenarios its name means
 (`scenario_names`, the `names` of the box `scenario`): `value_means` for a
@@ -473,10 +473,9 @@ mints nothing. A row whose scenario never resolves reaches no triple, comment
 or number; it is counted `unplaceable`, keyed by state, since without it the gap
 read as zero.
 
-The study report's IRI is minted from `publication_doi` where one is read, else from the title, and the report is written only where its title is read (`needs`); the bundle's from
-`study_project_name`, else the DOI, else the title (owner decision 2026-11-14: two papers read under one wrong title had become one publication node); a second document reusing either IRI is
+The study report's IRI is minted from `publication_doi` where one is read, else from the title, and the report is written only where its title is read (`needs`); the bundle's from the same key, one bundle per publication, and a factsheet's from that key (the document fact `publication`) and the scenario's name (owner decision 2026-11-14: two papers read under one wrong title had become one publication node); the scenario box is `required`, so a publication with no scenario writes nothing; a second document reusing either IRI is
 logged (`same_node: warn`), not refused, its triples landing on the shared
-subject. The bundle takes one triple for each tag entry the model picked off
+subject. The bundle's `rdfs:label` is the printed study name, else the title; its `dc:acronym` is the printed acronym where no other bundle of the graph or the OEKG has it, else with the first author's family name and the year (`bundle_facts`, see [the scenarios profile](../profiles/scenarios.md)); the OEKG's own nodes are called by its IRI where one node has exactly that name, a person only by the catalogue's identity (`known_node`). The bundle takes one triple for each tag entry the model picked off
 the shapes' lists (the arrows with the brick `entry`), and none for an `out:`
 entry or an unmapped wording, which are counted. One factsheet is minted for each
 scenario: `rdfs:label` and `dc:acronym` are the name the scenario is called by
@@ -487,7 +486,7 @@ IRI, never minted, a group answer as its members, and a region the list does not
 carry as a node of its own with the printed name; a name the graph points at gets
 its label from the last refresh (the preset `known_name`). Authors, organisations and funders
 are one node per distinct name folded to one spelling, each keeping every
-reading of it in its evidence; the authors are those the front pages name, else
+reading of it in its evidence; the authors are those the record a DOI found names, else those the front pages name, else
 those looked up in the catalogue, else those read anywhere
 (`profiles/scenarios/front.py`). Evidence for a triple is a flattened comment,
 or, with the graph rule `evidence_as` set to `node` (or `OEKG_EVIDENCE` on), a

@@ -149,6 +149,18 @@ sentence for; the example prompt leaves out and words nothing. `python
 scripts/render_prompts.py --what-if` shows each block it leaves out put back (see
 [Running the pipeline](../running.md)).
 
+The descriptions of the thirteen once-per-document fields of
+`extraction_spec.json` are the plain OEO definitions ("An author is an agent that
+creates or has created written work: whoever wrote this publication."), with no
+rules of the profile's own; whether a value is this publication's or a cited work's
+is the question of the coordinate `work` and of the prompt. Their examples show a
+line as a publication prints it and its clean values, with invented names ("Jane
+Q. Doe1,*, John Smith2 and Maria Garcia-Lopez1" gives three authors; an institute
+and a university printed in one line are two entries). The `document_fields` step
+shows that example as a part of its own beside the field (`example`, rule
+`field_example`, owner decision 2026-11-24; kwp leaves it off on purpose), and
+only such a request is told what it is.
+
 The `find` and `docfield` prompts hold a value's words to the piece that carries
 it, a clause, a list entry, one table cell, not the whole paragraph: an author
 list gives one entry per name, and a title's words are the title itself. Quoting
@@ -204,7 +216,9 @@ work" the publication presents, compares, reviews or cites. Each is asked
 first and backed by the words of its quote. A value read with the other entry
 is asked nothing further, and stays out of the graph, as does one whose entry
 stayed open (the document's condition `kept_coordinates`). A row the catalogue fills (`completion.row_of`) is a
-copy of the row it was found with and carries its work.
+copy of the row it was found with, except its work: the record was found by this
+publication's own DOI or title, so the work is this publication, decided by rule
+(state `derived`), which counts like one read.
 
 The list for one document is computed once, before the harvest starts,
 by `profiles/scenarios/extraction.py`'s `document_axes(conn, document_id)`,
@@ -452,13 +466,9 @@ under `scenario/`, a study region under `region/`, and a scenario
 bundle, an author, an organisation and a funder directly under the base
 with no path segment at all (the `folder` of each box's `address`).
 
-One document mints exactly one study report and one scenario bundle. The
-report's IRI comes from the DOI where one is read, else from the resolved title, and the report is written only where the title is read (`needs`; owner decision 2026-11-14); the bundle's comes from
-`study_project_name` where the document names a project, else from the DOI,
-else from the title (the bundle's `address` lists the three and
-takes the first present). That DOI or title only
-keys the IRI: the bundle is labelled with the study's name the document
-prints and with nothing where it prints none (owner decision 2026-11-07). A node carries
+One document mints exactly one study report and one scenario bundle, and
+one bundle belongs to one publication. The report's and the bundle's IRI both
+come from the DOI where one is read, else from the resolved title, and the report is written only where the title is read (`needs`; owner decision 2026-11-14). A factsheet's IRI comes from the same key (the document fact `publication`) and the scenario's name. The scenario box is `required`: a publication with no scenario writes nothing ("no scenario -- nothing written"), as does any required box of names without a node. A node carries
 a has-uuid triple where its box says `uuid`: today the report and the
 factsheet, not the bundle, whose `StudyShape` names none.
 
@@ -530,9 +540,32 @@ also carries a fixed `OEO_00020517` annotation (`graph.json` rule `scenario_type
 decision 2026-11-06: kept) on top of whatever `scenario_type` classes the
 model read off the text. The comparisons with the shapes (`compile diff`, the
 dry run's choice lists) count that class as written by the drawing, not as
-missing from the spec. A bundle's `rdfs:label` is written only from a printed
-study name and its `dc:acronym` only from a printed acronym; nothing is made
-up in the Turtle.
+missing from the spec. A bundle's `rdfs:label` is the printed study name
+(`study_project_name`), else the publication's title. Its `dc:acronym` is the
+printed one (`study_acronym`, cleaned: "CD- LINKS" is "CD-LINKS") where no
+other bundle of the graph and no bundle of the OEKG about another publication has it, else
+"<acronym> <first author's family name><year>" ("CD-LINKS McCollum2018"); where none is
+printed "<family name><year>" ("Blanco2018"), with a letter a to z after it where two
+would still share one ("Paltsev2021a", in the order of the publications' DOI or title),
+and none without a first author or a year. Family names keep their letters and join
+lower-case particles ("vanVuuren"). These are the document facts `bundle_facts`
+(settings `label_from`, `acronym_from`, `shared`, `alone`, `letters`,
+`against_oekg`), worked out over the whole harvest: `Writer.prepare`, called by
+`serialize.run`, has a silent probe writer write every document once. The arrows
+from `study_project_name` and `study_acronym` use the brick `fact` and write the fact
+also where the field has no reading.
+
+Nodes the OEKG already holds are called by its IRI (`known.py`, the address block
+`known_node` on the author, organisation and funder boxes): an organisation or a
+funder where the OEKG holds exactly one node of exactly that name, a person only
+where the catalogue gives the same identity (OpenAlex id or ORCID) and the same
+family name, never by name alone; otherwise the address is minted from the name. The
+OEKG's public bundle list is read once per graph written and kept in the upstream cache
+(`oekg/bundles.json`) for `oekg_kept_hours` (24; `oekg_timeout_s` 60), the kept copy
+used where the platform cannot be read; a bundle whose acronym ends with
+`oekg_own_mark` (" [harvest]", the harvest's own earlier upload) is not compared.
+Characters XML 1.0 cannot carry are dropped from every literal and API body
+(`graphkit.xml_safe`).
 
 A study region the list carries is referenced, never minted. A region the
 model matched against the document's own narrowed OEKG list is written as a
@@ -560,11 +593,13 @@ the first page the title was read on, the title page behind a cover, goes
 first however often other readings agree; where no front page gives one,
 the value looked up in the catalogue (below) goes next, and only then a
 reading anywhere else (the rule `front_first_fields` of `graph.json`,
-`readings.in_order`, owner decisions 2026-11-05). A row looked up keeps the page of the reading it was
+`readings.in_order`, owner decisions 2026-11-05). The rule `catalogue_first_fields`
+(today the title, the authors, the year and the DOI) puts the record a DOI found first, in its order, before the
+front pages; a reading of the paper with the same value stays as evidence. A row looked up keeps the page of the reading it was
 found with, so it is known by its flag `catalogue` and never counts as read
 on a front page. A chapter that presents other studies prints their titles,
 authors, publishers and years, a reference list the DOIs it cites, and the
-field descriptions say that only the document's own count. The authors are
+prompts and the coordinate `work` say that only the document's own count. The authors are
 those of the first of these that names any, each name a node whose evidence
 is every reading of it, wherever it stands. The reading of values says the same of a
 passage that presents, reviews or compares another work, beside a reference
@@ -592,13 +627,25 @@ while a DOI read off the page can be one the paper cites, such as a
 dataset's (one of 48 records in a measurement on run m6). A record a DOI finds is taken as it is; one the title finds
 counts only where two of its authors' family names stand among the authors
 read, those of the front pages where it read any there, one where either
-side names one author. The DOI, the year and the
-authors then become rows of `publication_doi`, `publication_date` and
-`publication_author`, the year as the parameter defines it and the full
+side names one author. The title (told without markup and HTML entities), the DOI, the year and the
+authors then become rows of `publication_title`, `publication_doi`,
+`publication_date` and `publication_author`, the year as the parameter defines it and the full
 date in the record. Each row quotes the read value the record was found
 with, the printed DOI, else the title, carries the record (`catalogue`) and
 is a D for the reason `catalogue`; the graph names the record and its key
-above the triple. A value the paper prints on a front page goes first. The first time the
+above the triple. A value the paper prints on a front page goes first, except the
+fields of `catalogue_first_fields`, which the run asks the catalogue for even where
+the front pages print them, where a DOI the publication carries itself found the
+record: the index's, or one of this publication read on a front page. A DOI read
+further in may be one of a work the paper cites, so a record it finds fills only
+what is open; a DOI read for another work and one the catalogue itself gave are no
+keys at all; a record found only by the title does not go first and fills only
+what is open. A document that prints no readable
+title is asked by the DOI where the index holds one and gets the record's title;
+its rows stand on the DOI row read, else on a row made of the document alone. A
+title the catalogue gave is no title read and no key for a later lookup. An
+author from the record carries the catalogue's person id and ORCID of its own
+entry, so two authors of one name keep each their own. The first time the
 catalogue cannot be reached at all, the run asks it no more (`OFFLINE`),
 and every later document says so in its trace at once.
 
@@ -737,14 +784,12 @@ narrower than the platform's own rule.
 A body is not the Turtle in another syntax in three places, each on
 purpose.
 
-The first is one bundle per project. The Turtle mints a bundle from its
-label, so two papers of one project are one bundle with two reports there,
-while the body of each paper alone would make two bundles of one study.
-`merge` joins the documents whose bundle key is the same (the project's
-name, else the DOI, else the title, compared through `kg.normalise`, as the Turtle mints
-it) into one request with several study reports. The oldest paper leads:
-its spelling of the project's name labels the bundle (no label where no
-paper prints one) and its abstract is the bundle's, of which the shapes allow one;
+The first is one bundle per publication. The Turtle mints a bundle from the
+publication's DOI, else its title, so two documents are one bundle only where they are
+one publication. `merge` joins the documents whose bundle key is the same (compared
+through `kg.normalise`, as the Turtle mints it) into one request with several study
+reports. The oldest paper leads: its name labels the bundle and its abstract is the
+bundle's, of which the shapes allow one;
 the acronym is the one most of the documents give, and the tags,
 organisations and funders of the others are added to its own, two
 spellings of one name counting once. Documents
@@ -756,14 +801,15 @@ bundle; such a pair stays two bundles and is reported for its acronym.
 The second is a formed acronym. The request schema `ScenarioBundleCreate`
 requires one (and a label), as do the shapes the platform pins
 (`OEKG_SHAPES_PINNED_COMMIT` in oeplatform's settings), not the OEKG's newest,
-which take a name or an acronym; a bundle no document gives one would be
-refused for that alone. `form_acronyms` names
+which take a name or an acronym; a bundle the Turtle gives none (no printed acronym,
+no first author or no year) would be refused for that alone. `form_acronyms` names
 it after the first author and the year of its leading paper, `Riahi-2021`;
 two that come out the same are told apart by a number, in the order of
 their documents, which keeps a name the same from one run over a harvest
 to the next. That name is made, not read: the entry says so in `formed`,
 the report counts how many, and a paper without an author or a date gets
-none and stays refused. The Turtle never carries a formed acronym.
+none and stays refused. The dry run builds one bundle per publication and hands the
+reader the whole harvest first, so its acronyms are the Turtle's.
 
 The third is the missing IAM annotation. The Turtle types every factsheet
 an IAM scenario (`OEO_00020517`, above). The shapes the platform pins do
@@ -797,8 +843,8 @@ a factsheet or an author node is built (the report box is `required`). Any
 other field the shapes demand on the report or the bundle, a date, an
 author or one of the tags, is not refused this way, only
 named in the log as a missing required property; a bundle with neither a
-printed study name nor a printed acronym is named as "acronym or label", since
-nothing stands in for either; it is not valid against the shapes.
+label nor an acronym (no title, no first author or no year) is named as "acronym or
+label"; it is not valid against the shapes.
 
 A scenario name absent from its own quoted passage is refused as an
 identity for every scenario-scope parameter alike: `scenario_names()`

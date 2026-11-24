@@ -98,6 +98,21 @@
         }
       },
       "after": "sentences"
+    },
+    {
+      "set": "document_fields",
+      "to": {
+        "id": "document_fields",
+        "box": "ask",
+        "preset": "docfield",
+        "rules": {
+          "show_title_page": "first",
+          "field_text": "whole",
+          "field_example": true,
+          "temperature": 0,
+          "max_tokens": 2048
+        }
+      }
     }
   ]
 }

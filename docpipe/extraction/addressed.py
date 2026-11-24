@@ -90,7 +90,8 @@ from .units import (Chunk, Cut, Line, cut_pieces, letter_headings,
                     Passage, Shown, address_of, chunks_of, own_lines,
                     passage_lines, passage_of, pieces_for, short_quote,
                     title_page_of)
-from .verify import canonical_number, flat, min_quote_chars, numbers_in
+from .verify import (canonical_number, flat, left_out, min_quote_chars,
+                     numbers_in)
 from .spec import group_taken
 from .wording import say
 
@@ -636,6 +637,29 @@ def field_shown(parameter, full: Optional[bool] = None) -> dict:
     return {"name": parameter.label, "means": means}
 
 
+def field_example(parameter) -> Optional[dict]:
+    """The example the spec gives of a field, as a request shows it beside
+    the field (rule `field_example`, input `shows._field_example`, owner
+    request 2026-11-24): the line a document prints ("line") and the values
+    it gives ("values"), a value of a list as its words and the name of the
+    entry they mean ("entry_name": the answer names an entry by its number
+    in the request's list, which the example cannot know). None where the
+    spec gives none."""
+    example = getattr(parameter, "example", None)
+    if not isinstance(example, dict) or not example.get("source"):
+        return None
+    values = []
+    for one in example.get("tuples") or ():
+        if not isinstance(one, dict) or one.get("value") in (None, ""):
+            continue
+        if getattr(parameter, "is_entry", False) and one.get("value_raw"):
+            values.append({"words": one["value_raw"],
+                           "entry_name": one["value"]})
+        else:
+            values.append(one["value"])
+    return {"line": example["source"], "values": values} if values else None
+
+
 def block_payload(passage: Optional[Passage], shown: Shown,
                   letter: str = "") -> dict:
     """A block of lines as a request shows it: its passage's kind, page and
@@ -733,6 +757,10 @@ class Found:
     # Its quote stands in no shown line and was found in another passage of
     # the document, which is its place (rule `check_quote_shown` off).
     elsewhere: bool = False
+    # How its lines print the words, where the words left something out of
+    # them (rule `answer_leaves_out`): the stretch from the first of them to
+    # the last. Empty where the words stand in the lines as they are.
+    printed: str = ""
 
     @property
     def quote(self) -> str:
@@ -987,12 +1015,20 @@ def resolve(shown: Shown, entry, passages: dict) -> Found:
         else:
             found.why = WORDS_NOT_IN_LINE
             return found
-    # Empty words are always refused; words that do not stand in the lines
-    # only where the rule `check_answer_in_quote` is on.
+    # Empty words are always refused; words that do not stand in the lines,
+    # as they are or with what the rule `answer_leaves_out` lets them leave
+    # out, only where the rule `check_answer_in_quote` is on.
+    as_it_is = bool(found.words) and _fold(found.words) in _fold(text)
+    span = (None if as_it_is or not found.words
+            else left_out(found.words, text))
     if not found.words or (rules.get("check_answer_in_quote")
-                           and _fold(found.words) not in _fold(text)):
+                           and not as_it_is and span is None):
         found.why = WORDS_NOT_IN_LINE
         return found
+    if span is not None:
+        # How the lines print the words that left something out of them:
+        # the stretch from the first of them to the last.
+        found.printed = flat(text)[span[0]:span[1]]
     if line.cells and rules.get("move_to_cell"):
         # The cell the words stand in, where the address names another one
         # and only one cell holds them.
@@ -2274,6 +2310,11 @@ class Reader:
                              rule="outside_list", parameter=parameter.uri)
         else:
             claim["value"] = got.words
+            if got.printed:
+                # Beside a value that left something out of its line, the
+                # line's own wording of it; a value that stands in its line
+                # as it is has none, as ever.
+                claim["value_raw"] = got.printed
         claim["quote"] = short_quote(passage, numbers, min_quote_chars())
         claim["at"] = {"owner": list(passage.owner), "line": numbers[0],
                        **({"cell": got.cell} if got.cell else {}),

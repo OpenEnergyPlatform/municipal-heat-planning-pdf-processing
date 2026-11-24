@@ -228,6 +228,7 @@ PRESETS = {preset.name: preset for preset in (
         "in the Spec tab, how they are asked by the prompt `docfield`.",
         "docfield",
         (i("field", "fact", "field"),
+         i("example", "fact", "field_example"),
          i("list", "fact", "list"),
          i("title_page", "document", "title_page", first_only=True),
          i("passages", "hits", "next_chunks")),

@@ -363,7 +363,9 @@ def test_every_preset_is_a_block_the_check_takes():
         known = bricks.registry(profile)
         for preset in bricks.presets(profile):
             block = preset["block"]
-            if preset["kind"] == "address":
+            if preset["kind"] == "address" and not graphblocks.shape(block):
+                # An address made of parts; one written as a block resolves
+                # like any other.
                 assert all(graphblocks.part_problem(one, set(), {"part": {}})
                            is None for one in block["from"])
                 continue

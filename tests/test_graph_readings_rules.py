@@ -32,7 +32,7 @@ from docpipe.extraction import graph as program
 from docpipe.extraction import readings
 from docpipe.profile import load_profile
 from profiles.kwp import kg as kwp_kg
-from test_graph_from_shapes import (PROSE, authors_of, serialized,
+from test_graph_from_shapes import (PROSE, authors_of, scenario, serialized,
                                     written_by, PROFILE)  # noqa: F401
 
 STANDARD_PICK = ["not_contained", "most_sources", "located", "longer"]
@@ -188,7 +188,7 @@ def test_a_number_two_passages_print_is_confirmed_unless_the_rule_is_off():
 # -- 5: the values reach the writer --
 
 def titled(*readings_):
-    rows = []
+    rows = [scenario()]
     for value, page in readings_:
         rows.append({"parameter": "publication_title", "value": value,
                      "quote": value, "provenance": {"page": page}})

@@ -281,6 +281,20 @@ def picked(self, field_: str)
 The one reading of *field\_* already chosen, None where none
 was.
 
+#### Document.order_of
+
+```python
+def order_of(self, field_: str) -> list
+```
+
+In which order the readings of *field\_* count (`in_order`), empty
+where they all count alike: for a field of the rule
+`catalogue_first_fields` the catalogue's record found by the
+publication's DOI first (owner decision 2026-11-24, on the OEKG's
+review of the authors), then as without that rule: for a field of
+`front_first_fields` the order of `front_order`, else every reading
+alike.
+
 #### Document.address_of_answer
 
 ```python
@@ -309,6 +323,25 @@ def __init__(self, drawing: Drawing, *, spec, rules: dict, bricks: dict,
              space: Optional[dict] = None,
              other_runs: Optional[dict] = None)
 ```
+
+#### Writer.prepare
+
+```python
+def prepare(self, harvest: dict) -> None
+```
+
+Hand over the whole harvest, {document: rows}, before its
+documents are written one by one (`serialize.run`).
+
+#### Writer.fresh
+
+```python
+def fresh(self) -> "Writer"
+```
+
+A writer of the same drawing, rules and settings that has written
+nothing yet: a block that has to know how the other documents come
+out writes them with it, and this writer's memory stays its own.
 
 #### Writer.brick
 

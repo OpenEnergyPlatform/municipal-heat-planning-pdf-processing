@@ -107,6 +107,7 @@ Fields:
 - `entry: Optional[int] = None`: The number of the entry of the request's list a find names, where the field has a list (owner decision 2026-11-09), 0 for none.
 - `outside: bool = False`: The entry it named is none of the list's and the rule `outside_list` keeps its wording (entry 0).
 - `elsewhere: bool = False`: Its quote stands in no shown line and was found in another passage of the document, which is its place (rule `check_quote_shown` off).
+- `printed: str = ""`: How its lines print the words, where the words left something out of them (rule `answer_leaves_out`): the stretch from the first of them to the last. Empty where the words stand in the lines as they are.
 
 #### Found.quote
 
@@ -1485,6 +1486,20 @@ def field_shown(parameter, full: Optional[bool] = None) -> dict
 A field as a request shows it: its name and what a value of it is,
 in short where the spec writes that (`brief`) or whole as the rule
 `field_text` says (*full* says it for the caller).
+
+### field_example
+
+```python
+def field_example(parameter) -> Optional[dict]
+```
+
+The example the spec gives of a field, as a request shows it beside
+the field (rule `field_example`, input `shows._field_example`, owner
+request 2026-11-24): the line a document prints ("line") and the values
+it gives ("values"), a value of a list as its words and the name of the
+entry they mean ("entry_name": the answer names an entry by its number
+in the request's list, which the example cannot know). None where the
+spec gives none.
 
 ### block_payload
 

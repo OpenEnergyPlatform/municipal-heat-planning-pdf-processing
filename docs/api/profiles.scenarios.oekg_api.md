@@ -28,21 +28,20 @@ reads the platform's public bundle list, a GET, to say which acronyms are
 taken: the acronym is unique over there and the only way to find a bundle
 again, because no identifier of ours is accepted.
 
-A body is not the Turtle in another syntax in three places, each on purpose:
+A body is the Turtle in another syntax, with its name and acronym (one bundle
+per publication, named by the study's printed name, else the title, and the
+acronym the Turtle gives it, owner decision 2026-11-24), in two places not,
+each on purpose:
 
-  one bundle per project   Documents whose bundle has the same label are one
-                           bundle with several study reports, as they are one
-                           node in the Turtle, which mints the bundle from
-                           its label. The oldest paper leads.
   a formed acronym         The platform's request schema requires one, as do
                            the shapes it holds a create against: those of
                            the commit it pins (`OEKG_SHAPES_PINNED_COMMIT`
                            in its settings), not the OEKG's newest, which
-                           take a name or an acronym. A bundle no document
-                           gives one is named after the first author and the
-                           year of its leading paper, `Riahi-2021`. That is
-                           made here, not read, the run says how often, and
-                           the Turtle never carries it.
+                           take a name or an acronym. A bundle the Turtle
+                           gives none (no acronym printed, no first author
+                           or no year) is named after the first author and
+                           the year of its paper here, `Riahi-2021`, where
+                           the body has them. The run says how often.
   no IAM annotation        The Turtle types every factsheet an IAM scenario.
                            The shapes the platform pins do not list that
                            class and refuse a create for it, so a body omits
@@ -120,16 +119,14 @@ one; without it such a path is named by its identifier alone.
 def merge(studies: list) -> list
 ```
 
-One study per bundle: the documents of one project, together.
+One study per bundle: the documents of one bundle node, together.
 
-kg.py mints a bundle from its key, the project's name or else the
-title, so two papers of one project already are one bundle with two
-reports in the Turtle. A create is one body per bundle, and the body of
-each paper alone would make several bundles of one study. The oldest
-paper leads: its spelling of the project's name labels the bundle (no
-label where no paper prints one) and its abstract is the bundle's, of
-which the shapes allow one. An acronym is the one most of the documents
-give.
+kg.py mints a bundle from its key, the publication's DOI or else its
+title (owner decision 2026-11-24), so a bundle is one publication's, and
+two documents are one bundle only where they are one publication. A
+create is one body per bundle. The oldest paper leads: its name labels
+the bundle and its abstract is the bundle's, of which the shapes allow
+one. An acronym is the one most of the documents give.
 
 The key alone decides, as it does in the Turtle. An acronym two
 documents share does not: a harvest pairs a project's name with another

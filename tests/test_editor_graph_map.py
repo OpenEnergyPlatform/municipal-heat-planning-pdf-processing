@@ -190,9 +190,12 @@ def row(parameter, value):
 def test_the_preview_loses_the_triple_of_a_removed_arrow(profile, tmp_path):
     harvest = tmp_path / "harvest"
     harvest.mkdir()
+    # A publication is written only with a scenario.
     (harvest / "doc.jsonl").write_text("\n".join(json.dumps(r) for r in (
         row("publication_title", "A Title of a Study"),
-        row("publication_doi", "10.1000/xyz"))) + "\n", encoding="utf-8")
+        row("publication_doi", "10.1000/xyz"),
+        dict(row("scenario_label", "Reference"), value_uri="Reference",
+             value_raw="Reference"))) + "\n", encoding="utf-8")
     data = page_data(profile)
     first = graphpage.preview(profile, data, harvest, "doc",
                               root=tmp_path / "p")

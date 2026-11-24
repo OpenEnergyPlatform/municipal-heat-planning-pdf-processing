@@ -33,8 +33,9 @@ from .wording import say
 from .spec import Spec, fold_label
 from .fields import (CHOICE, COORDINATE_KEYS, DERIVED, NUMBER, READ, TEXT,
                      UNSTATED, beside_names, state_for, wording_asked)
-from .verify import (Refusal, canonical_number, flat, min_quote_chars,
-                     compared, numbers_in, quote_in, verify_tuple)
+from .verify import (Refusal, canonical_number, flat, left_out,
+                     min_quote_chars, compared, numbers_in, quote_in,
+                     said_in, verify_tuple)
 from .trust import document_summary
 
 log = logging.getLogger(__name__)
@@ -389,14 +390,29 @@ def answer_in_quote(slot, given, wording: Optional[str], quote: str) -> bool:
     # entry a coordinate of names takes beside them (owner decision
     # 2026-11-07). A text answer is its own wording, and one written beside
     # it vouches for nothing but itself (owner decision 2026-11-04).
+    # What an answer leaves out of its line (rule `answer_leaves_out`) it
+    # leaves out of the words it gave itself, a wording or a text answer,
+    # never of the name of a list's entry; and only where the words do not
+    # stand in the quote as they are. Then they are looked for as the quote
+    # prints them, so that a longer entry at their place wins there as well
+    # (`stands_in`).
     if wording and (slot.kind == CHOICE or option is not None):
-        return stands_in(slot, option, flat(wording).casefold(), said)
+        spelling = flat(wording).casefold()
+        if spelling not in said:
+            span = left_out(wording, quote)
+            if span is None:
+                return False
+            spelling = flat(quote)[span[0]:span[1]].casefold()
+        return stands_in(slot, option, spelling, said)
     spellings = (((option.label, *option.synonyms)
                   if rules.get("answer_in_quote_spellings")
                   else (option.label,)) if option is not None
                  else (str(given),))
-    return any(stands_in(slot, option, flat(s).casefold(), said)
-               for s in spellings if s.strip())
+    if any(stands_in(slot, option, flat(s).casefold(), said)
+           for s in spellings if s.strip()):
+        return True
+    return option is None and isinstance(given, str) \
+        and left_out(given, quote) is not None
 
 
 def stands_in(slot, option, spelling: str, said: str) -> bool:
@@ -634,7 +650,7 @@ def named_year(slot, given, wording: Optional[str], quote: str,
     if slot.kind != NUMBER or not named or not wording \
             or not rules.get("year_by_plan_word"):
         return None
-    if flat(wording).casefold() not in flat(quote).casefold():
+    if not said_in(wording, quote):
         return None
     number = canonical_number(given)
     for entry in named:
@@ -699,8 +715,7 @@ def _print_read(row, slot, printed: str, answer: dict, sources: list,
     if len(quote.strip()) < min_quote_chars():
         return {**base, "why": "quote_too_short",
                 "reason": say("quote_too_short", minimum=min_quote_chars())}
-    if rules.get("check_answer_in_quote") \
-            and flat(printed).casefold() not in flat(quote).casefold():
+    if rules.get("check_answer_in_quote") and not said_in(printed, quote):
         return {**base, "why": "answer_not_in_quote",
                 "reason": say("answer_not_in_quote", answer=printed)
                 + say(not_in_quote, unstated=UNSTATED)}

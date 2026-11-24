@@ -361,8 +361,9 @@ RULES = (
     _r("abbreviations", "flow", "Chunks", "texts",
        "Abbreviations, as the documents print them, whose full stop does not "
        "end a sentence, such as \"z. B.\" or \"Abb.\". Text that ends in one "
-       "of them is not split there. Add the abbreviations of your documents. "
-       "Empty: every full stop before a capital letter ends a sentence.",
+       "of them, in any case, is not split there. Add the abbreviations of "
+       "your documents. Empty: every full stop before a capital letter ends "
+       "a sentence.",
        empty=True, decided="2026-11-08",
        where="units.py",
        title="Abbreviations without sentence end"),

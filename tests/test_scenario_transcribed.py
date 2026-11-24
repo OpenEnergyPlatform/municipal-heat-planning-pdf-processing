@@ -10,7 +10,7 @@ import pytest
 
 from docpipe.extraction import graph
 from docpipe.profile import load_profile
-from test_graph_from_shapes import make_serializer
+from test_graph_from_shapes import make_serializer, scenario
 
 
 def database(tmp_path, transcribed: dict):
@@ -30,7 +30,8 @@ def rows(title):
     return [{"parameter": "publication_title", "value": title,
              "quote": title, "tier": "text_located"},
             {"parameter": "publication_author", "value": "Ada Lovelace",
-             "quote": "Ada Lovelace", "tier": "text_located"}]
+             "quote": "Ada Lovelace", "tier": "text_located"},
+            dict(scenario(), tier="text_located")]
 
 
 def levels(text):

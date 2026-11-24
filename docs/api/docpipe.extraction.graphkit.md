@@ -66,6 +66,15 @@ so every line has to carry its own). No character of the text is dropped
 (owner decision 2026-11-17); a word longer than the width stands whole on
 its own line.
 
+### xml_safe
+
+```python
+def xml_safe(text) -> str
+```
+
+*text* without the characters XML 1.0 cannot carry (`NOT_XML`);
+every other character stays as it is.
+
 ### ttl_escape
 
 ```python
@@ -73,7 +82,8 @@ def ttl_escape(text) -> str
 ```
 
 The inside of a Turtle "..." literal, every character that would end
-or break a single-line literal written out.
+or break a single-line literal written out, and none XML 1.0 cannot
+carry (`xml_safe`).
 
 ### ttl_string
 
@@ -93,5 +103,6 @@ A text as a Turtle string literal that may run over several lines.
 
 Abstracts do, so the long form is used whenever the text is not a single
 clean line. A single line is not escaped past its backslashes and quotes.
+No character XML 1.0 cannot carry is written (`xml_safe`).
 
 [Back to the index](../README.md)
