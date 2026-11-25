@@ -1455,8 +1455,10 @@ def test_a_name_of_an_entry_takes_its_work_and_one_without_work_stays_apart():
 
     def names_reply(payload, noted):
         if payload["name"] == "Delayed":
+            # an entry stands with the line it was first read in
             return {"entry": next(i for i, line in enumerate(
-                payload["list"], start=1) if line.endswith(": Delayed"))}
+                payload["list"], start=1)
+                if line.split(" (line: ")[0].endswith(": Delayed"))}
         return {"entry": "new"}
     model = Model(
         find=lambda p, n: {"found": [{"at": "1", "words": "Delayed"},

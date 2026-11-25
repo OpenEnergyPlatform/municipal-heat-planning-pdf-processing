@@ -12,10 +12,11 @@ the rules of the graph file it reads:
   for the fields of the rule `front_first_fields` a reading on a front page
   goes first, then the catalogue's record, then any other (owner decisions
   2026-11-05);
-- one reading where the shapes allow one (`pick_one`): the one the most
-  sources agree on, a tie to the one located on its page, then to the
-  longer, and a reading contained in another never wins (rule
-  `pick_one_order`);
+- one reading where the shapes allow one (`pick_one`): the one the model
+  chose for the node among the readings of the field, where it was asked;
+  else the one the most sources agree on, a tie to the one located on its
+  page, then to the longer, and a reading contained in another never wins
+  (rule `pick_one_order`);
 - the numbers of one address (`settle`): one number several times is one
   node, different numbers are told apart by the plan's wording, a rounded
   statement loses to the precise one (rule `rounding_tolerance`), a lower
@@ -92,12 +93,18 @@ a field of the rule `catalogue_first_fields`), "any": every one of
 ### pick_one
 
 ```python
-def pick_one(rows: list, order: list) -> tuple
+def pick_one(rows: list, order: list, chosen=None) -> tuple
 ```
 
 (value, how many other readings were offered) for a field the shapes
 allow once, decided by the checks of *order* (rule `pick_one_order`).
 
+"chosen": where the model was asked which of the readings of the field
+it is for this node and chose (*chosen(row)* says so of a row, owner
+decision 2026-11-25: a result sentence stood as the description of a
+scenario, since the longer text won), only the chosen readings are
+offered to the checks after it, wherever it stands in the order.
+Without an answer every reading is offered, as without this check.
 "not_contained": a reading contained in another never wins. A running
 header is a prefix of the title and is harvested from every page it
 stands on, so it outvotes the one reading that was located on the title

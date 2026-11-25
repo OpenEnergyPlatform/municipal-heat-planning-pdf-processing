@@ -1348,9 +1348,14 @@ class Names:
             self.entries.append(Entry(label, name, work, quote, work_read))
             return len(self.entries)
 
-    def shown(self, works: Optional["Names"] = None) -> list:
+    def shown(self, works: Optional["Names"] = None,
+              lines: bool = False) -> list:
         """[(number, text)] of the list as a request shows it, each under
-        its work where the entries have works, ordered by work."""
+        its work where the entries have works, ordered by work; with
+        *lines* each with the line it was first read in, as the request
+        for the entry of a name shows it where the rule `names_list_lines`
+        is on (owner decision 2026-11-25), so that a short form and the
+        name in full are seen to be one thing."""
         with self.lock:
             entries = list(enumerate(self.entries, start=1))
         if works is not None and rules.get("names_list_order") == "by_work":
@@ -1358,10 +1363,11 @@ class Names:
         out = []
         for number, entry in entries:
             if works is not None and 0 < entry.work <= len(works.entries):
-                out.append((number, f"{works.entries[entry.work - 1].label}"
-                                    f": {entry.name}"))
+                text = f"{works.entries[entry.work - 1].label}: {entry.name}"
             else:
-                out.append((number, entry.label))
+                text = entry.label
+            line = " ".join(entry.quote.split()) if lines else ""
+            out.append((number, f"{text} (line: {line})" if line else text))
         return out
 
 
@@ -2643,17 +2649,19 @@ class Reader:
         names = plan.names[kind]
         works = plan.names.get("work") if kind != "work" else None
         key = (kind, flat(words).casefold(), work, group)
-        with plan.key_lock(("names",) + key):
-            with names.lock:
-                if key in names.asked:
-                    return list(names.asked[key])
+
+        def asked(again: bool = False):
+            """(picks, offset, numbers, how many entries the list showed)
+            of one request against the list as it is now; [] where the
+            profile asks no such request, None where no answer came."""
             meant = rules.get("names_meanings")
             listed = [f"{i} {label} (means: {means})" if meant
                       else f"{i} {label}"
                       for i, (label, means) in enumerate(besides, start=1)]
             offset = len(listed)
             numbers = {}
-            for number, text in names.shown(works):
+            for number, text in names.shown(
+                    works, bool(rules.get("names_list_lines"))):
                 numbers[offset + len(numbers) + 1] = number
                 listed.append(f"{offset + len(numbers)} {text}")
             ask = nested(self, "name", plan, {
@@ -2668,7 +2676,8 @@ class Reader:
             shape, example = forms.of(ask.reply, req, several=group,
                                       more=ask.fetch)
             noted = {"kind": kind, "names": len(listed),
-                     **({"parameter": uri} if uri else {})}
+                     **({"parameter": uri} if uri else {}),
+                     **({"repeat": 1} if again else {})}
             reply = ask.ask(req, shape, example, counts, **noted)
             # The place that says what the name means, where the reply asks
             # to see it (owner decision 2026-11-12).
@@ -2695,18 +2704,42 @@ class Reader:
                 picks = self._name_picks(reply, len(listed))
             if picks is None:
                 return None
-            out = []
-            for pick in picks:
-                if pick == NEW:
-                    number = names.add(words, work,
-                                       got.quote if got is not None else "",
-                                       work_read)
-                    out.append((names.entries[number - 1].label, number))
-                elif pick <= offset:
-                    out.append(("out", besides[pick - 1][0]))
-                else:
-                    number = numbers[pick]
-                    out.append((names.entries[number - 1].label, number))
+            return picks, offset, numbers, len(numbers)
+
+        with plan.key_lock(("names",) + key):
+            with names.lock:
+                if key in names.asked:
+                    return list(names.asked[key])
+            first = asked()
+            if not isinstance(first, tuple):
+                return first
+            picks, offset, numbers, size = first
+            # A name the request calls new is asked once more where the
+            # list has grown since the request was built: two names asked
+            # at the same moment both saw a list without the other, and
+            # both became entries where they name one thing. The second
+            # request shows the list as it is then, and no name becomes a
+            # new entry of this list meanwhile (owner decision 2026-11-25).
+            one_by_one = NEW in picks and rules.get("names_new_asked_again")
+            with (plan.key_lock(("names", kind, NEW)) if one_by_one
+                  else contextlib.nullcontext()):
+                if one_by_one and len(names.entries) != size:
+                    second = asked(True)
+                    if not isinstance(second, tuple):
+                        return second
+                    picks, offset, numbers, size = second
+                out = []
+                for pick in picks:
+                    if pick == NEW:
+                        number = names.add(
+                            words, work,
+                            got.quote if got is not None else "", work_read)
+                        out.append((names.entries[number - 1].label, number))
+                    elif pick <= offset:
+                        out.append(("out", besides[pick - 1][0]))
+                    else:
+                        number = numbers[pick]
+                        out.append((names.entries[number - 1].label, number))
             if not group:
                 out = out[:1]
             with names.lock:

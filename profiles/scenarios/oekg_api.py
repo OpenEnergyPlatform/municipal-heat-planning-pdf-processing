@@ -314,7 +314,7 @@ def body(study: dict, known: dict) -> dict:
     out["study_reports"] = []
     for report in study["reports"]:
         paper: dict = {"label": report["label"]}
-        for key in ("doi", "publication_date"):
+        for key in ("doi", "publication_date", "reference"):
             if report.get(key):
                 paper[key] = report[key]
         if report.get("authors"):
@@ -510,7 +510,8 @@ def list_problems(shapes) -> list:
 MODELLED = {
     "body": ("label", "acronym", "abstract", "organisations", "funders",
              "study_reports", "scenarios") + tuple(TAG_KEYS.values()),
-    "study_reports[]": ("label", "doi", "publication_date", "authors"),
+    "study_reports[]": ("label", "doi", "publication_date", "reference",
+                        "authors"),
     "scenarios[]": ("label", "acronym", "abstract", "scenario_types",
                     "study_regions", "years"),
 }
@@ -604,6 +605,12 @@ def graph(payload: dict, known: dict, origin: Optional[dict] = None):
         text(report, t.P_UUID, "minted by the server")
         text(report, t.P_LABEL, paper.get("label"))
         text(report, t.P_DOI, paper.get("doi"))
+        if paper.get("reference"):
+            # The link of a publication is a node of its own at that
+            # address, of the class reference, as the OEKG holds it.
+            link = URIRef(paper["reference"])
+            out.add((report, _iri(t.P_REFERENCE), link))
+            out.add((link, RDF.type, oeo(t.CLS_REFERENCE)))
         if paper.get("publication_date"):
             stamp(report, t.P_PUBDATE, paper["publication_date"])
         named(report, t.P_AUTHOR, paper.get("authors"), t.CLS_AUTHOR,

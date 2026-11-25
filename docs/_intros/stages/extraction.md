@@ -759,7 +759,11 @@ step, are gone, and so is the matching of two wordings by their spelling.
 A name is asked against the list so far: the request shows the name, the lines it
 stands in, the work the value belongs to, and the list, each entry under its number
 (the entries of a work under that work, "work: name"), with the entries beside the
-names first, each with what it means. The reply is the number of the entry, or
+names first, each with what it means. Where the rule `names_list_lines` is on (the
+default; owner decision 2026-11-25) an entry of the document's list stands with the
+line it was first read in, `1 REF (line: The reference scenario (REF) assumes current
+policies.)`, so that two printed forms of one name are seen to be one; an entry read
+without a line stands bare (`Names.shown`). The reply is the number of the entry, or
 `"new"` where the list holds none for it, which makes a new entry of that name and
 work (`{"entry": n}`; a list of numbers where the field takes a group, see Words
 for a group), or `0`: the words name no such thing (a source note, a year, a number,
@@ -772,7 +776,12 @@ form of one scenario, the same work cited twice; the same name in another work i
 another entry, and two equal names of two works are two entries (nothing is merged
 by its spelling); words such as "this report" or "we" name this publication. A name
 is asked once per document, work, wording and kind (`Names.asked`). A number that
-is none of the list is asked again (`name_not_listed`). An entry belongs to the
+is none of the list is asked again (`name_not_listed`). A name the reply calls new is
+asked once more, against the list as it is then, where the list has grown since the
+request was built (two names asked at the same moment); the rule
+`names_new_asked_again` (default on) switches that, the second request carries
+`repeat: 1` in the trace, a name it still calls new becomes an entry, and new
+entries are added one at a time. An entry belongs to the
 work its value was read for (`Reader.work_of`): the list shows each entry under its
 work, and the same name in another work is another entry.
 
@@ -1194,9 +1203,10 @@ the request a `follow` follows (`asked`). The harvest's events of a document are
 and passage: `values`, `asked`, `failed` per reason, `unanswered`, and `unread`
 with its `why`) and `asked` (once per reading: `requests` per kind, `refused` per
 reason, `question_queries`, `chunks`, `scope`). The requests for a search sentence
-(`phrase_ask`, with the parameter and the coordinate it is written for), the review
-and the compute step write `phrase_ask`, `review_ask` and `compute_ask`
-(`runner._asked`, one per reply, with its tokens, the tokens the server's
+(`phrase_ask`, with the parameter and the coordinate it is written for), the review,
+the compute step and the steps that choose write `phrase_ask`, `review_ask`,
+`compute_ask` and `choose_ask` (the last with its `step` and, for a follow-up, the
+request it follows as `asked`; `runner._asked`, one per reply, with its tokens, the tokens the server's
 prefix cache served among them as `cached_tokens`). Since 2026-11-17 a document
 also writes `untaken` and `assigned` (the numbers no field took, and which of
 them the step `assign` named a field for), `second_way` (per field read a second
@@ -1925,7 +1935,10 @@ outcome. scenarios looks up title, DOI, year and authors (see the profile): what
 pages do not print and, where a DOI the publication carries itself finds the
 record (the one the corpus index holds, or one read on a front page), what the
 graph rule `catalogue_first_fields` names whatever they print (owner decisions
-2026-11-24). A key to the record is always a row about this publication, never a
+2026-11-24). Where such a DOI found the record, the fields of the profile rule
+`catalogue_adds` (scenarios: `study_organisation`) get the record's values beside
+the printed ones, once, each with what the catalogue says it is
+(`catalogue.institution`); the outcome of the step names them under `added`. A key to the record is always a row about this publication, never a
 DOI read for a work it cites. Such a row is built like a computed one: its quote and its
 passage are the read value it was looked up with, the record stands beside it
 (`catalogue`), and the flag `catalogue` makes it a D. A looked-up row is about
@@ -2765,7 +2778,7 @@ on purpose` holds the shapes of the profile's graph against its spec, the way
 `docpipe compile diff` does: the properties no parameter asks, and no arrow
 of the graph file's drawing writes, are warned about unless the profile has recorded them in
 the rule `not_extracted`, a table from `(shape, property)` to a sentence of
-reason (scenarios declares 21; kwp none). Where the shapes are is the profile's
+reason (scenarios declares 20; kwp none). Where the shapes are is the profile's
 own too, `extraction.shapes_files`, a callable that returns the files of its
 last refresh (both profiles name them: the shapes of the last refresh, kwp's the MHPKG
 shapes). The line only warns. It is skipped, and says so, for a profile
@@ -2964,7 +2977,27 @@ never at a step. Several rules choose a second way of reading and stand off by
 default (for example `conversation`, `answer_with`, `repair_replies`,
 `outside_list`); the help of each in its module says what it does. The
 catalogue search is the box `catalogue`, after the step `compute` at the end (`flow.ENDS`), with
-settings of its own; switched off, nothing is looked up.
+settings of its own; switched off, nothing is looked up. The steps that choose
+(below) follow it.
+
+The steps that choose (`extraction/choices.py`, owner decisions 2026-11-25) ask
+what only shows once a document is read. Each is a preset of "Ask the model"
+whose request is `choose` (target `chosen`, input show `question_part`), a step
+of the flow's top after `catalogue` and before `write` (`flow.ENDS`), and a flow
+may have several. `runner.make_chooser` runs them in `verify()` after the
+catalogue step, on the rows as the fold, the calculation and the catalogue left
+them: a profile's `choices.py: QUESTIONS` maps a preset to
+`questions(report, spec)`, a list of `Question` (what it shows, the form of its
+answer, how its answer marks rows). The questions of one step are asked side by
+side, each with the prompt its preset names (`Preset.prompt`, read by
+`general.parts_of`; the kind `choose` has no prompt file of its own, and the
+editor's Flow and Prompts tabs go by that prompt, `blocks.prompt_id_of`). An
+answer naming a number the request did not show, or one twice, is asked again with
+the reason `number_not_shown`, as often as `follow_ups` says. Nothing is removed
+and no row changes its state: an answer writes only a mark on rows (`value_long`,
+`value_short`, `value_chosen`, `value_place`, `value_same`; a question nobody
+answered leaves its rows as read). The trace writes `choose_ask` per request,
+with the `step`.
 
 The default profile's file is the whole flow, `numbers`, `flow` and `parts`,
 drawn with the general boxes only. Steps that several frames go through stand
@@ -2983,8 +3016,9 @@ named by its id, in the drawing or, with `"part"`, in a part, where it changes
 every frame that uses it; `define` gives a part of its own. A `flow` in place of
 changes is a whole drawing of its own. kwp makes three changes (a third way of
 `coordinate_way` for what a number is, and the year among the plan's years),
-scenarios four (a third way for the work of a value, the entry of a name after
-the check of a value, and the works of a chunk after the sentences); a change to
+scenarios nine (a third way for the work of a value, the entry of a name after
+the check of a value, the works of a chunk after the sentences, the document
+fields, and the four steps that choose, after the catalogue); a change to
 the default's drawing reaches both. The run reads the drawing with every part
 drawn (`Flow.tree`), and the fingerprint of the flow is that of this drawing, so
 the same drawing written with parts or without has the same. The file is read
@@ -3075,7 +3109,7 @@ harvest read with.
 | `--no-provenance` | CLI flag | off (the file is written) | With `--serialize`: no provenance file beside the graph, as `EXTRACT_PROVENANCE=0` | `runner.main`, `provenance.enabled` |
 | `FRAME` | profile hook | none | The frame coordinates (kwp: scenario and year): the plan's years date them, and `--top-up` blocks a changed key that names one (`runner.main`, `topup.actionable`). No coordinate of a plan closes a row: `SLICE`, `READ_IN_FULL` and `kept_quantities()` were deleted on 2026-11-10, and what closes a row now is a coordinate with an entry a value must have, the spec's `keep` at a coordinate (`fields.kept`, `fields.closed`; the scenarios spec uses it for `work`), which gives the state `out_of_slice` | `runner.main`, `topup.actionable` |
 | `PROMPT_CHECKS` | profile hook | the extended profile's, else none | Entries `(what is checked, prompt id, passage, has to be there)`: passages the profile's prompts have to hold or must not. Read by `docpipe preflight` and by nothing in a run | `preflight.audit`, `preflight.prompt_checks` |
-| `not_extracted` | profile rule | none | A table `(shape, property)` to one sentence of reason: the properties of the profile's shapes it leaves out on purpose, so that `docpipe preflight` does not warn about them. Scenarios declares 21 | `preflight.not_extracted`, `preflight.shapes_verdict` |
+| `not_extracted` | profile rule | none | A table `(shape, property)` to one sentence of reason: the properties of the profile's shapes it leaves out on purpose, so that `docpipe preflight` does not warn about them. Scenarios declares 20 | `preflight.not_extracted`, `preflight.shapes_verdict` |
 | `shapes_files` | profile hook | none (the check is skipped for a profile without the hook or a refresh) | A callable that returns the SHACL files the profile's graph is held against, those of its last refresh. Each profile names the SHACL files of its last refresh (kwp the MHPKG shapes) | `preflight.shapes_verdict` |
 | `ALT_LABEL_LANGUAGE` | profile hook | required by the profile's `vocabulary` module | The language tag of the alternative labels a vocabulary snapshot keeps: `de` for kwp, `en` for scenarios and the built-in profile. The core fixes none | `profiles/*/vocabulary.py`, `ontology.build` |
 | `span_marks` | rule | none | What each row of a value stated for a span of years takes where it read nothing of its own: a mapping from a coordinate to its entry, kwp's `{"qualifier": "out:approximate"}` (see Asking a coordinate of a value) | `runner.span_marks_of`, `reading.span_rows` |

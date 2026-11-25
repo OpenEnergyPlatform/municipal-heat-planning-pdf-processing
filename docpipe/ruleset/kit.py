@@ -65,7 +65,7 @@ def rule(name, tab, group, kind, help, **more) -> Rule:
 ASKING = ("transcribe", "sentences", "order", "docfield", "works", "find",
           "coord", "quantity", "work_coordinate", "phrase", "search",
           "last_year", "names", "about", "compute", "review", "node_check",
-          "example", "list", "assign")
+          "example", "list", "assign", "choose")
 # Those whose request shows lines of the document.
 SHOWING = ("sentences", "order", "docfield", "works", "find", "coord",
            "quantity", "work_coordinate", "phrase", "search", "last_year",

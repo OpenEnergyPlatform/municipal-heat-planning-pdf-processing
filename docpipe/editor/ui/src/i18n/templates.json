@@ -134,6 +134,7 @@
  "{label}: {value} is no variable",
  "{label}: {var} is no name of a variable",
  "{label}: {wrong} is no variable",
+ "{later} stand before write: the run does them before it writes the file",
  "{later} stand in this order: the run does them so",
  "{name} cannot be written to the project file",
  "{name} has no key in the project file: set it at the start",

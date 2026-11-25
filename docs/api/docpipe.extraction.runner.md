@@ -1614,6 +1614,34 @@ found to the report and returns what it came to, traced as `completion`,
 or None where nothing was open. None where the profile has no such step
 or the flow has its box (`catalogue`) off or not at all.
 
+### choose_steps
+
+```python
+def choose_steps(profile) -> list
+```
+
+[(step, questions)] of the steps of *profile*'s flow that choose
+among what a document's rows hold (`choices`), those that are on, in
+their order: each a step of "Ask the model" at the top whose preset the
+profile asks questions for (`profiles/<name>/choices.py: QUESTIONS`).
+
+### make_chooser
+
+```python
+def make_chooser(profile) -> Optional[Callable]
+```
+
+The steps that ask the model to choose among what a document's rows
+hold, once it is folded, worked out and completed (`choices`, owner
+decisions 2026-11-25): `choose(report, spec, reader)`, which asks the
+questions of each step side by side, each as its step says (its prompt,
+its inputs, the form of its answer, its answer room), and lets each
+answer mark the rows; it returns what the steps came to, {step: {asked,
+answered}}. An answer that is none to its question is asked again with
+the reason, as often as the flow says; a question nobody answered
+leaves its rows as they were read. None where the profile asks no such
+question or its flow has none of these steps on.
+
 ### compute_pool
 
 ```python

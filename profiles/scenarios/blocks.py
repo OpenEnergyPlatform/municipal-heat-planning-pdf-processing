@@ -9,6 +9,7 @@ cannot take them.
 
 Author: Felix Vossel
 """
+from docpipe.extraction.choices import CHOOSE
 from docpipe.extraction.presets import VALUE_PLACE, Preset, i
 from docpipe.extraction.targets import Target
 
@@ -327,6 +328,63 @@ TARGETS = (
 # The question inside the works' answers that asks a new work's details.
 NESTED_PRESETS = {"work_detail": "work_detail"}
 
+
+# -- the forms of the answers that choose among what was read -----------------
+#
+# Each asks for numbers of the things its request shows (owner decisions
+# 2026-11-25); what an answer does to the rows is `choices.py`.
+
+def _reply(name: str, properties: dict) -> dict:
+    from docpipe.extraction.addressed import _format
+    return _format(name, {"type": "object", "properties": properties,
+                          "required": list(properties),
+                          "additionalProperties": False})
+
+
+def name_forms_reply(req, size: int = 2) -> tuple:
+    """Which printed form of a scenario is its name and which its short
+    name, each by its number; 0 where the forms hold no short name."""
+    return (_reply("name_forms_reply", {"name": {"type": "integer"},
+                                        "short": {"type": "integer"}}),
+            {"name": 1, "short": min(2, size)})
+
+
+def sentence_reply(req, size: int = 2) -> tuple:
+    """The number of the sentence that says what the scenario assumes."""
+    return (_reply("sentence_reply", {"sentence": {"type": "integer"}}),
+            {"sentence": 1})
+
+
+def place_reply(req) -> tuple:
+    """Whether the words name a place: yes or no."""
+    return (_reply("place_reply", {"place": {"enum": ["yes", "no"]}}),
+            {"place": "yes"})
+
+
+def same_names_reply(req, size: int = 2) -> tuple:
+    """The names that are one thing, each group a list of their numbers; an
+    empty list where no two are."""
+    return (_reply("same_names_reply", {"same": {
+        "type": "array", "items": {"type": "array",
+                                   "items": {"type": "integer"}}}}),
+            {"same": [[1, min(2, size)]]})
+
+
+FORMS = (
+    ("name_forms", "a name and a short name",
+     "The number of the printed form that is the name in full, and the "
+     "number of the one that is the short name, 0 where there is none.",
+     name_forms_reply),
+    ("sentence_choice", "one of the sentences shown",
+     "The number of the sentence that answers the question.",
+     sentence_reply),
+    ("names_a_place", "a place or not",
+     "\"yes\" where the words name a place, else \"no\".", place_reply),
+    ("same_names", "the names of one thing",
+     "The names that are one thing, each group as a list of their "
+     "numbers; an empty list where no two are.", same_names_reply),
+)
+
 PRESETS = (
     Preset(
         "works", "Ask the works of each chunk",
@@ -405,4 +463,77 @@ PRESETS = (
         "name", {"to": "value_name"},
         values={"fetch": True}, needs=("value",),
         decided="2026-11-08, 2026-11-12", spec="names"),
+    # What is asked once a publication is read (`choices.py`): each a
+    # request of its own for each thing it is asked of, standing after the
+    # catalogue and before the writing.
+    Preset(
+        "name_forms", "Ask a scenario's name and short name",
+        "Once the publication is read, each scenario it prints under "
+        "several forms is asked once: the model sees the forms, each with "
+        "the line it was first read in, and says which is the scenario's "
+        "name in full and which its short name. The graph then writes the "
+        "one as the name and the other as the short name. Example: of "
+        "\"REF\" and \"Reference scenario (REF)\" the second is the name "
+        "and the first the short name. A scenario printed under one form "
+        "is not asked, and keeps that form as both. To change it: switch "
+        "it off; the inputs and the prompt `name_forms` shape the "
+        "question.",
+        CHOOSE,
+        (i("forms", "question", "question_part"),),
+        "name_forms", {"to": "chosen"},
+        group="end", top=True, rules_as=CHOOSE,
+        prompt="extraction/name_forms", decided="2026-11-25", spec="names"),
+    Preset(
+        "description", "Ask which sentence describes a scenario",
+        "Once the publication is read, each scenario more than one sentence "
+        "was read for as its description is asked once: the model sees the "
+        "sentences and chooses the one that says what the scenario assumes. "
+        "The graph writes that sentence as the scenario's abstract; without "
+        "this step it takes the sentence most places print, then the "
+        "longer one. Example: \"The scenario assumes that current policies "
+        "stay in force\" is chosen over a sentence that reports a result "
+        "of the scenario. To change it: switch it off, or take `chosen` out "
+        "of the rule `pick_one_order` in the Graph tab; the inputs and the "
+        "prompt `description` shape the question.",
+        CHOOSE,
+        (i("scenario", "question", "question_part"),
+         i("sentences", "question", "question_part")),
+        "sentence_choice", {"to": "chosen"},
+        group="end", top=True, rules_as=CHOOSE,
+        prompt="extraction/description", decided="2026-11-25"),
+    Preset(
+        "region_place", "Ask whether a region outside the list names a place",
+        "Once the publication is read, each wording that was read as a "
+        "region the list does not carry is asked once: the model sees the "
+        "words and the line they stand in and says whether they name a "
+        "place. Only words that name a place become a study region of "
+        "their own in the graph (rule `region_outside_list` in the Graph "
+        "tab). Example: \"Tibet\" names a place, \"industrialized "
+        "countries\" does not. To change it: switch it off and set that "
+        "rule to always; the inputs and the prompt `region_place` shape the "
+        "question.",
+        CHOOSE,
+        (i("words", "question", "question_part"),
+         i("line", "question", "question_part")),
+        "names_a_place", {"to": "chosen"},
+        group="end", top=True, rules_as=CHOOSE,
+        prompt="extraction/region_place", decided="2026-11-25"),
+    Preset(
+        "same_names", "Ask which names are one organisation",
+        "Once the publication is read and looked up in the catalogue, the "
+        "names of its organisations are asked once, and so are the names of "
+        "its funders: the model sees every name, each with the line it was "
+        "read in, the catalogue's institutions among them, and says which "
+        "names are one organisation. The graph writes one node for them, "
+        "under the catalogue's name where the catalogue knows it, else "
+        "under the first name read. Example: \"IIASA\" and "
+        "\"International Institute for Applied Systems Analysis\" are one "
+        "organisation. To change it: switch it off; the inputs and the "
+        "prompt `same_names` shape the question.",
+        CHOOSE,
+        (i("field", "question", "question_part"),
+         i("names", "question", "question_part")),
+        "same_names", {"to": "chosen"},
+        group="end", top=True, rules_as=CHOOSE,
+        prompt="extraction/same_names", decided="2026-11-25"),
 )

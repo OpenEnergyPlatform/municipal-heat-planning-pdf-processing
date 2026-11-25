@@ -401,7 +401,8 @@ def kinds() -> tuple
 ```
 
 The requests the code can send while it reads a document: those of
-the reading (`addressed.KINDS`) and the calculation after it.
+the reading (`addressed.KINDS`), the calculation after it and the
+questions that choose among what was read (`choices`).
 
 ### parse
 

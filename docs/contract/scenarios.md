@@ -37,7 +37,11 @@ prints. A coordinate or value the spec marks `merged` (the `scenario` axis
 and the value of `scenario_label`) also carries `<name>_means` (`value_means`
 for the value): the entries of the document's list of names that name means, chosen while
 the document is read (`addressed.Reader.name_of`, the `names` request), absent from
-a row read before that or by a top-up pass.
+a row read before that or by a top-up pass. A row of a text parameter may also
+carry marks written once the document was read, by the steps that choose
+(`value_long`, `value_short`, `value_chosen`, `value_place`, `value_same`;
+`docpipe/extraction/choices.py`): they change no state, and a row nobody was asked
+about has none.
 
 A tuple's `provenance` names where its `quote` sits: `document_id`,
 `owner_kind` and `owner_id` always present, the rest, page and
@@ -324,9 +328,29 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
+
 ### `value_raw`
 
 The wording before any tidying (an organisation's legal form, a title's line break).
+
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_uri`
 
@@ -516,9 +540,29 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
+
 ### `value_raw`
 
 The wording before any tidying (an organisation's legal form, a title's line break).
+
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_uri`
 
@@ -707,9 +751,29 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
+
 ### `value_raw`
 
 The wording before any tidying (an organisation's legal form, a title's line break).
+
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_uri`
 
@@ -898,9 +962,29 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
+
 ### `value_raw`
 
 The wording before any tidying (an organisation's legal form, a title's line break).
+
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_uri`
 
@@ -1089,9 +1173,29 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
+
 ### `value_raw`
 
 The wording before any tidying (an organisation's legal form, a title's line break).
+
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_uri`
 
@@ -1341,9 +1445,29 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
+
 ### `value_raw`
 
 The wording before any tidying (an organisation's legal form, a title's line break).
+
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_uri`
 
@@ -1355,7 +1479,7 @@ A coordinate is `null` unless its `<axis>_state` says it was read or derived; th
 
 The arrows of the drawing that read the row:
 
-- box `scenario` (`oeo:OEO_00000365`), property `rdfs:label`, brick `node_name`
+- box `scenario` (`oeo:OEO_00000365`), property `rdfs:label`, brick `long_name`
 - box `scenario` (`oeo:OEO_00000365`), property `dc:acronym`, brick `short_name`
 
 ### `at`
@@ -1474,13 +1598,33 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
 ### `value_means`
 
 The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.
 
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
+
 ### `value_raw`
 
 The wording before any tidying (an organisation's legal form, a title's line break).
+
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_uri`
 
@@ -1730,6 +1874,10 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
 ### `value_link_quote`
 
 Only with window `base_year` or `target_year`: the passage where the row names that state ('value_raw'). 'value_quote' is then the frame's passage that prints the number.
@@ -1738,9 +1886,17 @@ Only with window `base_year` or `target_year`: the passage where the row names t
 
 Which source 'value_link_quote' was found in.
 
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
 ### `value_means`
 
 The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
 
 ### `value_producer`
 
@@ -1758,9 +1914,17 @@ The wording before any tidying (an organisation's legal form, a title's line bre
 
 The wording does not name the option chosen for 'value': the model mapped a word the spec does not list onto this class. Kept and counted, not refused: some of those mappings are right.
 
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
 ### `value_seen`
 
 A wording the model noticed for 'value' while answering 'not stated', or offered as an answer the closed list does not hold. Vocabulary review material, never evidence.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_source`
 
@@ -1963,6 +2127,10 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
 ### `value_link_quote`
 
 Only with window `base_year` or `target_year`: the passage where the row names that state ('value_raw'). 'value_quote' is then the frame's passage that prints the number.
@@ -1971,9 +2139,17 @@ Only with window `base_year` or `target_year`: the passage where the row names t
 
 Which source 'value_link_quote' was found in.
 
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
 ### `value_means`
 
 The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
 
 ### `value_producer`
 
@@ -1991,9 +2167,17 @@ The wording before any tidying (an organisation's legal form, a title's line bre
 
 The wording does not name the option chosen for 'value': the model mapped a word the spec does not list onto this class. Kept and counted, not refused: some of those mappings are right.
 
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
 ### `value_seen`
 
 A wording the model noticed for 'value' while answering 'not stated', or offered as an answer the closed list does not hold. Vocabulary review material, never evidence.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_source`
 
@@ -2230,9 +2414,29 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
+
 ### `value_raw`
 
 The wording before any tidying (an organisation's legal form, a title's line break).
+
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_uri`
 
@@ -2421,9 +2625,29 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
+
 ### `value_raw`
 
 The wording before any tidying (an organisation's legal form, a title's line break).
+
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_uri`
 
@@ -2612,6 +2836,10 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
 ### `value_link_quote`
 
 Only with window `base_year` or `target_year`: the passage where the row names that state ('value_raw'). 'value_quote' is then the frame's passage that prints the number.
@@ -2620,9 +2848,17 @@ Only with window `base_year` or `target_year`: the passage where the row names t
 
 Which source 'value_link_quote' was found in.
 
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
 ### `value_means`
 
 The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
 
 ### `value_producer`
 
@@ -2640,9 +2876,17 @@ The wording before any tidying (an organisation's legal form, a title's line bre
 
 The wording does not name the option chosen for 'value': the model mapped a word the spec does not list onto this class. Kept and counted, not refused: some of those mappings are right.
 
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
 ### `value_seen`
 
 A wording the model noticed for 'value' while answering 'not stated', or offered as an answer the closed list does not hold. Vocabulary review material, never evidence.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_source`
 
@@ -2893,9 +3137,29 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
+
 ### `value_raw`
 
 The wording before any tidying (an organisation's legal form, a title's line break).
+
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_uri`
 
@@ -3085,9 +3349,29 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
+
 ### `value_raw`
 
 The wording before any tidying (an organisation's legal form, a title's line break).
+
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_uri`
 
@@ -3276,9 +3560,29 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
+
 ### `value_raw`
 
 The wording before any tidying (an organisation's legal form, a title's line break).
+
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_uri`
 
@@ -3467,6 +3771,10 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
 ### `value_link_quote`
 
 Only with window `base_year` or `target_year`: the passage where the row names that state ('value_raw'). 'value_quote' is then the frame's passage that prints the number.
@@ -3475,9 +3783,17 @@ Only with window `base_year` or `target_year`: the passage where the row names t
 
 Which source 'value_link_quote' was found in.
 
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
 ### `value_means`
 
 The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
 
 ### `value_producer`
 
@@ -3495,9 +3811,17 @@ The wording before any tidying (an organisation's legal form, a title's line bre
 
 The wording does not name the option chosen for 'value': the model mapped a word the spec does not list onto this class. Kept and counted, not refused: some of those mappings are right.
 
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
 ### `value_seen`
 
 A wording the model noticed for 'value' while answering 'not stated', or offered as an answer the closed list does not hold. Vocabulary review material, never evidence.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_source`
 
@@ -4009,6 +4333,10 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
 ### `value_link_quote`
 
 Only with window `base_year` or `target_year`: the passage where the row names that state ('value_raw'). 'value_quote' is then the frame's passage that prints the number.
@@ -4017,9 +4345,17 @@ Only with window `base_year` or `target_year`: the passage where the row names t
 
 Which source 'value_link_quote' was found in.
 
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
 ### `value_means`
 
 The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
 
 ### `value_producer`
 
@@ -4037,9 +4373,17 @@ The wording before any tidying (an organisation's legal form, a title's line bre
 
 The wording does not name the option chosen for 'value': the model mapped a word the spec does not list onto this class. Kept and counted, not refused: some of those mappings are right.
 
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
 ### `value_seen`
 
 A wording the model noticed for 'value' while answering 'not stated', or offered as an answer the closed list does not hold. Vocabulary review material, never evidence.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_source`
 
@@ -4268,6 +4612,10 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
 ### `value_link_quote`
 
 Only with window `base_year` or `target_year`: the passage where the row names that state ('value_raw'). 'value_quote' is then the frame's passage that prints the number.
@@ -4276,9 +4624,17 @@ Only with window `base_year` or `target_year`: the passage where the row names t
 
 Which source 'value_link_quote' was found in.
 
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
 ### `value_means`
 
 The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
 
 ### `value_producer`
 
@@ -4296,9 +4652,17 @@ The wording before any tidying (an organisation's legal form, a title's line bre
 
 The wording does not name the option chosen for 'value': the model mapped a word the spec does not list onto this class. Kept and counted, not refused: some of those mappings are right.
 
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
 ### `value_seen`
 
 A wording the model noticed for 'value' while answering 'not stated', or offered as an answer the closed list does not hold. Vocabulary review material, never evidence.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_source`
 
@@ -4459,7 +4823,7 @@ The parameter/, value/, axis/ and slot/ keys, and the sha256 in `document`, make
 
 One event per line; `t` names it and `doc` the document. An event that reports a model request carries it as sent (`input`) and what came back (`output`); a text the requests repeat is a `piece` they refer to. Read by scripts/trace_report.py.
 
-54 record kinds, told apart by `t`:
+55 record kinds, told apart by `t`:
 
 - `plan`: `chars`, `doc`, `image`, `kind`, `origin`, `owner`, `rank`
 - `anchor`: `doc`, `parameter`, `text`
@@ -4491,6 +4855,7 @@ One event per line; `t` names it and `doc` the document. An event that reports a
 - `frame_ask`: `answered_at`, `asked_at`, `attempt`, `blocks`, `box`, `cached_tokens`, `completion_tokens`, `doc`, `fetched`, `input`, `kind`, `ms`, `of`, `once`, `output`, `owner`, `parameter`, `picture`, `pieces`, `prompt_tokens`, `rid`, `sent_at`, `sid`, `value`
 - `review_ask`: `answered_at`, `asked_at`, `attempt`, `blocks`, `box`, `cached_tokens`, `completion_tokens`, `doc`, `fetched`, `input`, `kind`, `ms`, `of`, `once`, `output`, `owner`, `parameter`, `picture`, `pieces`, `prompt_tokens`, `rid`, `sent_at`, `sid`, `value`
 - `compute_ask`: `answered_at`, `asked_at`, `attempt`, `blocks`, `box`, `cached_tokens`, `completion_tokens`, `doc`, `fetched`, `input`, `kind`, `ms`, `of`, `once`, `output`, `owner`, `parameter`, `picture`, `pieces`, `prompt_tokens`, `rid`, `sent_at`, `sid`, `value`
+- `choose_ask`: `answered_at`, `asked`, `asked_at`, `attempt`, `blocks`, `box`, `cached_tokens`, `completion_tokens`, `doc`, `fetched`, `input`, `kind`, `ms`, `of`, `once`, `output`, `owner`, `parameter`, `picture`, `pieces`, `prompt_tokens`, `rid`, `sent_at`, `sid`, `step`, `value`
 - `read`: `asked`, `doc`, `failed`, `kind`, `owner`, `parameter`, `unanswered`, `unread`, `values`, `why`
 - `docfield`: `doc`, `parameter`, `values`, `why`
 - `settled`: `base`, `doc`, `settings`, `target`
@@ -4501,7 +4866,7 @@ One event per line; `t` names it and `doc` the document. An event that reports a
 - `second_way`: `added`, `doc`, `finds`, `parameter`, `requests`, `rule`, `way`, `work`
 - `transcribed_again`: `doc`, `figures`, `lines`, `numbers_changed`, `requests`, `times`
 - `seek_probe`: `doc`, `parameter`, `per`, `text`
-- `completion`: `detail`, `doc`, `filled`, `id`, `key`, `matched`, `open`, `outcome`
+- `completion`: `added`, `detail`, `doc`, `filled`, `first`, `id`, `key`, `matched`, `open`, `outcome`
 - `piece`: `doc`, `id`, `text`
 - `run`: `code`, `doc`, `flow`, `image`, `models`, `profile`, `rules`, `rules_from`, `rules_sha256`, `started_at`
 - `step`: `box`, `chunk`, `coordinate`, `doc`, `ended`, `failed`, `items`, `kind`, `ms`, `node`, `owner`, `parameter`, `passed`, `round`, `started_at`, `turns`, `value`, `way`

@@ -526,8 +526,8 @@ def todo(raw: dict) -> list:
 
 # -- an existing spec and its drawing against the shapes ----------------------
 
-ROW_KEYS = ("value", "value_raw", "value_uri", "value_short", "value_target",
-            "unit", "unit_raw", "unit_target")
+ROW_KEYS = ("value", "value_raw", "value_uri", "value_short", "value_long",
+            "value_same", "value_target", "unit", "unit_raw", "unit_target")
 
 
 def _listed(parameter: dict, source: Optional[str]) -> dict:

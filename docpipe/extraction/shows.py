@@ -727,11 +727,24 @@ def _always(req, value, spec):
     return view(value)
 
 
+def _question_part(req, value, spec):
+    """What a question about a document's rows shows under the input's key
+    (`choices.Question.shown`); nothing where it shows nothing there."""
+    shown = getattr(value, "shown", None)
+    part = shown.get(spec.get("key")) if isinstance(shown, dict) else None
+    return OMIT if part in (None, "", [], {}) else part
+
+
 # name -> (what the page calls it, what it does, how)
 SHOWS: dict = {
     "as_is": ("as it is", "The variable as JSON.", _as_is),
     "always": ("as it is, also where empty", "The variable as JSON; its key "
                "stands in the message also where it is empty.", _always),
+    "question_part": ("a part of a question about what was read",
+                      "What a question asked once a document is read shows "
+                      "under this key: the things it numbers, such as the "
+                      "printed forms of a name, each with the line it was "
+                      "read in.", _question_part),
     "text": ("as text", "The variable as one text.", _text),
     "field": ("the field and what it means",
               "The name of a field of the Spec and what a value of it is "

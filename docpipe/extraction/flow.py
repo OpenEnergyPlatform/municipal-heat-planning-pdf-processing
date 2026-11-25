@@ -1258,8 +1258,9 @@ def _frame(check: _Check, node: dict, kind: str, frames: tuple,
 
 PREPARES = ("document", "transcribe", "split", "lists")
 # What the runner does once a document is read and written, in its order
-# (`engine.AFTER`).
-ENDS = ("compute", "catalogue")
+# (`engine.AFTER`): the calculation, the catalogue, and the questions that
+# choose among what was read (`choices`), of which a flow may have several.
+ENDS = ("compute", "catalogue", "choose")
 
 
 def known_rules(profile) -> dict:
@@ -1322,8 +1323,8 @@ def problems(tree, known: Optional[dict] = None, profile=None) -> list:
         if any(isinstance(node, dict) for node in tree[at + 1:]):
             check.say({}, "write stands at the end: nothing comes after it")
         if any(kind in later for kind in top[at + 1:]):
-            check.say({}, "compute and catalogue stand before write: the "
-                      "run does them before it writes the file")
+            check.say({}, f"{' and '.join(later)} stand before write: the "
+                      f"run does them before it writes the file")
     ends = [kind for kind in top if kind in later]
     if ends != sorted(ends, key=later.index):
         check.say({}, f"{' and '.join(later)} stand in this order: the run "
@@ -1424,10 +1425,11 @@ def path_of(profile) -> Path:
 
 def kinds() -> tuple:
     """The requests the code can send while it reads a document: those of
-    the reading (`addressed.KINDS`) and the calculation after it."""
-    from . import addressed, compute
+    the reading (`addressed.KINDS`), the calculation after it and the
+    questions that choose among what was read (`choices`)."""
+    from . import addressed, choices, compute
     return tuple(addressed.KINDS) + (
-        compute.COMPUTE_PROMPT_ID.rsplit("/", 1)[-1],)
+        compute.COMPUTE_PROMPT_ID.rsplit("/", 1)[-1], choices.CHOOSE)
 
 
 def _profile_of(profile):

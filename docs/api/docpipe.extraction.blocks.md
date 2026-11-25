@@ -103,6 +103,17 @@ def preset_of(node: Optional[dict])
 The preset a step of "Ask the model" names (`presets`), None for
 any other step.
 
+### prompt_id_of
+
+```python
+def prompt_id_of(node: dict, box: Optional[Box] = None) -> Optional[str]
+```
+
+The prompt file a step asks with: the one a step of "Ask the model"
+names (its own, else its preset's, `general.parts_of`), else the prompt
+of its kind of request; None for a step that asks nothing or with a
+text of its own.
+
 ### box_of
 
 ```python

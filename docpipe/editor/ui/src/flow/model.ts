@@ -165,6 +165,8 @@ export function presetPart(lib: Library, n: Step, key: string): unknown {
   const p = presetOf(lib, n);
   if (key === 'request') return p ? p.request : undefined;
   if (key === 'prompt') {
+    /* a preset may name its prompt, where it is not the prompt of its kind of request (general.parts_of) */
+    if (p && (p.parts as Obj).prompt) return (p.parts as Obj).prompt;
     const request = String((n.set && n.set.request) || (p ? p.request : 'own'));
     return request === 'own' ? 'extraction/ask' : 'extraction/' + request;
   }

@@ -64,11 +64,16 @@ the graph points at.
 ### printed_region
 
 ```python
-def printed_region(row: dict) -> Optional[str]
+def printed_region(row: dict, where: Optional[str] = None) -> Optional[str]
 ```
 
 The name of a study region the list did not carry, as the row's
-document prints it (`value_raw`); None for any other row.
+document prints it (`value_raw`); None for any other row, and for one
+whose words the model did not say name a place (`value_place`, the
+step `region_place` of the flow) where the graph rule
+`region_outside_list` asks for that (owner decision 2026-11-25).
+*where* is that rule's value, read from the graph file where it is not
+given.
 
 ### region_members
 
@@ -95,6 +100,17 @@ name means the entry it is, the words of a group of scenarios each
 member, and words found to name no scenario (an empty list) none (owner
 decision 2026-11-09). With *name_in_quote* a name the publication's
 passage does not print names nothing.
+
+### scenarios_of
+
+```python
+def scenarios_of(row: dict) -> list
+```
+
+The scenarios a row belongs to, as the drawing's box of scenarios
+names them now (`scenario_names` with the setting of its block): what
+the questions asked once a publication is read go by
+(`choices.py`), so that they speak of the nodes the graph writes.
 
 ### publication_key
 
@@ -218,6 +234,19 @@ def known_node(call) -> Optional[str]
 The address of a node of a box of names: the node the OEKG holds
 where it is surely this one (`known.same_node`), else the address made
 of its name, folded, as the box has always made it.
+
+### doi_link
+
+```python
+def doi_link(doc, prefix: str) -> Optional[str]
+```
+
+The address a publication is read at: *prefix* and its DOI, the one
+the graph takes for it (`doc.chosen`), alone and in lower case as a
+resolver takes it; None where no DOI is read (owner decision 2026-11-25,
+on the OEKG's review of a bundle: the link of a publication led to the
+bundle's own page, the OEKG holds the link of a publication as a node
+of the class reference at that address).
 
 ### study_of
 

@@ -798,6 +798,13 @@ TARGETS: dict = {target.name: target for target in (
            "proof; asked once a document is read, for each question the "
            "profile computes, from the question alone.", gives=("question",),
            forms=("compute",), outputs=("rows",), apart=True),
+    Target("chosen", "a choice among what was read",
+           "What the model chooses among things a document's rows hold, "
+           "such as the printed forms of one name or the sentences read "
+           "for one scenario: its answer marks those rows and takes none "
+           "away; asked once a document is read, worked out and completed, "
+           "for each question the profile asks, from the question alone.",
+           gives=("question",), outputs=("rows",), apart=True),
     Target("review_marks", "the mark of a second reading",
            "A row read a second time over its passages: agree, disagree or "
            "unbacked, and what the second reading said in the working "

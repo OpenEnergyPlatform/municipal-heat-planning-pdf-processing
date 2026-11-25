@@ -64,8 +64,11 @@ export function StepSettings({ P, n }: { P: Panel; n: Step }) {
     out.push(<Text key="takes" size="xs" c="dimmed">{rich(t('takes {takes}, gives {gives} · in the code: `{code}`', { takes: io.takes.length ? io.takes.join(', ') : t('nothing'), gives: io.gives.length ? io.gives.join(', ') : t('nothing'), code: b.code }))}</Text>);
     if (b.fixed) out.push(<Alert key="fixed" color="gray" variant="light" p="xs"><Text size="sm">{t('Fixed: {fixed}', { fixed: tr(b.fixed) })}</Text></Alert>);
     if (b.marks && b.marks.length) out.push(<Group key="marks" gap={4}>{b.marks.map(m => <Badge key={m} variant="outline" color="gray" title={t('fixed checks, cannot be removed')}>{rich(tr(m))}</Badge>)}</Group>);
-    if (asks && P.data.prompts[asks]) {
-      const pr = P.data.prompts[asks];
+    /* the prompt a step of "Ask the model" names, where its preset names one; else the prompt of its kind of request */
+    const named = n.box === 'ask' ? partsOf(lib, n).prompt : null;
+    const prompt = typeof named === 'string' && P.data.prompts[named] ? named : asks;
+    if (prompt && P.data.prompts[prompt]) {
+      const pr = P.data.prompts[prompt];
       out.push(<Field key="prompt" label={t('prompt')}>{pr.written
         ? <Anchor component="button" type="button" onClick={() => openPrompt(pr.id)}>{pr.id}</Anchor>
         : <Text size="sm" c="dimmed">{t('{id} (not written)', { id: pr.id })}</Text>}</Field>);

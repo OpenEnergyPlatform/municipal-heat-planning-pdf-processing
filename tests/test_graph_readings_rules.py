@@ -35,7 +35,8 @@ from profiles.kwp import kg as kwp_kg
 from test_graph_from_shapes import (PROSE, authors_of, scenario, serialized,
                                     written_by, PROFILE)  # noqa: F401
 
-STANDARD_PICK = ["not_contained", "most_sources", "located", "longer"]
+STANDARD_PICK = ["chosen", "not_contained", "most_sources", "located",
+                 "longer"]
 STANDARD_SETTLE = ["wording", "rounding", "trust", "contested"]
 
 

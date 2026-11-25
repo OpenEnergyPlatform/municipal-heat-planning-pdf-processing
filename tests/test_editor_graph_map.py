@@ -86,7 +86,9 @@ def test_without_a_spec_there_are_no_fields_and_without_a_map_no_drawing(
     class NoSpec:
         by_uri = {}
     view = view_of(profile, spec=NoSpec())
-    assert view["fields"] == []
+    # what is left is what a reading carries of itself, which the drawing
+    # names (the name the names of one organisation go by)
+    assert [one for one in view["fields"] if one["kind"] != "reading"] == []
     own = graphfile.path_of(profile)
     said = json.loads(own.read_text(encoding="utf-8"))
     del said["map"]
@@ -199,12 +201,15 @@ def test_the_preview_loses_the_triple_of_a_removed_arrow(profile, tmp_path):
     data = page_data(profile)
     first = graphpage.preview(profile, data, harvest, "doc",
                               root=tmp_path / "p")
-    assert "10.1000/xyz" in first["text"]
+    # the DOI as the value of its own arrow; the publication's link, which
+    # is made of it, is another arrow's
+    assert 'oeo:OEO_00390098 "10.1000/xyz"' in first["text"]
     data["map"]["arrows"].remove(
         arrow(data, "publication_doi", "oeo:OEO_00390098"))
     second = graphpage.preview(profile, data, harvest, "doc",
                                root=tmp_path / "p")
-    assert "10.1000/xyz" not in second["text"]
+    assert 'oeo:OEO_00390098' not in second["text"]
+    assert '"10.1000/xyz"' not in second["text"]
     assert "A Title of a Study" in second["text"]
 
 

@@ -56,7 +56,7 @@ Among the rules of its own `rules.json`, the profile switches on `context_senten
 | Preprocessing, refinement, visuals | `prompts/preprocessing`, `prompts/refinement`, `prompts/visuals` | 1, 3 and 6 prompt ids of its own | page transcription, English artefact repair, table and figure captioning; `visuals/caption_keep` is the built-in profile's, inherited byte for byte |
 | Refinement, visuals, page transcription, the answer app | `prompts/reading/phrases.json` | thirteen sentences | the thirteen sentences these stages and the chat say to the model when its reply was not the one JSON object (`reading.REQUIRED`), in English, the language of the prompts of the first three; `prompts/extraction/phrases.json` is another file, the harvest's own |
 | The picker (app) | `catalog.py`, `profile.py` | `CATALOG`, `facets` | publication labels and names (a name opens each line of the values index) and two filters |
-| Extraction | `extraction.py`, `prompts/extraction/*.md`, `prompts/extraction/phrases.json` | `SPEC_PATH`, `document_axes`, `document_context`, `PROMPT_CHECKS`, `shapes_files`, `ALT_LABEL_LANGUAGE`, `CONTRACT_LANGUAGE`, 14 prompt ids | the spec (18 parameters, four of them the bundle's tags; its `plan_fields` block holds what a publication settles for all its values, its `works` block the field that finds other works, and the key `beside` of `scenario_region` the entries the region list always has), the per-document region list (the regions a publication names), the 46 sentences the stage writes to the model outside its prompts (the file), the language (`"en"`) of the core's templates its parts files are put together with, and the harvest's own questions |
+| Extraction | `extraction.py`, `choices.py`, `prompts/extraction/*.md`, `prompts/extraction/phrases.json` | `SPEC_PATH`, `document_axes`, `document_context`, `PROMPT_CHECKS`, `shapes_files`, `ALT_LABEL_LANGUAGE`, `CONTRACT_LANGUAGE`, `QUESTIONS` (of `choices.py`), 19 prompt ids | the spec (18 parameters, four of them the bundle's tags; its `plan_fields` block holds what a publication settles for all its values, its `works` block the field that finds other works, and the key `beside` of `scenario_region` the entries the region list always has), the per-document region list (the regions a publication names), the sentences the stage writes to the model outside its prompts (39 in the file, the other 12 of the 51 the built-in profile's), the language (`"en"`) of the core's templates its parts files are put together with, the four questions asked once a publication is read (below), and the harvest's own questions |
 | The graph | `graph.json`, `kg.py`, `oekg_api.py` | the drawing (`map`), `BRICKS`, `context`, `make_study_reader`, `dry_run` | OEKG Turtle (written by the core's program from the drawing), the trust wording, and a dry run of the platform's scenario-bundle API (below) |
 | The answer app | `prompts/inference/*.md`, `prompts/inference/phrases.json` | 33 sentences, 11 prompt ids of its own | the English chat wording and the answer loop's own prompts (the words of the app's pages are the built-in profile's `prompts/chat/phrases.json`, which it inherits); the twelfth, `json_format`, is the built-in profile's, inherited byte for byte, so the text, its hash and the request are what the copy gave |
 
@@ -349,12 +349,14 @@ publication is read (`addressed.Names`, `addressed.Reader.name_of`, prompt
 publication keeps a list of its scenarios built piece by piece, and a list of the
 works it presents beside itself whose first entry is the publication; an entry
 belongs to the work its value was read for. A name is asked against the list so far: the
-request shows the name, the lines it stands in, its work and the list, and answers
+request shows the name, the lines it stands in, its work and the list (each entry
+with the line it was first read in, the rule `names_list_lines`), and answers
 the number of the entry, "new" where the list holds none for it, or 0 where the
 words name no such thing (a source note, a year, a number, a sentence): no entry is
 made, the row stays read with an empty `scenario_means` or `value_means` and the
 graph makes no scenario of it (the preset `scenario_names` in `kg.py`, owner decision
-2026-11-09); a new name whose work stayed open is an entry of no work. The entries
+2026-11-09); a new name whose work stayed open is an entry of no work. A name called new is
+asked once more where the list has grown meanwhile (`names_new_asked_again`). The entries
 beside the names (`out:status_quo`, `out:several`) stand first with what each
 means. A name is an entry where both name the same thing, a short and a long form
 of one scenario, the same work cited twice; the same name in another work is
@@ -378,8 +380,8 @@ under `<coordinate>_means` (`scenario_means`), or `value_means` for its own valu
 the keys join the evidence and slot key lists that carry a coordinate with the row
 (`runner._EVIDENCE`, `topup.SLOT_KEYS`, and the keys `verify` drops with an
 unbacked coordinate). A top-up pass does not run the names again, as it does not
-run the compute step again. The harvest no longer writes `value_short`, which
-marked a short name of its scenario; the graph still reads it from older harvests.
+run the compute step again. A short name is marked by the step `name_forms`
+below (`value_short`), not by the names request.
 
 ## Works beside the publication
 
@@ -410,13 +412,39 @@ document and without the details of new works, on threads of their own, since th
 values waiting for them hold the run's threads (`works_for_pass`, owner decision
 2026-11-13). Where the drawing's step is off, nothing is asked.
 
+## What is asked once a publication is read
+
+Four steps of the flow choose among what the rows hold (owner decisions
+2026-11-25; the kind `choose`, see [extraction](../stages/extraction.md); questions
+in `profiles/scenarios/choices.py`, prompts `extraction/name_forms`, `description`,
+`region_place` and `same_names`). They follow the catalogue in the order
+`name_forms`, `description`, `region_place`, `same_names`, and an answer only marks
+rows:
+
+- `name_forms`: one request per scenario read under at least two distinct printed
+  forms ("Reference scenario", "REF"); the model says which form is the name and which
+  the short name (0 for none): `value_long` and `value_short` on the rows of
+  `scenario_label`.
+- `description`: one request per scenario with at least two distinct sentences read
+  as its description; the model chooses the one that says what the scenario assumes:
+  `value_chosen`, the scenarios the row was chosen for.
+- `region_place`: one request per distinct wording read as a region outside the
+  list; whether the words name a place ("Sub-Saharan Africa": yes; "developing
+  countries": no): `value_place` on every row of the wording.
+- `same_names`: one request for the organisations and one for the funders of a
+  document, where at least two distinct names were read; the catalogue's names
+  stand first, each read name with its line; the model answers groups of numbers
+  that name one: `value_same`, the name the group goes by (the catalogue's where one
+  of the group is the catalogue's, else the first read).
+
 ## The graph: one report, one bundle, a factsheet per scenario
 
 The target is OEKG, on the Open Energy Platform, written from the drawing in
 `profiles/scenarios/graph.json` (`map`) by the core's program
 (`docpipe/extraction/graph.py`) through `docpipe/extraction/serialize.py`;
 `profiles/scenarios/kg.py` holds the presets only this graph needs, written out as blocks in `graph.json` (scenario
-names, short name, region, known name, the cross-check against the crawl); the
+names, long name, short name, region, known name, the link of the publication, the
+cross-check against the crawl); the
 walk shared by both profiles, and the ontology audit that checks a spec
 against a pinned snapshot separately from any serialize run, are documented
 at [../stages/graph.md](../stages/graph.md), and the harvest fields the
@@ -531,11 +559,11 @@ row contributes no factsheet, comment or number. A row whose scenario is the
 graph by choice" and not under "no scenario to hang them on", and its year or
 region becomes no scenario's year or region. A name of several scenarios
 stands for each of them, so one row lands on several factsheets. A
-factsheet's `rdfs:label` is the name the scenario is called by; its
-`dc:acronym` is the short name the document prints for it, as a row marked
-`value_short` says it (written by the naming step of harvests before
-2026-11-08, none now, owner decision 2026-11-07), and the scenario's own name
-where there is none (the preset `short_name`). Every factsheet
+factsheet's `rdfs:label` is the form marked `value_long` where the step
+`name_forms` chose one, else the name its entry of the list goes by (the preset
+`long_name`); its `dc:acronym` is the short name the document prints for it, as a
+row marked `value_short` says it, and the scenario's own name where there is
+none (the preset `short_name`). Every factsheet
 also carries a fixed `OEO_00020517` annotation (`graph.json` rule `scenario_types_always`, the brick `fixed`; owner
 decision 2026-11-06: kept) on top of whatever `scenario_type` classes the
 model read off the text. The comparisons with the shapes (`compile diff`, the
@@ -554,6 +582,15 @@ lower-case particles ("vanVuuren"). These are the document facts `bundle_facts`
 `serialize.run`, has a silent probe writer write every document once. The arrows
 from `study_project_name` and `study_acronym` use the brick `fact` and write the fact
 also where the field has no reading.
+
+The report also carries the link of the publication where its DOI is read: a node
+of class `oeo:OEO_00000353` at `https://doi.org/` and the bare DOI (the box
+`reference`, the preset `doi_link`), written once per file and tied to the report
+by `OEO_00390078`, "has reference"; a publication without a DOI has none.
+
+An organisation or a funder is one node for the names the step `same_names` said
+are one (the box takes its value from `value_same` where a row has it): it goes
+by the catalogue's name where the catalogue knows it, else by the first read.
 
 Nodes the OEKG already holds are called by its IRI (`known.py`, the address block
 `known_node` on the author, organisation and funder boxes): an organisation or a
@@ -576,14 +613,21 @@ above the first (`region_members`, the arrow's `cite_once`). An
 `out:multiregion` or `out:other` choice, or a wording the narrowed list did not
 hold, whose printed name the row carries, is a node of its own under
 `region/` with that name (owner decision 2026-11-07), described as a study
-region; with no printed name it mints nothing and is only counted. The 249
+region, where the graph rule `region_outside_list` lets it be one: with
+`named_place` (the value in `graph.json`) only a row marked `value_place: true`
+by the step `region_place`, with `always` every such wording
+(`kg.printed_region`); with no printed name, or with words that name no place, it
+mints nothing and is only counted. The 249
 regions already pinned stay what they are (`profiles/scenarios/vocabulary.json`,
 `regions_count` 249).
 
 The per-document fields the OEKG shapes allow at most once (today
 `publication_title`, `publication_date`, `publication_doi`,
 `publication_abstract`, `study_project_name` and `study_acronym`, the arrows
-that say `pick: one_reading`) are settled by `readings.pick_one`, which favours the reading the
+that say `pick: one_reading`) are settled by `readings.pick_one`, which first
+keeps the readings the step `description` chose for the node (the first entry
+`chosen` of the rule `pick_one_order`, a row's `value_chosen`; a scenario's
+description is such a field), and then favours the reading the
 most sources agree on: first dropping any candidate that is a strict
 substring of another (a running header would otherwise outvote a title
 on its own title page), then ranking by vote count, whether the reading
@@ -645,7 +689,12 @@ title is asked by the DOI where the index holds one and gets the record's title;
 its rows stand on the DOI row read, else on a row made of the document alone. A
 title the catalogue gave is no title read and no key for a later lookup. An
 author from the record carries the catalogue's person id and ORCID of its own
-entry, so two authors of one name keep each their own. The first time the
+entry, so two authors of one name keep each their own. Where a DOI the publication
+carries itself found the record, the rule `catalogue_adds` (`study_organisation`)
+has the record's institutions of its authors added once as rows of
+`study_organisation` beside the printed ones, each with `catalogue.institution`
+(`id`, `ror`; `completion.institutions_of`); the outcome names them under `added`.
+They are what the step `same_names` shows first. The first time the
 catalogue cannot be reached at all, the run asks it no more (`OFFLINE`),
 and every later document says so in its trace at once.
 
@@ -706,7 +755,8 @@ own keys `descriptors`, `sector_divisions`, `sectors` and `technologies`,
 each with every entry the model picked and not the first alone
 (`TAG_KEYS`), and no key
 for a value the harvest lacks, since the refusal for the missing key is the
-finding.
+finding. A study report's `reference` is the link of its publication where its DOI
+is read, and `graph` writes it as a node of class reference.
 `schema_problems` holds it against `ScenarioBundleCreate`, the request
 schema of the platform's OpenAPI description, and adds the keys the schema
 does not name, which it would let through. `graph` builds a model
@@ -860,7 +910,8 @@ Every `out:` choice, and every unresolved `scenario_region`,
 in the graph the same way: no class, no IRI, no link, only a count and a log
 line. A region wording the document's own
 narrowed list did not hold is a node of its own only where the row prints
-a name (see above), never an individual of the pinned regions.
+a name and the rule `region_outside_list` lets it be one (see above), never
+an individual of the pinned regions.
 
 One collision is explicitly not refused, unlike the kwp profile's own
 identity guard. A second document minting the same study report or

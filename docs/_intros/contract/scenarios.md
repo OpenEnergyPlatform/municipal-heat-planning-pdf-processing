@@ -33,7 +33,11 @@ prints. A coordinate or value the spec marks `merged` (the `scenario` axis
 and the value of `scenario_label`) also carries `<name>_means` (`value_means`
 for the value): the entries of the document's list of names that name means, chosen while
 the document is read (`addressed.Reader.name_of`, the `names` request), absent from
-a row read before that or by a top-up pass.
+a row read before that or by a top-up pass. A row of a text parameter may also
+carry marks written once the document was read, by the steps that choose
+(`value_long`, `value_short`, `value_chosen`, `value_place`, `value_same`;
+`docpipe/extraction/choices.py`): they change no state, and a row nobody was asked
+about has none.
 
 A tuple's `provenance` names where its `quote` sits: `document_id`,
 `owner_kind` and `owner_id` always present, the rest, page and

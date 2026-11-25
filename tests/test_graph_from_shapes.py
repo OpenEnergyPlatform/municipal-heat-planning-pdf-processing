@@ -167,7 +167,9 @@ def oekg(report_uuid=True, bundle_uuid=False, region="oeo:OEO_00020220"):
               "sh:minCount 1",
               "sh:path oeo:OEO_00390096 ; sh:datatype xsd:dateTime ; "
               "sh:minCount 1 ; sh:maxCount 1",
-              f"sh:path oeo:OEO_00390098 ; {STRING} ; sh:maxCount 1"]
+              f"sh:path oeo:OEO_00390098 ; {STRING} ; sh:maxCount 1",
+              "sh:path oeo:OEO_00390078 ; sh:class oeo:OEO_00000353 ; "
+              "sh:maxCount 1"]
     bundle = [f"sh:path rdfs:label ; {STRING} ; sh:maxCount 1",
               f"sh:path dc:acronym ; {STRING} ; sh:maxCount 1",
               f"sh:path dc:abstract ; {STRING} ; sh:maxCount 1",
@@ -605,8 +607,9 @@ def test_the_gate_shuts_on_a_serializer_that_does_not_build(monkeypatch):
 
 
 # Promise: a region the list does not carry is a study region node of its
-# own, labelled with the name the document prints, AND one with no printed
-# name reaches no node (owner decision 2026-11-07).
+# own, labelled with the name the document prints, where the model said its
+# words name a place (owner decisions 2026-11-07 and 2026-11-25), AND one
+# with no printed name reaches no node.
 def regions_of(raw):
     rows = [{"parameter": "publication_title", "value": "A Study",
              "quote": "A Study"},
@@ -614,7 +617,7 @@ def regions_of(raw):
              "value_raw": "NDC", "quote": "the NDC scenario"},
             {"parameter": "scenario_region", "value": "several regions",
              "value_uri": "out:multiregion", "value_raw": raw,
-             "scenario": "NDC", "scenario_raw": "NDC",
+             "value_place": True, "scenario": "NDC", "scenario_raw": "NDC",
              "quote": "NDC for OECD Europe"}]
     serializer = make_serializer(Path("no-such.db"))
     graph = Graph().parse(data=serializer("doc", rows), format="turtle")

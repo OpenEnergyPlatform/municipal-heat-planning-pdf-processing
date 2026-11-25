@@ -170,7 +170,7 @@ QUESTIONS = ("find", "docfield", "coord", "search", "own")
 # run sends.
 REQUESTS = ("find", "docfield", "coord", "search", "phrase", "check",
             "list", "names", "work", "assign", "transcribe", "compute",
-            "review", "node_check", "example", "own")
+            "review", "node_check", "example", "choose", "own")
 
 LIBRARY = {box.type: box for box in (
     # -- start ---------------------------------------------------------------
@@ -599,6 +599,21 @@ def preset_of(node: Optional[dict]):
         return None
     from .presets import preset
     return preset(node["preset"])
+
+
+def prompt_id_of(node: dict, box: Optional[Box] = None) -> Optional[str]:
+    """The prompt file a step asks with: the one a step of "Ask the model"
+    names (its own, else its preset's, `general.parts_of`), else the prompt
+    of its kind of request; None for a step that asks nothing or with a
+    text of its own."""
+    box = box if box is not None else box_of(node)
+    if box is None or not box.asks:
+        return None
+    if node.get("box") == "ask":
+        from .general import parts_of
+        named = parts_of(node)["prompt"]
+        return named if isinstance(named, str) else None
+    return f"extraction/{box.asks}"
 
 
 def box_of(node: Optional[dict]) -> Optional[Box]:
@@ -1114,7 +1129,10 @@ def presets_catalogue(profile=None) -> list:
         out.append({**_box_entry(box), "name": one.name, "kind": one.kind,
                     "request": one.request, "parts": {
                         "inputs": list(one.inputs), "reply": one.reply,
-                        "into": dict(one.into)},
+                        "into": dict(one.into),
+                        # the prompt it names, where it is not the prompt
+                        # of its kind of request
+                        **({"prompt": one.prompt} if one.prompt else {})},
                     "values": dict(one.values or {}), "flow": one.flow,
                     "scope": one.scope, "after": list(one.after)})
     return out

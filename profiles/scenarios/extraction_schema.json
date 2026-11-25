@@ -642,9 +642,32 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
+     },
      "value_raw": {
       "description": "The wording before any tidying (an organisation's legal form, a title's line break).",
       "type": "string"
+     },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_uri": {
       "description": "The entry of the parameter's own vocabulary the wording resolved to. Null when the list does not hold it. Only a category parameter has a vocabulary. This one never writes the key at all.",
@@ -1082,9 +1105,32 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
+     },
      "value_raw": {
       "description": "The wording before any tidying (an organisation's legal form, a title's line break).",
       "type": "string"
+     },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_uri": {
       "description": "The entry of the parameter's own vocabulary the wording resolved to. Null when the list does not hold it. Only a category parameter has a vocabulary. This one never writes the key at all.",
@@ -1528,9 +1574,32 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
+     },
      "value_raw": {
       "description": "The wording before any tidying (an organisation's legal form, a title's line break).",
       "type": "string"
+     },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_uri": {
       "description": "The entry of the parameter's own vocabulary the wording resolved to. Null when the list does not hold it. Only a category parameter has a vocabulary. This one never writes the key at all.",
@@ -1969,9 +2038,32 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
+     },
      "value_raw": {
       "description": "The wording before any tidying (an organisation's legal form, a title's line break).",
       "type": "string"
+     },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_uri": {
       "description": "The entry of the parameter's own vocabulary the wording resolved to. Null when the list does not hold it. Only a category parameter has a vocabulary. This one never writes the key at all.",
@@ -2409,9 +2501,32 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
+     },
      "value_raw": {
       "description": "The wording before any tidying (an organisation's legal form, a title's line break).",
       "type": "string"
+     },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_uri": {
       "description": "The entry of the parameter's own vocabulary the wording resolved to. Null when the list does not hold it. Only a category parameter has a vocabulary. This one never writes the key at all.",
@@ -2975,9 +3090,32 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
+     },
      "value_raw": {
       "description": "The wording before any tidying (an organisation's legal form, a title's line break).",
       "type": "string"
+     },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_uri": {
       "description": "The entry of the parameter's own vocabulary the wording resolved to. Null when the list does not hold it. Only a category parameter has a vocabulary. This one never writes the key at all.",
@@ -3290,6 +3428,17 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
      "value_means": {
       "description": "The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.",
       "items": {
@@ -3298,9 +3447,21 @@
       },
       "type": "array"
      },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
+     },
      "value_raw": {
       "description": "The wording before any tidying (an organisation's legal form, a title's line break).",
       "type": "string"
+     },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_uri": {
       "description": "The entry of the parameter's own vocabulary the wording resolved to. Null when the list does not hold it. Only a category parameter has a vocabulary. This one never writes the key at all.",
@@ -3448,7 +3609,7 @@
     "type": "object",
     "x-kg": [
      {
-      "brick": "node_name",
+      "brick": "long_name",
       "class": "oeo:OEO_00000365",
       "property": "rdfs:label",
       "to": "scenario"
@@ -3871,6 +4032,13 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "value_link_quote": {
       "description": "Only with window `base_year` or `target_year`: the passage where the row names that state ('value_raw'). 'value_quote' is then the frame's passage that prints the number.",
       "type": "string"
@@ -3893,6 +4061,10 @@
       ],
       "type": "array"
      },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
      "value_means": {
       "description": "The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.",
       "items": {
@@ -3900,6 +4072,10 @@
        "type": "string"
       },
       "type": "array"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
      },
      "value_producer": {
       "description": "Who re-read 'value': the position of its entry in the `producers` list of the stamp beside the harvest. Written by a top-up for each coordinate it re-read, and by a pass that appended a parameter for each coordinate of the rows it wrote, never by the harvest, so a missing key means the harvest read it. A position the stamp has no entry for (the stamps were deleted) means nobody can say. Recorded and never compared.",
@@ -3918,9 +4094,17 @@
       "description": "The wording does not name the option chosen for 'value': the model mapped a word the spec does not list onto this class. Kept and counted, not refused: some of those mappings are right.",
       "type": "boolean"
      },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
      "value_seen": {
       "description": "A wording the model noticed for 'value' while answering 'not stated', or offered as an answer the closed list does not hold. Vocabulary review material, never evidence.",
       "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_source": {
       "description": "Which source the passage for 'value' was found in. How far that may be from the row is the axis' own rule (own | local | any).",
@@ -4411,6 +4595,13 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "value_link_quote": {
       "description": "Only with window `base_year` or `target_year`: the passage where the row names that state ('value_raw'). 'value_quote' is then the frame's passage that prints the number.",
       "type": "string"
@@ -4433,6 +4624,10 @@
       ],
       "type": "array"
      },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
      "value_means": {
       "description": "The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.",
       "items": {
@@ -4440,6 +4635,10 @@
        "type": "string"
       },
       "type": "array"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
      },
      "value_producer": {
       "description": "Who re-read 'value': the position of its entry in the `producers` list of the stamp beside the harvest. Written by a top-up for each coordinate it re-read, and by a pass that appended a parameter for each coordinate of the rows it wrote, never by the harvest, so a missing key means the harvest read it. A position the stamp has no entry for (the stamps were deleted) means nobody can say. Recorded and never compared.",
@@ -4458,9 +4657,17 @@
       "description": "The wording does not name the option chosen for 'value': the model mapped a word the spec does not list onto this class. Kept and counted, not refused: some of those mappings are right.",
       "type": "boolean"
      },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
      "value_seen": {
       "description": "A wording the model noticed for 'value' while answering 'not stated', or offered as an answer the closed list does not hold. Vocabulary review material, never evidence.",
       "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_source": {
       "description": "Which source the passage for 'value' was found in. How far that may be from the row is the axis' own rule (own | local | any).",
@@ -5120,9 +5327,32 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
+     },
      "value_raw": {
       "description": "The wording before any tidying (an organisation's legal form, a title's line break).",
       "type": "string"
+     },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_uri": {
       "description": "The entry of the parameter's own vocabulary the wording resolved to. Null when the list does not hold it. Only a category parameter has a vocabulary. This one never writes the key at all.",
@@ -5563,9 +5793,32 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
+     },
      "value_raw": {
       "description": "The wording before any tidying (an organisation's legal form, a title's line break).",
       "type": "string"
+     },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_uri": {
       "description": "The entry of the parameter's own vocabulary the wording resolved to. Null when the list does not hold it. Only a category parameter has a vocabulary. This one never writes the key at all.",
@@ -6004,6 +6257,13 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "value_link_quote": {
       "description": "Only with window `base_year` or `target_year`: the passage where the row names that state ('value_raw'). 'value_quote' is then the frame's passage that prints the number.",
       "type": "string"
@@ -6026,6 +6286,10 @@
       ],
       "type": "array"
      },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
      "value_means": {
       "description": "The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.",
       "items": {
@@ -6033,6 +6297,10 @@
        "type": "string"
       },
       "type": "array"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
      },
      "value_producer": {
       "description": "Who re-read 'value': the position of its entry in the `producers` list of the stamp beside the harvest. Written by a top-up for each coordinate it re-read, and by a pass that appended a parameter for each coordinate of the rows it wrote, never by the harvest, so a missing key means the harvest read it. A position the stamp has no entry for (the stamps were deleted) means nobody can say. Recorded and never compared.",
@@ -6051,9 +6319,17 @@
       "description": "The wording does not name the option chosen for 'value': the model mapped a word the spec does not list onto this class. Kept and counted, not refused: some of those mappings are right.",
       "type": "boolean"
      },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
      "value_seen": {
       "description": "A wording the model noticed for 'value' while answering 'not stated', or offered as an answer the closed list does not hold. Vocabulary review material, never evidence.",
       "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_source": {
       "description": "Which source the passage for 'value' was found in. How far that may be from the row is the axis' own rule (own | local | any).",
@@ -6746,9 +7022,32 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
+     },
      "value_raw": {
       "description": "The wording before any tidying (an organisation's legal form, a title's line break).",
       "type": "string"
+     },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_uri": {
       "description": "The entry of the parameter's own vocabulary the wording resolved to. Null when the list does not hold it. Only a category parameter has a vocabulary. This one never writes the key at all.",
@@ -7192,9 +7491,32 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
+     },
      "value_raw": {
       "description": "The wording before any tidying (an organisation's legal form, a title's line break).",
       "type": "string"
+     },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_uri": {
       "description": "The entry of the parameter's own vocabulary the wording resolved to. Null when the list does not hold it. Only a category parameter has a vocabulary. This one never writes the key at all.",
@@ -7638,9 +7960,32 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
+     },
      "value_raw": {
       "description": "The wording before any tidying (an organisation's legal form, a title's line break).",
       "type": "string"
+     },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_uri": {
       "description": "The entry of the parameter's own vocabulary the wording resolved to. Null when the list does not hold it. Only a category parameter has a vocabulary. This one never writes the key at all.",
@@ -8079,6 +8424,13 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "value_link_quote": {
       "description": "Only with window `base_year` or `target_year`: the passage where the row names that state ('value_raw'). 'value_quote' is then the frame's passage that prints the number.",
       "type": "string"
@@ -8101,6 +8453,10 @@
       ],
       "type": "array"
      },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
      "value_means": {
       "description": "The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.",
       "items": {
@@ -8108,6 +8464,10 @@
        "type": "string"
       },
       "type": "array"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
      },
      "value_producer": {
       "description": "Who re-read 'value': the position of its entry in the `producers` list of the stamp beside the harvest. Written by a top-up for each coordinate it re-read, and by a pass that appended a parameter for each coordinate of the rows it wrote, never by the harvest, so a missing key means the harvest read it. A position the stamp has no entry for (the stamps were deleted) means nobody can say. Recorded and never compared.",
@@ -8126,9 +8486,17 @@
       "description": "The wording does not name the option chosen for 'value': the model mapped a word the spec does not list onto this class. Kept and counted, not refused: some of those mappings are right.",
       "type": "boolean"
      },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
      "value_seen": {
       "description": "A wording the model noticed for 'value' while answering 'not stated', or offered as an answer the closed list does not hold. Vocabulary review material, never evidence.",
       "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_source": {
       "description": "Which source the passage for 'value' was found in. How far that may be from the row is the axis' own rule (own | local | any).",
@@ -9447,6 +9815,13 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "value_link_quote": {
       "description": "Only with window `base_year` or `target_year`: the passage where the row names that state ('value_raw'). 'value_quote' is then the frame's passage that prints the number.",
       "type": "string"
@@ -9469,6 +9844,10 @@
       ],
       "type": "array"
      },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
      "value_means": {
       "description": "The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.",
       "items": {
@@ -9476,6 +9855,10 @@
        "type": "string"
       },
       "type": "array"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
      },
      "value_producer": {
       "description": "Who re-read 'value': the position of its entry in the `producers` list of the stamp beside the harvest. Written by a top-up for each coordinate it re-read, and by a pass that appended a parameter for each coordinate of the rows it wrote, never by the harvest, so a missing key means the harvest read it. A position the stamp has no entry for (the stamps were deleted) means nobody can say. Recorded and never compared.",
@@ -9494,9 +9877,17 @@
       "description": "The wording does not name the option chosen for 'value': the model mapped a word the spec does not list onto this class. Kept and counted, not refused: some of those mappings are right.",
       "type": "boolean"
      },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
      "value_seen": {
       "description": "A wording the model noticed for 'value' while answering 'not stated', or offered as an answer the closed list does not hold. Vocabulary review material, never evidence.",
       "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_source": {
       "description": "Which source the passage for 'value' was found in. How far that may be from the row is the axis' own rule (own | local | any).",
@@ -10082,6 +10473,13 @@
       "minLength": 1,
       "type": "string"
      },
+     "value_chosen": {
+      "description": "The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "value_link_quote": {
       "description": "Only with window `base_year` or `target_year`: the passage where the row names that state ('value_raw'). 'value_quote' is then the frame's passage that prints the number.",
       "type": "string"
@@ -10104,6 +10502,10 @@
       ],
       "type": "array"
      },
+     "value_long": {
+      "description": "Of the forms the document prints one name under, this row's is the name in full.",
+      "type": "boolean"
+     },
      "value_means": {
       "description": "The entries of the document's list of names (its scenarios, its works) 'value' means: the entry its name is, or the entry of each member where its words name a group; empty where they name a group the field takes no members for, or where the request found they name no such thing. The graph writes the row to each of them, an empty list to none.",
       "items": {
@@ -10111,6 +10513,10 @@
        "type": "string"
       },
       "type": "array"
+     },
+     "value_place": {
+      "description": "Whether the words of an answer outside the list name a place.",
+      "type": "boolean"
      },
      "value_producer": {
       "description": "Who re-read 'value': the position of its entry in the `producers` list of the stamp beside the harvest. Written by a top-up for each coordinate it re-read, and by a pass that appended a parameter for each coordinate of the rows it wrote, never by the harvest, so a missing key means the harvest read it. A position the stamp has no entry for (the stamps were deleted) means nobody can say. Recorded and never compared.",
@@ -10129,9 +10535,17 @@
       "description": "The wording does not name the option chosen for 'value': the model mapped a word the spec does not list onto this class. Kept and counted, not refused: some of those mappings are right.",
       "type": "boolean"
      },
+     "value_same": {
+      "description": "The name the rows go by whose names are one thing, such as two spellings of one organisation.",
+      "type": "string"
+     },
      "value_seen": {
       "description": "A wording the model noticed for 'value' while answering 'not stated', or offered as an answer the closed list does not hold. Vocabulary review material, never evidence.",
       "type": "string"
+     },
+     "value_short": {
+      "description": "Of the forms the document prints one name under, this row's is the short name.",
+      "type": "boolean"
      },
      "value_source": {
       "description": "Which source the passage for 'value' was found in. How far that may be from the row is the axis' own rule (own | local | any).",
@@ -13969,6 +14383,115 @@
    {
     "additionalProperties": false,
     "properties": {
+     "answered_at": {
+      "type": "number"
+     },
+     "asked": {
+      "type": "string"
+     },
+     "asked_at": {
+      "type": "number"
+     },
+     "attempt": {
+      "type": "integer"
+     },
+     "blocks": {
+      "additionalProperties": {
+       "items": {
+        "type": "array"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "box": {
+      "type": "string"
+     },
+     "cached_tokens": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "completion_tokens": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "doc": {
+      "type": "integer"
+     },
+     "fetched": {
+      "type": "integer"
+     },
+     "input": {
+      "type": "object"
+     },
+     "kind": {},
+     "ms": {
+      "type": "integer"
+     },
+     "of": {
+      "type": "integer"
+     },
+     "once": {
+      "type": "boolean"
+     },
+     "output": {
+      "type": "object"
+     },
+     "owner": {},
+     "parameter": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "picture": {
+      "type": "string"
+     },
+     "pieces": {
+      "items": {
+       "type": "array"
+      },
+      "type": "array"
+     },
+     "prompt_tokens": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "rid": {
+      "type": "integer"
+     },
+     "sent_at": {
+      "type": "number"
+     },
+     "sid": {
+      "type": "integer"
+     },
+     "step": {
+      "type": "string"
+     },
+     "t": {
+      "const": "choose_ask"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "t",
+     "doc",
+     "attempt"
+    ],
+    "type": "object"
+   },
+   {
+    "additionalProperties": false,
+    "properties": {
      "asked": {
       "type": "integer"
      },
@@ -14339,6 +14862,12 @@
    {
     "additionalProperties": false,
     "properties": {
+     "added": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "detail": {
       "type": "string"
      },
@@ -14346,6 +14875,12 @@
       "type": "integer"
      },
      "filled": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "first": {
       "items": {
        "type": "string"
       },
