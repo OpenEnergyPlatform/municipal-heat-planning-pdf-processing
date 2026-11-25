@@ -17,6 +17,11 @@ so a corpus can be read by a hosted model and embedded by a local one.
 | `anthropic` | the Anthropic API (the `anthropic` extra) |
 | `gemini` | the Google Gemini API |
 
+A stage asks for its clients in the threads of its documents. `client` builds
+one at a time, each after the libraries in `BUILT_FROM` are imported whole: a
+client library that looks at a module another thread is still importing finds
+it half made, and every document that started in that moment was lost to it.
+
 Three things follow from a hosted API and are handled here and not in the
 stages:
 

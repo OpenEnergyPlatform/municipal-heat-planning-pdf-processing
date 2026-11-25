@@ -25,8 +25,10 @@ Author: Felix Vossel
 """
 from __future__ import annotations
 
+import importlib
 import json
 import os
+import threading
 from typing import Optional
 
 from . import cassette, governor
@@ -48,6 +50,12 @@ ROLES = {
 }
 # Keys that are placeholders for "the server checks none".
 NO_KEY = ("", "EMPTY")
+# The libraries a client is built from, imported whole before one is built,
+# and the lock under which one client is built at a time. The stages build
+# their clients in the threads of their documents, and a client library that
+# looks at a module another thread is still importing finds it half made.
+BUILT_FROM = ("httpx",)
+_BUILDING = threading.Lock()
 
 
 def _llm(name: str):
@@ -206,6 +214,9 @@ def client(role: str, **kwargs):
     else, as each stage built it before. For a hosted provider it is that
     provider's adapter behind the endpoint's gate (see `governor`).
 
+    Clients asked for at the same moment are built one after the other, each
+    after the libraries in `BUILT_FROM` are imported whole.
+
     A run that replays a cassette gets its player and no client at all; a
     run that records one gets its client with the recorder around it (see
     `cassette`). Neither is set in a run that names no cassette.
@@ -219,16 +230,19 @@ def client(role: str, **kwargs):
 
 
 def _client(role: str, kwargs: dict):
-    name = provider(role)
-    if name == OPENAI_COMPATIBLE:
-        import openai
-        return openai.OpenAI(**kwargs)
-    where = endpoint(role, base_url=kwargs.get("base_url"),
-                     api_key=kwargs.get("api_key"),
-                     timeout=kwargs.get("timeout"))
-    adapter = _adapter(name)(where)
-    return governor.Governed(adapter.client(),
-                             governor.gate_for(name, where.base_url))
+    with _BUILDING:
+        for library in BUILT_FROM:
+            importlib.import_module(library)
+        name = provider(role)
+        if name == OPENAI_COMPATIBLE:
+            import openai
+            return openai.OpenAI(**kwargs)
+        where = endpoint(role, base_url=kwargs.get("base_url"),
+                         api_key=kwargs.get("api_key"),
+                         timeout=kwargs.get("timeout"))
+        adapter = _adapter(name)(where)
+        return governor.Governed(adapter.client(),
+                                 governor.gate_for(name, where.base_url))
 
 
 def replaying() -> bool:
