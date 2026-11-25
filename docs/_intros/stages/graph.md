@@ -103,7 +103,8 @@ The order of the boxes is the order of the nodes in the graph, and the order of
 the arrows the order of the properties on a node. A box's `count` says how many
 nodes it has in a document: `per_document` (one), `per_name` (one for each
 name a brick finds in the readings of the box's fields), `per_distinct` (one for
-each distinct reading of a field), `per_answer` (one for each entry of a table of
+each distinct reading of a field, or of the key the box names as its `value`,
+where a row has it: `value_same` for organisations and funders), `per_answer` (one for each entry of a table of
 answers a coordinate was read as), `per_value` (one for each number, addressed
 by a brick), `per_object` (one for each object another arrow wrote). `address`
 says how a node is named: a fixed name made of facts, or a folder and a key
@@ -222,7 +223,7 @@ value first.
 | `classes` | per class `{"written": false}` (its nodes and every triple that names them leave the graph) or `{"address": {"folder", "key", "base"}}` (the nodes are named anew: the folder under the base and a UUID over the values of the key properties) |
 | `constraints` | per `"<constraint> <property> <class>"` an effect: `report` (the default), `leave_out_value`, `leave_out_paper` or `stop`; a constraint of the node as a whole has `-` for the property (`Or - OEO_00020227`: none of the properties of an sh:or on the node) |
 | `map` | the drawing (above): prefixes, document, evidence, boxes and arrows; checked by `map_problem` on every load and save |
-| `rules` | writer rules the profile's `rules.py: GRAPH` declares, each read where it is used (`graphfile.get`). Both profiles: `base` (the base IRI), `pick_one_order` (which reading of a field written once wins), `settle_order`, `rounding_tolerance` and `contested_in_full` (how different numbers on one place are settled), kwp also `drawn_tolerance` (how far apart a number read off a picture may lie from another and still be the same statement), `corroborated_by_place` (whether a value that two different passages print, a number or a name, is marked as confirmed). Scenarios also `scenario_types_always`, `evidence_as`, `front_first_fields`, `catalogue_first_fields` (fields whose catalogue record goes first), `front_pages_rule`, `front_pages_extra`, `front_order` (front pages and their order), and `oekg_bundles_address`, `oekg_own_mark`, `oekg_kept_hours` and `oekg_timeout_s` (the OEKG's bundle list) |
+| `rules` | writer rules the profile's `rules.py: GRAPH` declares, each read where it is used (`graphfile.get`). Both profiles: `base` (the base IRI), `pick_one_order` (which reading of a field written once wins), `settle_order`, `rounding_tolerance` and `contested_in_full` (how different numbers on one place are settled), kwp also `drawn_tolerance` (how far apart a number read off a picture may lie from another and still be the same statement), `corroborated_by_place` (whether a value that two different passages print, a number or a name, is marked as confirmed). Scenarios also `scenario_types_always`, `region_outside_list` (whether a region outside the list becomes a node of its own only where the model said its words name a place, or always), `evidence_as`, `front_first_fields`, `catalogue_first_fields` (fields whose catalogue record goes first), `front_pages_rule`, `front_pages_extra`, `front_order` (front pages and their order), and `oekg_bundles_address`, `oekg_own_mark`, `oekg_kept_hours` and `oekg_timeout_s` (the OEKG's bundle list) |
 
 `serialize.apply_graph_file` runs after the graph is written, by `--serialize`
 and by the gate. The gate shuts for a constraint whose effect is `stop`. With
@@ -457,8 +458,9 @@ box, what the shapes demand of a written node and it does not say
 of properties on the node, `required_by_class`), a node saying none of them
 is named with all of them, "acronym or label" for a scenario bundle, and one
 saying any is not named. For the fields the OEKG shapes allow
-at most once the arrows say `pick: one_reading` (`readings.pick_one`: the reading
-most sources agree on, a tie to the one located on its page, then to the
+at most once the arrows say `pick: one_reading` (`readings.pick_one`: the readings
+the model chose for the node, where a step asked it to (`chosen`, a row's
+`value_chosen`), then the reading most sources agree on, a tie to the one located on its page, then to the
 longer; a reading contained in another never wins) and the rest are counted
 contested. The fields in the graph file's rule `front_first_fields` are read on
 the front pages first, then the catalogue's record, then anywhere; for those of `catalogue_first_fields` (title, authors, year and DOI) the record a DOI found comes first.
@@ -479,13 +481,16 @@ subject. The bundle's `rdfs:label` is the printed study name, else the title; it
 the shapes' lists (the arrows with the brick `entry`), and none for an `out:`
 entry or an unmapped wording, which are counted. One factsheet is minted for each
 scenario: `rdfs:label` and `dc:acronym` are the name the scenario is called by
-(`node_name`, `short_name`), each factsheet carrying the fixed type
+(`long_name`, `short_name`: the printed forms a step marked as the name and the
+short name, where one did), each factsheet carrying the fixed type
 `OEO_00020517` (rule `scenario_types_always`, the brick `fixed`) beside the types
 read. The `region` preset writes a matched study region as its existing OEKG
 IRI, never minted, a group answer as its members, and a region the list does not
-carry as a node of its own with the printed name; a name the graph points at gets
+carry as a node of its own with the printed name where the rule
+`region_outside_list` lets it be one; a name the graph points at gets
 its label from the last refresh (the preset `known_name`). Authors, organisations and funders
-are one node per distinct name folded to one spelling, each keeping every
+are one node per distinct name folded to one spelling (organisations and funders
+also one node for the names a step said are one, `value_same`), each keeping every
 reading of it in its evidence; the authors are those the record a DOI found names, else those the front pages name, else
 those looked up in the catalogue, else those read anywhere
 (`profiles/scenarios/front.py`). Evidence for a triple is a flattened comment,

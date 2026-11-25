@@ -70,8 +70,8 @@ PREVIEW_LOCK = threading.Lock()
 # document gives, found in at most this many documents.
 EXAMPLE_DOCUMENTS = 400
 EXAMPLE_LENGTH = 90
-ROW_KEYS = ("value", "value_raw", "value_uri", "value_short", "value_target",
-            "unit", "unit_raw", "unit_target")
+ROW_KEYS = ("value", "value_raw", "value_uri", "value_short", "value_long",
+            "value_same", "value_target", "unit", "unit_raw", "unit_target")
 COMPONENTS = (("min_count", "MinCount"), ("max_count", "MaxCount"),
               ("choices", "In"), ("classes", "Class"),
               ("datatype", "Datatype"), ("node", "Node"))

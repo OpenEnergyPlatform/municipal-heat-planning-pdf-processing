@@ -7,6 +7,7 @@
   "kind_year": "a calendar year with four digits",
   "kind_text": "a piece of text",
   "not_an_option": "Your \"entry\" {given!r} is no number of \"list\". Answer with a number from \"list\", 0 if no entry fits.",
+  "number_not_shown": "Your answer {given!r} is no answer to this question: it names a number that \"{under}\" does not show, or one twice. Answer with the numbers shown under \"{under}\" only, in the form asked for.",
   "name_not_listed": "Your \"entry\" {given!r} is no number of \"list\". Answer with a number from \"list\", \"new\" if the name is none of its entries, or 0 if the words name no such thing.",
   "wrong_type": "Your \"value\" {given!r} is not {wrong}. Answer with {wrong}, exactly as the passage writes it.",
   "quote_not_in_source": "Your \"quote\" stands in none of the sources shown. Copy a passage character for character from \"sources\" or from the \"quote\" of the row itself.",

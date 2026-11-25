@@ -155,8 +155,12 @@ def steps_asking(profile) -> dict:
     def extraction(flow: str, tree: list) -> None:
         for node, _frames in flow_map.walk(tree):
             box = blocks.box_of(node) if "box" in node else None
-            if box is not None and box.asks:
-                put(f"extraction/{box.asks}", flow, node, box.label)
+            # the prompt the step asks with: its own, its preset's, or the
+            # prompt of its kind of request
+            named = blocks.prompt_id_of(node, box) \
+                if box is not None and box.asks else None
+            if named:
+                put(named, flow, node, box.label)
     try:
         extraction("", flow_map.load(profile).tree)
     except (flow_map.FlowError, OSError, ValueError):

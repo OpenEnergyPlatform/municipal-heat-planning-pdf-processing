@@ -79,6 +79,18 @@ RULES = (
          steps=("catalogue", "write"),
          where="profiles/scenarios/completion.py (complete)",
          title="Values the catalogue fills in"),
+    rule("catalogue_adds", "flow", "Catalogue of publications", "texts",
+         "The values of a publication the catalogue adds beside the ones the "
+         "publication prints, where a DOI of the publication found its "
+         "record: the institutions of its authors as organisations, each "
+         "with the catalogue's number of the institution and its ROR. The "
+         "step that asks which names are one organisation then shows them "
+         "among the printed names, and a group of names goes by the "
+         "catalogue's. Remove it to add none.", empty=True,
+         choices=("study_organisation",), decided="2026-11-25",
+         steps=("catalogue", "write"),
+         where="profiles/scenarios/completion.py (complete)",
+         title="Values the catalogue adds"),
     rule("catalogue_inherited_flags", "flow", "Catalogue of publications",
          "texts",
          "The remarks of the row a value was found with that a looked-up "
@@ -241,6 +253,18 @@ GRAPH = (
          empty=True, decided="2026-11-04",
          where="profiles/scenarios/kg.py (factsheet)",
          title="Scenario types every scenario has"),
+    rule("region_outside_list", "graph", "Scenarios", "choice",
+         "When a region the list of regions does not carry becomes a study "
+         "region of its own, named as the publication prints it. "
+         "named_place: only where the model said its words name a place, "
+         "asked once the publication is read (the step that asks whether a "
+         "region outside the list names a place); words such as "
+         "\"industrialized countries\" then stay read and become no node. "
+         "always: wherever such a region was read, also in a harvest that "
+         "was never asked.",
+         choices=("named_place", "always"), decided="2026-11-25",
+         where="profiles/scenarios/kg.py (printed_region)",
+         title="Regions outside the list"),
     rule("evidence_as", "graph", "Evidence", "choice",
          "Where the place a value was read from goes in the graph. Comment: "
          "Turtle comments above its triple, which the closed shapes accept. "

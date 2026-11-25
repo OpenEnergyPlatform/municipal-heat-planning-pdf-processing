@@ -3691,6 +3691,93 @@ def make_completer(profile, db: Optional[Path] = None) -> Optional[Callable]:
     return completed
 
 
+def choose_steps(profile) -> list:
+    """[(step, questions)] of the steps of *profile*'s flow that choose
+    among what a document's rows hold (`choices`), those that are on, in
+    their order: each a step of "Ask the model" at the top whose preset the
+    profile asks questions for (`profiles/<name>/choices.py: QUESTIONS`)."""
+    from . import choices as choices_map
+    asked = profile.component("choices", "QUESTIONS") or {}
+    out = []
+    for node in flow_map.tree_of(profile):
+        if not isinstance(node, dict) or "box" not in node \
+                or node.get("off") \
+                or rules.step_kind(node) != choices_map.CHOOSE:
+            continue
+        found = blocks.preset_of(node)
+        questions = asked.get(found.name) if found is not None else None
+        if questions is not None:
+            out.append((node, questions))
+    return out
+
+
+def make_chooser(profile) -> Optional[Callable]:
+    """The steps that ask the model to choose among what a document's rows
+    hold, once it is folded, worked out and completed (`choices`, owner
+    decisions 2026-11-25): `choose(report, spec, reader)`, which asks the
+    questions of each step side by side, each as its step says (its prompt,
+    its inputs, the form of its answer, its answer room), and lets each
+    answer mark the rows; it returns what the steps came to, {step: {asked,
+    answered}}. An answer that is none to its question is asked again with
+    the reason, as often as the flow says; a question nobody answered
+    leaves its rows as they were read. None where the profile asks no such
+    question or its flow has none of these steps on.
+    """
+    from . import choices as choices_map
+    from . import forms, general
+    steps = choose_steps(profile)
+    if not steps:
+        return None
+
+    def one(reader, node: dict, parts: dict, question, document_id) -> bool:
+        payload = shows_map.apart(parts["inputs"], {"question": question})
+        shape, example = forms.of(parts["reply"], None, **question.options)
+        example = addressed_map.shown_example(example)
+        noted = {"step": str(node.get("id") or ""), **question.noted}
+
+        def read(reply):
+            return question.read(reply) if isinstance(reply, dict) else None
+
+        reply = reader.asks.own(
+            parts["prompt"], payload, document_id, shape=shape,
+            example=example, kind=choices_map.CHOOSE, **noted)
+        answer = read(reply)
+        for _ in range(reader.follow_ups()):
+            if answer is not None or not isinstance(reply, dict):
+                break
+            reply = reader.asks.own(
+                parts["prompt"],
+                {**payload, "answer": reply, "what": [question.why(reply)]},
+                document_id, shape=shape, example=example, follow=True,
+                kind=choices_map.CHOOSE, **noted)
+            answer = read(reply)
+        if answer is None:
+            return False
+        question.take(answer)
+        return True
+
+    def choose(report, spec, reader) -> dict:
+        came: dict = {}
+        if reader is None or reader.asks.own is None:
+            return came
+        for node, questions in steps:
+            # Each step reads its own values: its answer room, its
+            # temperature, its model.
+            with reader.engine.step(node):
+                parts = general.parts_of(node)
+                asked = list(questions(report, spec))
+                answered = run_each(asked, lambda question: one(
+                    reader, node, parts, question, report.document_id))
+            came[str(node.get("id") or "")] = {
+                "asked": len(asked), "answered": sum(map(bool, answered))}
+        if any(one_["asked"] for one_ in came.values()):
+            log.info("   choose %s: %s", report.document_id, ", ".join(
+                f"{step} {one_['answered']}/{one_['asked']}"
+                for step, one_ in came.items() if one_["asked"]))
+        return came
+    return choose
+
+
 _COMPUTE_POOLS: dict = {}
 _COMPUTE_POOLS_LOCK = threading.Lock()
 
@@ -6042,6 +6129,7 @@ def _main(argv: Optional[list], stack: ExitStack) -> int:
                              lambda document_id: every(document_id, set()),
                              pages_of, rank)
     completer = make_completer(profile, args.db)
+    chooser = make_chooser(profile)
 
     def verify(entry: tuple, replies: Optional[int] = None) -> bool:
         """Fold, work out, complete and write one document. *replies* is how
@@ -6068,6 +6156,11 @@ def _main(argv: Optional[list], stack: ExitStack) -> int:
             with (reader.engine.step_of("catalogue") if reader is not None
                   else nullcontext()):
                 completer(report, spec)
+        if chooser is not None:
+            # What only shows once the whole document is read is asked now,
+            # of the rows as the fold, the calculation and the catalogue
+            # left them, each question in its own step of the flow.
+            chooser(report, spec, whole.reader_of(spec))
         stamped = finish_document(report, name, args.out, spec_sha,
                                   answered=replies, spec=spec,
                                   lost=UNSERVED.of(report.document_id))

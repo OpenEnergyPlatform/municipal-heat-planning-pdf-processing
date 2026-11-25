@@ -83,7 +83,8 @@ def _word(escaped: str) -> str:
 # is written as its member countries. "several regions" stays for a group
 # none of them has, "other region" for any other region the list lacks; the
 # graph writes either as a study region of its own under the name the
-# document prints (kg.printed_region, owner decision 2026-11-07).
+# document prints, where the model said the words name a place
+# (kg.printed_region, owner decisions 2026-11-07 and 2026-11-25).
 
 def _regions() -> dict:
     return json.loads(REGIONS_PATH.read_text(encoding="utf-8"))

@@ -389,6 +389,8 @@
     "same_name_two_entries": true,
     "names_list_order": "by_work",
     "names_meanings": true,
+    "names_list_lines": true,
+    "names_new_asked_again": true,
     "year_list_quote": true,
     "same_find_by": [
       "line",

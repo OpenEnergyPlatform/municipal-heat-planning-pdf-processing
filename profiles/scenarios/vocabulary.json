@@ -798,6 +798,16 @@
     "IAO_0000030"
    ]
   },
+  "OEO_00000353": {
+   "alt_labels": [],
+   "definition": "A reference is an information content entity naming a relevant document, position in a document or address.",
+   "deprecated": false,
+   "kind": "class",
+   "label": "reference",
+   "parents": [
+    "IAO_0000030"
+   ]
+  },
   "OEO_00000355": {
    "alt_labels": [],
    "definition": "The Renewable Energy Directive sector division is a sector division used in the Renewable Energy Directive of the European Union.",
@@ -3760,6 +3770,22 @@
    ],
    "range": [
     "OEO_00000364"
+   ]
+  },
+  "OEO_00390078": {
+   "alt_labels": [],
+   "definition": "has reference is the relation between a continuant and a reference that points to a relevant resource to the continuant.",
+   "deprecated": false,
+   "domain": [
+    "BFO_0000002"
+   ],
+   "kind": "object_property",
+   "label": "has reference",
+   "parents": [
+    "topObjectProperty"
+   ],
+   "range": [
+    "OEO_00000353"
    ]
   },
   "OEO_00390079": {

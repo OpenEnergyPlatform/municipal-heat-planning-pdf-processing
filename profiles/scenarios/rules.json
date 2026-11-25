@@ -49,11 +49,6 @@
         "reason": "has information input: optional in the shapes, and the serializer writes no dataset node"
       },
       {
-        "shape": "publication",
-        "property": "OEO_00390078",
-        "reason": "has reference: optional in the shapes; the report carries no link to its reference"
-      },
-      {
         "shape": "region",
         "property": "OEO_00390078",
         "reason": "has reference: optional in the shapes; a region is only referenced by its IRI and never written"
@@ -142,6 +137,9 @@
       "publication_doi",
       "publication_date",
       "publication_author"
+    ],
+    "catalogue_adds": [
+      "study_organisation"
     ],
     "catalogue_inherited_flags": [
       "not_located"

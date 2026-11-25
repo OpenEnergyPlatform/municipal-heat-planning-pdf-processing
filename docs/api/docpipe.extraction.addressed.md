@@ -242,11 +242,16 @@ another entry has already is told apart by its work.
 #### Names.shown
 
 ```python
-def shown(self, works: Optional["Names"] = None) -> list
+def shown(self, works: Optional["Names"] = None,
+          lines: bool = False) -> list
 ```
 
 [(number, text)] of the list as a request shows it, each under
-its work where the entries have works, ordered by work.
+its work where the entries have works, ordered by work; with
+*lines* each with the line it was first read in, as the request
+for the entry of a name shows it where the rule `names_list_lines`
+is on (owner decision 2026-11-25), so that a short form and the
+name in full are seen to be one thing.
 
 ### Plan
 

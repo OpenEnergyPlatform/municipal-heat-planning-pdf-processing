@@ -84,4 +84,38 @@ The entry of the document's list each row of a value names, a new
 one where it is not on the list yet (`addressed.Reader.named_value`),
 asked as this step says.
 
+### name_forms_reply
+
+```python
+def name_forms_reply(req, size: int = 2) -> tuple
+```
+
+Which printed form of a scenario is its name and which its short
+name, each by its number; 0 where the forms hold no short name.
+
+### sentence_reply
+
+```python
+def sentence_reply(req, size: int = 2) -> tuple
+```
+
+The number of the sentence that says what the scenario assumes.
+
+### place_reply
+
+```python
+def place_reply(req) -> tuple
+```
+
+Whether the words name a place: yes or no.
+
+### same_names_reply
+
+```python
+def same_names_reply(req, size: int = 2) -> tuple
+```
+
+The names that are one thing, each group a list of their numbers; an
+empty list where no two are.
+
 [Back to the index](../README.md)

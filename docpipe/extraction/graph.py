@@ -68,8 +68,8 @@ COUNTS = ("per_document", "per_name", "per_distinct", "per_answer",
           "per_value", "per_object")
 # The keys of a harvest row an arrow may read beside the coordinates of the
 # parameters of its box.
-ROW_KEYS = ("value", "value_raw", "value_uri", "value_short", "value_target",
-            "unit", "unit_raw", "unit_target")
+ROW_KEYS = ("value", "value_raw", "value_uri", "value_short", "value_long",
+            "value_same", "value_target", "unit", "unit_raw", "unit_target")
 NL = "\n"
 
 
@@ -967,7 +967,15 @@ class Writer:
         return out
 
     def _distinct(self, doc: Document, box: dict) -> list:
-        reads = box.get("value") or "value"
+        key_of = box.get("value") or "value"
+
+        def read(row: dict):
+            """What a row goes by in this box: the key the box names
+            (`value`), the row's value where it lacks that key. A box of
+            names may go by the name the names of one thing were said to
+            share (`value_same`, owner decision 2026-11-25), which only the
+            rows of such names carry."""
+            return row[key_of] if key_of in row else row["value"]
         if box.get("among"):
             every = [row for node in doc.nodes.get(box["among"]) or ()
                      for row in node.rows]
@@ -980,16 +988,16 @@ class Writer:
             if isinstance(box.get("of"), str) else []
         if order:
             taken = in_order(every, doc.front, order)
-        keys = {doc.fold(row[reads]) for row in taken}
+        keys = {doc.fold(read(row)) for row in taken}
         groups: dict = {}
         for row in taken + [row for row in every
                             if not any(row is one for one in taken)
-                            and doc.fold(row[reads]) in keys]:
-            key = doc.fold(row[reads])
+                            and doc.fold(read(row)) in keys]:
+            key = doc.fold(read(row))
             if key not in groups:
-                groups[key] = [row[reads], []]
+                groups[key] = [read(row), []]
             elif box.get("name") == "last":
-                groups[key][0] = row[reads]
+                groups[key][0] = read(row)
             groups[key][1].append(row)
         items = list(groups.items())
         if box.get("order") == "sorted":
@@ -1122,8 +1130,15 @@ class Writer:
             if box["count"] == "per_document":
                 value = doc.chosen(source)
             else:
-                value = (pick_one(rows, self.rules.get("pick_one_order"))[0]
-                         if rows else None)
+                # A reading the model chose for this node among the
+                # readings of the field goes first (`value_chosen`: the
+                # names of the nodes it was chosen for).
+                value = (pick_one(
+                    rows, self.rules.get("pick_one_order"),
+                    chosen=lambda row: node.key in {
+                        doc.fold(name)
+                        for name in row.get("value_chosen") or ()})[0]
+                    if rows else None)
             if value is None:
                 return []
             backing = [row for row in rows if row.get("value") == value]

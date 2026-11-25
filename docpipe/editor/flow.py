@@ -186,20 +186,24 @@ def _switch(name: str, data: Optional[dict]) -> dict:
 
 def _prompts(profile) -> dict:
     """{request kind: {"id", "written", "owner"}} of every request a box or
-    a preset of "Ask the model" asks in the flow of a run."""
+    a preset of "Ask the model" asks in the flow of a run; a preset that
+    names its prompt (`presets.Preset.prompt`) under that prompt's id, not
+    under its kind."""
     owners = {row["id"]: row["owner"]
               for row in prompt_files.listing(profile)}
     out = {}
-    asked = [box.asks for box in blocks.LIBRARY.values()
+    presets = [one for one in blocks.presets_catalogue(profile)
+               if not one["flow"]]
+    asked = [(box.asks, None) for box in blocks.LIBRARY.values()
              if not box.flow and blocks.offered(box, profile)] + [
-        one["request"] for one in blocks.presets_catalogue(profile)
-        if not one["flow"]]
-    for kind in asked:
-        if kind and kind not in out:
-            prompt_id = f"{STAGE}/{kind}"
+        (one["request"], one["parts"].get("prompt")) for one in presets]
+    for kind, named in asked:
+        key = named or kind
+        if key and key not in out:
+            prompt_id = named or f"{STAGE}/{kind}"
             owner = owners.get(prompt_id)
-            out[kind] = {"id": prompt_id, "written": owner is not None,
-                         "owner": owner}
+            out[key] = {"id": prompt_id, "written": owner is not None,
+                        "owner": owner}
     return out
 
 
@@ -208,16 +212,20 @@ def _never(prompts: dict, data: Optional[dict], computes: bool) -> dict:
     profile never takes it}: no profile of its line writes its prompt, or
     its switch of the spec is off."""
     out = {}
-    steps = [(box.type, box) for box in blocks.LIBRARY.values()] + [
-        (one["name"], blocks.box_of({"box": "ask", "preset": one["name"]}))
+    steps = [(box.type, box, None) for box in blocks.LIBRARY.values()] + [
+        (one["name"], blocks.box_of({"box": "ask", "preset": one["name"]}),
+         one["parts"].get("prompt"))
         for one in blocks.presets_catalogue()]
-    for name, box in steps:
-        if box.flow or box.asks not in prompts and box.asks:
+    for name, box, named in steps:
+        # the prompt it asks with: the one its preset names, else that of
+        # its kind of request
+        asks = named or box.asks
+        if box.flow or asks not in prompts and asks:
             continue
         why = None
-        if box.asks and not prompts[box.asks]["written"]:
+        if asks and not prompts[asks]["written"]:
             why = (f"Neither this profile nor the profiles it builds on "
-                   f"write the prompt {prompts[box.asks]['id']}, so no run "
+                   f"write the prompt {prompts[asks]['id']}, so no run "
                    f"asks it. To change it: write that prompt for this "
                    f"profile.")
         if why is None and box.spec is not None:

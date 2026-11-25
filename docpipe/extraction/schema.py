@@ -521,6 +521,32 @@ def _tuple_schema(spec, parameter, drawing=None) -> dict:
         props["value_uri"] = _value_uri(parameter)
         if getattr(parameter, "merged", None):
             props["value_means"] = _means("value")
+        # What the model chose among the document's rows once it was read
+        # (`choices.py`): marks on the row, which the graph reads.
+        props.update({
+            "value_long": {
+                "type": "boolean",
+                "description": "Of the forms the document prints one name "
+                               "under, this row's is the name in full."},
+            "value_short": {
+                "type": "boolean",
+                "description": "Of the forms the document prints one name "
+                               "under, this row's is the short name."},
+            "value_chosen": {
+                "type": "array", "items": {"type": "string"},
+                "description": "The things this row's wording was chosen "
+                               "for among the wordings read for each of "
+                               "them, such as the scenarios a sentence "
+                               "describes best."},
+            "value_place": {
+                "type": "boolean",
+                "description": "Whether the words of an answer outside the "
+                               "list name a place."},
+            "value_same": {
+                "type": "string",
+                "description": "The name the rows go by whose names are "
+                               "one thing, such as two spellings of one "
+                               "organisation."}})
         if parameter.is_entry:
             # Where the rows request wrote a wording the list does not hold,
             # the value was asked again as one of its entries, a coordinate
@@ -987,7 +1013,7 @@ def stamp_schema() -> dict:
 # (`runner._asked`, `phrase`).
 PIECE_ASKS = ("transcribe", "find", "docfield", "coord", "list", "names",
               "search", "check", "follow", "work", "assign")
-ASK_STAGES = PIECE_ASKS + ("phrase", "frame", "review", "compute")
+ASK_STAGES = PIECE_ASKS + ("phrase", "frame", "review", "compute", "choose")
 
 
 def trace_schema() -> dict:
@@ -1202,7 +1228,12 @@ def trace_schema() -> dict:
                                 "repeat": {"type": "integer"}}
                                if stage in PIECE_ASKS
                                else {"coordinate": {"type": "string"}}
-                               if stage == "phrase" else {}),
+                               if stage == "phrase"
+                               # the step of the flow that asked, and the
+                               # request a follow-up follows
+                               else {"step": {"type": "string"},
+                                     "asked": {"type": "string"}}
+                               if stage == "choose" else {}),
                             "prompt_tokens": {"type": ["integer", "null"]},
                             "completion_tokens": {"type": ["integer", "null"]},
                             "ms": {"type": "integer"}}
@@ -1277,12 +1308,18 @@ def trace_schema() -> dict:
                        "text": {"type": "string"}},
         # What a profile's lookup outside the document came to
         # (`runner.make_completer`): its `outcome`, the parameters still
-        # `open` and those `filled`, the record's `id`, the `key` it was
-        # found by and the family names it `matched`.
+        # `open` and those `filled`, of them those the record went `first`
+        # for and those it `added` values to beside the printed ones, the
+        # record's `id`, the `key` it was found by and the family names it
+        # `matched`.
         "completion": {"outcome": {"type": "string"},
                        "open": {"type": "array", "items": {"type": "string"}},
                        "filled": {"type": "array",
                                   "items": {"type": "string"}},
+                       "first": {"type": "array",
+                                 "items": {"type": "string"}},
+                       "added": {"type": "array",
+                                 "items": {"type": "string"}},
                        "id": {"type": ["string", "null"]},
                        "key": {"type": "string"},
                        "matched": {"type": "array",
@@ -1440,13 +1477,15 @@ def trace_schema() -> dict:
         # and a sentence for a coordinate's search its coordinate.
         **{f"{stage}_ask": {"parameter", "owner", "kind", "value"}
            for stage in ("frame", "review", "compute")},
+        "choose_ask": {"parameter", "owner", "kind", "value", "step",
+                       "asked"},
         "phrase_ask": {"parameter", "owner", "kind", "value", "coordinate"},
         "docfield": {"why"},
         "asked": {"scope"},
         "second_way": {"parameter", "work", "finds", "added", "requests",
                        "way"},
         "read": {"failed", "unanswered", "unread", "why"},
-        "completion": {"filled", "id", "key", "matched"},
+        "completion": {"filled", "first", "added", "id", "key", "matched"},
         # Of the events that make a run readable back, only what names them
         # is required.
         "run": {"code", "image", "profile", "started_at", "models", "rules",

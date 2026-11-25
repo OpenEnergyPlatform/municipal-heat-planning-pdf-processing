@@ -4810,9 +4810,29 @@ Empty, as unit.
 
 The wording as the document writes it.
 
+### `value_chosen`
+
+The things this row's wording was chosen for among the wordings read for each of them, such as the scenarios a sentence describes best.
+
+### `value_long`
+
+Of the forms the document prints one name under, this row's is the name in full.
+
+### `value_place`
+
+Whether the words of an answer outside the list name a place.
+
 ### `value_raw`
 
 The wording before any tidying (an organisation's legal form, a title's line break).
+
+### `value_same`
+
+The name the rows go by whose names are one thing, such as two spellings of one organisation.
+
+### `value_short`
+
+Of the forms the document prints one name under, this row's is the short name.
 
 ### `value_uri`
 
@@ -5908,7 +5928,7 @@ The parameter/, value/, axis/ and slot/ keys, and the sha256 in `document`, make
 
 One event per line; `t` names it and `doc` the document. An event that reports a model request carries it as sent (`input`) and what came back (`output`); a text the requests repeat is a `piece` they refer to. Read by scripts/trace_report.py.
 
-54 record kinds, told apart by `t`:
+55 record kinds, told apart by `t`:
 
 - `plan`: `chars`, `doc`, `image`, `kind`, `origin`, `owner`, `rank`
 - `anchor`: `doc`, `parameter`, `text`
@@ -5940,6 +5960,7 @@ One event per line; `t` names it and `doc` the document. An event that reports a
 - `frame_ask`: `answered_at`, `asked_at`, `attempt`, `blocks`, `box`, `cached_tokens`, `completion_tokens`, `doc`, `fetched`, `input`, `kind`, `ms`, `of`, `once`, `output`, `owner`, `parameter`, `picture`, `pieces`, `prompt_tokens`, `rid`, `sent_at`, `sid`, `value`
 - `review_ask`: `answered_at`, `asked_at`, `attempt`, `blocks`, `box`, `cached_tokens`, `completion_tokens`, `doc`, `fetched`, `input`, `kind`, `ms`, `of`, `once`, `output`, `owner`, `parameter`, `picture`, `pieces`, `prompt_tokens`, `rid`, `sent_at`, `sid`, `value`
 - `compute_ask`: `answered_at`, `asked_at`, `attempt`, `blocks`, `box`, `cached_tokens`, `completion_tokens`, `doc`, `fetched`, `input`, `kind`, `ms`, `of`, `once`, `output`, `owner`, `parameter`, `picture`, `pieces`, `prompt_tokens`, `rid`, `sent_at`, `sid`, `value`
+- `choose_ask`: `answered_at`, `asked`, `asked_at`, `attempt`, `blocks`, `box`, `cached_tokens`, `completion_tokens`, `doc`, `fetched`, `input`, `kind`, `ms`, `of`, `once`, `output`, `owner`, `parameter`, `picture`, `pieces`, `prompt_tokens`, `rid`, `sent_at`, `sid`, `step`, `value`
 - `read`: `asked`, `doc`, `failed`, `kind`, `owner`, `parameter`, `unanswered`, `unread`, `values`, `why`
 - `docfield`: `doc`, `parameter`, `values`, `why`
 - `settled`: `base`, `doc`, `settings`, `target`
@@ -5950,7 +5971,7 @@ One event per line; `t` names it and `doc` the document. An event that reports a
 - `second_way`: `added`, `doc`, `finds`, `parameter`, `requests`, `rule`, `way`, `work`
 - `transcribed_again`: `doc`, `figures`, `lines`, `numbers_changed`, `requests`, `times`
 - `seek_probe`: `doc`, `parameter`, `per`, `text`
-- `completion`: `detail`, `doc`, `filled`, `id`, `key`, `matched`, `open`, `outcome`
+- `completion`: `added`, `detail`, `doc`, `filled`, `first`, `id`, `key`, `matched`, `open`, `outcome`
 - `piece`: `doc`, `id`, `text`
 - `run`: `code`, `doc`, `flow`, `image`, `models`, `profile`, `rules`, `rules_from`, `rules_sha256`, `started_at`
 - `step`: `box`, `chunk`, `coordinate`, `doc`, `ended`, `failed`, `items`, `kind`, `ms`, `node`, `owner`, `parameter`, `passed`, `round`, `started_at`, `turns`, `value`, `way`

@@ -1,7 +1,7 @@
 Say which entry of "list" the words under "name" are: the entry's number, "new" where they name a thing of the list's kind that it does not hold yet, or 0 where they name no such thing.
 
-* "list" is this publication's list so far, each entry under its number; the scenarios of a work stand under that work ("work: name"). An entry with "means" stands for what it says, such as words that a value is measured for a past year, or words for several scenarios the list does not hold one by one: take it where the words mean that.
-* Words are an entry where both name the same thing, such as a short and a long form of one scenario's name or the same work cited twice. Decide by what the lines say, not by the spelling. The same name in another work is another entry.
+* "list" is this publication's list so far, each entry under its number; the scenarios of a work stand under that work ("work: name"). An entry with "means" stands for what it says, such as words that a value is measured for a past year, or words for several scenarios the list does not hold one by one: take it where the words mean that. An entry with "line" shows the line of the publication it was first read in.
+* Words are an entry where both name the same thing, such as a short and a long form of one scenario's name ("REF" where the entry's line reads "The reference scenario (REF) assumes ...") or the same work cited twice. Decide by what the lines say, the entry's and the words' own, not by the spelling. The same name in another work is another entry.
 * Words such as "this report", "this study", "we" or "our" name this publication.
 * 0 is for words that name nothing of the list's kind: words that only give a region ("Asia"), a year, a number or a unit, a source note ("Source: JRC.") or a whole sentence.
 * Where the form below shows a list, the words may stand for several entries, such as "all scenarios" or "the 2 °C scenarios": give the number of each of them.

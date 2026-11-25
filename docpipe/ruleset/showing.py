@@ -471,6 +471,24 @@ RULES: tuple = (
        "names only.", steps=("works", "coord", "search", "names"),
        where="addressed.py (name_of)",
        title="Show what entries mean"),
+    _r("names_list_lines", "flow", "Lists", "switch",
+       "Whether the request that asks which entry of the document's list a "
+       "name means shows each entry with the line it was first read in. "
+       "Off: it shows the names only, and two forms of one name the lines "
+       "would show to be one thing may become two entries.",
+       decided="2026-11-25",
+       steps=("works", "coord", "search", "names", "work_coordinate"),
+       where="addressed.py (name_of)",
+       title="Show the line of a list entry"),
+    _r("names_new_asked_again", "flow", "Lists", "switch",
+       "Whether a name its request calls new is asked once more where the "
+       "document's list has grown since that request was built, against "
+       "the list as it is then, one such name at a time. Off: it becomes a "
+       "new entry at once, and two names for one thing asked at the same "
+       "moment become two entries.", decided="2026-11-25",
+       steps=("works", "coord", "search", "names", "work_coordinate"),
+       where="addressed.py (name_of)",
+       title="Ask a new name against the grown list"),
     _r("year_list_quote", "flow", "Lists", "switch",
        "Whether the list of the document's years shows, for each year, the "
        "line that says it is the document's base or target year. Off: it "

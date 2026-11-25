@@ -19,19 +19,24 @@ Author: Felix Vossel
 from __future__ import annotations
 
 import copy
+import dataclasses
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from docpipe.editor import flow as flow_page
 from docpipe.editor import prompts
 from docpipe.editor import requests as rq
-from docpipe.extraction import blocks, passflow, targets
+from docpipe.extraction import blocks, general, passflow, presets, targets
 from docpipe.extraction import flow as flow_map
 from docpipe.extraction.pipeline import Source
 from docpipe.inference import chatflow
 from docpipe.profile import load_profile
 
 PROFILES = ("kwp", "scenarios")
+REPO = Path(__file__).resolve().parent.parent
 
 
 def asking(profile) -> set:
@@ -45,8 +50,13 @@ def asking(profile) -> set:
         for node, _ in flow_map.walk(tree):
             box = blocks.box_of(node) if "box" in node else None
             if box is not None and box.asks:
-                out.add((f"extraction/{box.asks}", flow, node["id"],
-                         box.label))
+                # a step of "Ask the model" asks with the prompt the run
+                # reads for it (its own, else its preset's, else that of
+                # its kind of request), any other step with the prompt of
+                # its kind of request
+                named = general.parts_of(node)["prompt"] \
+                    if node["box"] == "ask" else f"extraction/{box.asks}"
+                out.add((named, flow, node["id"], box.label))
     for node in chatflow.walk(chatflow.load(profile).tree):
         box = chatflow.LIBRARY.get(node.get("box")) \
             if isinstance(node, dict) else None
@@ -54,6 +64,16 @@ def asking(profile) -> set:
             out.add((f"inference/{box.asks}", prompts.CHAT_FLOW, node["id"],
                      box.label))
     return out
+
+
+def flow_tab(profile) -> dict:
+    """The Flow tab of *profile* as the page draws it."""
+    own = flow_map.path_of(profile)
+    spec = json.loads((REPO / "profiles" / profile.name
+                       / "extraction_spec.json").read_text(encoding="utf-8"))
+    return flow_page.view(profile,
+                          own.read_bytes() if own.is_file() else None,
+                          spec, str)
 
 
 def kept(profile, steps: set) -> set:
@@ -94,6 +114,36 @@ def test_a_step_that_asks_with_another_prompt_moves_to_it(monkeypatch):
     assert "finds" not in {one["id"] for one in found.get(
         "extraction/find", [])}
     assert "finds" in {one["id"] for one in found["extraction/phrase"]}
+
+
+def test_a_step_stands_under_the_prompt_its_preset_names(monkeypatch):
+    # several presets of one kind of request, each with a prompt of its own
+    # (the steps that choose among what was read): each stands under its
+    # prompt, none under the prompt of the kind
+    profile = load_profile("scenarios")
+    found = prompts.steps_asking(profile)
+    own = {name: one.prompt for name, one in presets.PRESETS.items()
+           if one.prompt}
+    assert own
+    for name, prompt_id in own.items():
+        assert name in {one["id"] for one in found[prompt_id]}
+    assert "extraction/choose" not in found
+    # the Flow tab says of none of them that its prompt is not written
+    shown = flow_tab(profile)
+    assert not [name for name in own if name in shown["never"]]
+    for prompt_id in own.values():
+        assert shown["prompts"][prompt_id] == {
+            "id": prompt_id, "written": True, "owner": "scenarios"}
+    # the failure by construction: without a prompt of its own a preset
+    # asks with the prompt of its kind, which no profile writes, so the
+    # step is listed nowhere and the Flow tab says why no run asks it
+    name = sorted(own)[0]
+    monkeypatch.setitem(presets.PRESETS, name, dataclasses.replace(
+        presets.PRESETS[name], prompt=""))
+    found = prompts.steps_asking(profile)
+    assert name not in {one["id"] for steps in found.values()
+                        for one in steps}
+    assert "extraction/choose" in flow_tab(profile)["never"][name]
 
 
 def test_a_drawing_the_page_cannot_read_names_no_step(monkeypatch):

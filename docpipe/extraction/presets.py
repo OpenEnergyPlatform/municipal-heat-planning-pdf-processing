@@ -53,6 +53,10 @@ class Preset:
     # The kind of step whose rules and numbers it reads (`rules.step_kind`):
     # the step it was before every question became "Ask the model".
     rules_as: str = ""
+    # The prompt its request is asked with where that is not the prompt of
+    # its kind of request: several presets of one kind, each a question of
+    # its own (the steps that choose among what was read, `choices`).
+    prompt: str = ""
     # Where it runs besides the reading of a document: "end" for a step the
     # run does once a document is read; for a step of the flow of a
     # follow-up pass (`passflow`) the flow "pass", what it runs for

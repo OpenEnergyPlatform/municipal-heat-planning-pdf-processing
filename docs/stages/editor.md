@@ -786,7 +786,10 @@ inputs, the reply (the form of the answer, `extraction.forms`) and where the
 answer goes (`extraction.targets`: a variable, values of a field, a dimension of
 a value, a sentence and so on). Switching a part back to the kind its preset has
 (a prompt of the profile, a form the reading knows, the preset's target) takes
-it back to the preset's as well. How an input is shown is a choice of
+it back to the preset's as well. The prompt of a step is its own, else its
+preset's (`Preset.prompt`, as the steps that choose have, each its own), else the
+prompt of its kind of request; the Flow tab and the Prompts tab go by it
+(`blocks.prompt_id_of`). How an input is shown is a choice of
 `extraction.shows`. The page offers the boxes and presets of the core and those
 of the open profile (`profiles/<name>/blocks.py`: `PRESETS` and `TARGETS`). The
 library is a searchable dialog: the "+" on an arrow opens it and puts the

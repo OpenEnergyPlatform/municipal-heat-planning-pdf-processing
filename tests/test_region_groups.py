@@ -67,9 +67,11 @@ def regions_written(*uris):
              "quote": "A Study"},
             {"parameter": "scenario_label", "value": "NDC", "value_uri": "NDC",
              "value_raw": "NDC", "quote": "the NDC scenario"}]
+    # "Europe" names a place, as the model said of it (`value_place`).
     rows += [{"parameter": "scenario_region", "value": uri, "value_uri": uri,
-              "value_raw": "Europe", "scenario": "NDC", "scenario_raw": "NDC",
-              "quote": "NDC covers Europe"} for uri in uris]
+              "value_raw": "Europe", "value_place": True, "scenario": "NDC",
+              "scenario_raw": "NDC", "quote": "NDC covers Europe"}
+             for uri in uris]
     serializer = make_serializer(Path("no-such.db"), groups=GROUPS)
     text = serializer("doc", rows)
     graph = Graph().parse(data=text, format="turtle")

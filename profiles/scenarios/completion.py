@@ -98,6 +98,7 @@ FIELDS = "id,doi,display_name,publication_date,publication_year,authorships"
 TITLE = "publication_title"
 AUTHOR = "publication_author"
 DOI = "publication_doi"
+ORGANISATION = "study_organisation"
 # The coordinate that says which work a value is about; a looked-up value
 # is about the publication itself (`addressed.THIS_PUBLICATION`).
 WORK = "work"
@@ -213,6 +214,28 @@ def people_of(record: dict) -> list:
     return out
 
 
+def institutions_of(record: dict) -> list:
+    """(name, which institution the catalogue says it is) for every
+    institution the record's authors belong to, each once, in the record's
+    order: its OpenAlex id and its ROR, where it has them (owner decision
+    2026-11-25, on the OEKG's review of a bundle: one organisation stood
+    three times under three printed names; the catalogue's name is the one
+    the names of one organisation go by, `choices.same_names`). Each from
+    its own entry, so that two institutions of one name keep their own."""
+    out: list = []
+    seen: set = set()
+    for entry in record.get("authorships") or ():
+        for institution in entry.get("institutions") or ():
+            name = (institution or {}).get("display_name") or ""
+            who = {key: institution[key] for key in ("id", "ror")
+                   if institution.get(key)}
+            key = who.get("id") or who.get("ror") or name
+            if words(name) and key not in seen:
+                seen.add(key)
+                out.append((name, who))
+    return out
+
+
 def first_fields() -> tuple:
     """The fields whose values the catalogue's record gives first where a
     DOI of the publication found it (graph rule `catalogue_first_fields`),
@@ -324,7 +347,13 @@ FILLED = {TITLE: lambda record: _one(title_of(record)),
           DOI: lambda record: _one(doi_of(record)),
           "publication_date": lambda record: _one(year_of(record)),
           AUTHOR: lambda record: [name for name in authors_of(record)
-                                  if words(name)]}
+                                  if words(name)],
+          ORGANISATION: lambda record: [name for name, _who
+                                        in institutions_of(record)]}
+# Who a looked-up value is, by the field it is of: (the values with what
+# the catalogue says each is, the key of the row's record it stands under).
+IDENTIFIED = {AUTHOR: (people_of, "person"),
+              ORGANISATION: (institutions_of, "institution")}
 
 
 def evidence(record: dict, key: tuple, hit: list) -> dict:
@@ -391,10 +420,13 @@ def complete(report, spec, *, fetch: Optional[Callable] = None,
     `catalogue_first_fields` from it whatever the front pages print, where
     a DOI of the publication finds it (the one the corpus index holds, or
     one read on a front page); an author so given carries who the catalogue
-    says it is (`people_of`). *catalogue_doi* is the DOI the corpus
-    index holds for the document; where it is not given, it is read from
-    *db*, the run's database. What it came to, for the trace, or None where
-    nothing was open."""
+    says it is (`people_of`). There too it adds the values of the fields
+    of the rule `catalogue_adds` beside the ones the publication prints:
+    the institutions of its authors, each with which institution the
+    catalogue says it is (`institutions_of`). *catalogue_doi* is the DOI
+    the corpus index holds for the document; where it is not given, it is
+    read from *db*, the run's database. What it came to, for the trace, or
+    None where nothing was open."""
     known = {parameter.uri for parameter in spec.parameters}
     front = front_pages([row for row in report.tuples
                          if row.get("parameter") == TITLE
@@ -413,7 +445,18 @@ def complete(report, spec, *, fetch: Optional[Callable] = None,
              if uri in FILLED and uri in known and uri not in wanted
              and not any(looked_up(row) for row in report.tuples
                          if row.get("parameter") == uri)]
-    if not wanted and not first:
+    # Added beside what the publication prints, once (owner decision
+    # 2026-11-25): not where a record a DOI of the publication found has
+    # given a value already, whose institutions were added then, or it
+    # names none.
+    own_record = any(
+        looked_up(row) and (row.get("catalogue") or {}).get("key")
+        in (BY_INDEX_DOI, BY_READ_DOI) for row in report.tuples)
+    adds = [] if own_record else [
+        uri for uri in rules.get("catalogue_adds", "scenarios")
+        if uri in FILLED and uri in known
+        and uri not in wanted and uri not in first]
+    if not wanted and not first and not adds:
         return None
 
     def rows_of(uri: str) -> list:
@@ -479,7 +522,7 @@ def complete(report, spec, *, fetch: Optional[Callable] = None,
             kind == BY_READ_DOI and bool(read_in_front([row], front)))
 
     if not any(its_own(kind, row) for kind, _, row in keys):
-        first = []
+        first, adds = [], []
         if not wanted:
             return None
     # The authors a record the title finds is matched against are those of
@@ -515,21 +558,23 @@ def complete(report, spec, *, fetch: Optional[Callable] = None,
         return {"outcome": "authors", "open": wanted, "id": record.get("id"),
                 "matched": hit}
     if not its_own(key[0], anchor):
-        first = []
+        first, adds = [], []
     taken = []
-    for uri in wanted + first:
-        given = (people_of(record) if uri == AUTHOR
+    for uri in wanted + first + adds:
+        who_of, under = IDENTIFIED.get(uri, (None, None))
+        given = (who_of(record) if who_of is not None
                  else [(value, None) for value in FILLED[uri](record)])
-        for value, person in given:
+        for value, who in given:
             row = row_of(anchor, uri, value, record, key, hit)
-            if person is not None:
-                row["catalogue"]["person"] = person
+            if who is not None:
+                row["catalogue"][under] = who
             report.tuples.append(row)
         if given:
             taken.append(uri)
     # Open is what the front pages left open and the record did not give; a
-    # field the catalogue only went first for was never open.
+    # field the catalogue only went first for, or added to, was never open.
     return {"outcome": "taken" if taken else "empty", "filled": taken,
             "open": [uri for uri in wanted if uri not in taken],
             "first": [uri for uri in first if uri in taken],
+            "added": [uri for uri in adds if uri in taken],
             "id": record.get("id"), "key": key[0], "matched": hit}

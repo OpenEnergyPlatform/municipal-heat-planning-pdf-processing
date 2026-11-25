@@ -448,6 +448,8 @@ def parts_of(node: Optional[dict]) -> dict:
     if found is not None:
         out.update(request=found.request, inputs=list(found.inputs),
                    reply=found.reply, into=dict(found.into))
+        if getattr(found, "prompt", ""):
+            out["prompt"] = found.prompt
     for key in PARTS:
         if key in sets and sets[key] is not None:
             out[key] = sets[key]

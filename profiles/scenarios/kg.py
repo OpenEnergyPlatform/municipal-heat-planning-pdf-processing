@@ -56,6 +56,9 @@ AGGREGATE = "aggregate:"
 # its own study region node, named as the document prints it (owner
 # decision 2026-11-07).
 UNLISTED_REGION = ("out:multiregion", "out:other")
+# The value of the graph rule `region_outside_list` that makes such a region
+# a node only where the model said its words name a place.
+NAMED_PLACE = "named_place"
 
 
 def node_names(regions: Path = REGION_NAMES_PATH,
@@ -119,13 +122,22 @@ def context(db_path=None) -> dict:
     return {"groups": aggregates(), "names": node_names()}
 
 
-def printed_region(row: dict) -> Optional[str]:
+def printed_region(row: dict, where: Optional[str] = None) -> Optional[str]:
     """The name of a study region the list did not carry, as the row's
-    document prints it (`value_raw`); None for any other row."""
+    document prints it (`value_raw`); None for any other row, and for one
+    whose words the model did not say name a place (`value_place`, the
+    step `region_place` of the flow) where the graph rule
+    `region_outside_list` asks for that (owner decision 2026-11-25).
+    *where* is that rule's value, read from the graph file where it is not
+    given."""
     raw = str(row.get("value_raw") or "").strip()
-    if row.get("value_uri") in UNLISTED_REGION and raw:
-        return raw
-    return None
+    if row.get("value_uri") not in UNLISTED_REGION or not raw:
+        return None
+    if where is None:
+        where = graphfile.get("region_outside_list", "scenarios")
+    if where == NAMED_PLACE and row.get("value_place") is not True:
+        return None
+    return raw
 
 
 def region_members(value, groups: dict) -> list:
@@ -180,6 +192,17 @@ def scenario_names(row: dict, name_in_quote: bool = True) -> list:
         return list(dict.fromkeys(
             one for one in means if isinstance(one, str) and one.strip()))
     return [name.strip()]
+
+
+def scenarios_of(row: dict) -> list:
+    """The scenarios a row belongs to, as the drawing's box of scenarios
+    names them now (`scenario_names` with the setting of its block): what
+    the questions asked once a publication is read go by
+    (`choices.py`), so that they speak of the nodes the graph writes."""
+    box = next((box for box in drawing()["boxes"]
+                if box["id"] == "scenario"), {})
+    settings = (box.get("names") or {}).get("settings") or {}
+    return scenario_names(row, bool(settings.get("name_in_quote", True)))
 
 
 # -- the bundle's name and acronym ---------------------------------------------
@@ -477,6 +500,20 @@ def known_node(call) -> Optional[str]:
                          call.doc.fold(node.name))
 
 
+# -- the link of the publication ----------------------------------------------
+
+def doi_link(doc, prefix: str) -> Optional[str]:
+    """The address a publication is read at: *prefix* and its DOI, the one
+    the graph takes for it (`doc.chosen`), alone and in lower case as a
+    resolver takes it; None where no DOI is read (owner decision 2026-11-25,
+    on the OEKG's review of a bundle: the link of a publication led to the
+    bundle's own page, the OEKG holds the link of a publication as a node
+    of the class reference at that address)."""
+    from profiles.scenarios import known
+    doi = known.bare_doi(doc.chosen("publication_doi"))
+    return f"{prefix}{doi}" if doi and prefix else None
+
+
 # -- the blocks ----------------------------------------------------------------
 #
 # What the drawing of this graph does beyond the core's bricks is Python of
@@ -493,6 +530,16 @@ _NAMES = '''def run(call):
                              bool(call.settings.get("name_in_quote", True)))
 '''
 
+_LONG_NAME = '''def run(call):
+    """The name the publication prints for the scenario in full, where it
+    prints several forms of it and one was said to be its name; else the
+    name its entry of the publication's list goes by."""
+    longs = [row for row in call.rows if row.get("value_long")]
+    name = longs[0]["value"] if longs else call.node.name
+    return [(literal(name), name,
+             [row for row in longs if row["value"] == name] or call.rows)]
+'''
+
 _SHORT_NAME = '''def run(call):
     """The short name the publication prints for the scenario, else its
     name."""
@@ -505,9 +552,11 @@ _SHORT_NAME = '''def run(call):
 _REGION = '''def run(call):
     """The regions a region answer stands for: a country itself, a group its
     members, a region the list does not carry a study region of its own
-    named as the document prints it."""
+    named as the document prints it, where the rule region_outside_list
+    lets it be one."""
     names = call.doc.extra.setdefault("names", {})
-    printed = kg.printed_region(call.row)
+    printed = kg.printed_region(call.row,
+                                call.doc.rule("region_outside_list"))
     if printed:
         place = call.settings.get("unlisted") or {}
         iri = call.doc.mint(place.get("folder", "region"),
@@ -584,11 +633,22 @@ _KNOWN_NODE = '''def run(call):
     return kg.known_node(call)
 '''
 
+_DOI_LINK = '''def run(call):
+    """The link the publication is read at: the address its DOI resolves at,
+    none where no DOI is read."""
+    return kg.doi_link(call.doc, call.settings.get("prefix") or "")
+'''
+
 PRESETS = (
     {"name": "scenario_names", "kind": "nodes",
      "does": "Names the scenarios a row belongs to, in the words the "
              "publication prints.",
      "block": {"python": _NAMES, "settings": {"name_in_quote": True}}},
+    {"name": "long_name", "kind": "object",
+     "does": "Writes the name the publication prints for the scenario in "
+             "full where it prints several forms of it, else the name its "
+             "entry of the publication's list goes by.",
+     "block": {"python": _LONG_NAME, "per": "node"}},
     {"name": "short_name", "kind": "object",
      "does": "Writes the short name the publication prints for the "
              "scenario, else its name.",
@@ -622,6 +682,11 @@ PRESETS = (
              "address made of its name.",
      "block": {"python": _KNOWN_NODE, "settings": {
          "kind": "organisation", "folder": "", "key": "organisation"}}},
+    {"name": "doi_link", "kind": "address",
+     "does": "Calls the link of a publication by the address its DOI "
+             "resolves at; a publication without a DOI has no link.",
+     "block": {"python": _DOI_LINK, "settings": {
+         "prefix": "https://doi.org/"}}},
 )
 
 
@@ -646,7 +711,8 @@ def study_of(written) -> dict:
         regions = written.values(node, "scenario_region")
         abstract = written.values(node, "scenario_abstract")
         scenarios.append({
-            "label": node.name,
+            "label": (written.values(node, "scenario_label",
+                                     prop="rdfs:label") or [node.name])[0],
             "acronym": (written.values(node, "scenario_label",
                                        prop="dc:acronym") or [None])[0],
             "abstract": abstract[0] if abstract else None,
@@ -672,7 +738,10 @@ def study_of(written) -> dict:
         "report": {"label": report.name,
                    "authors": labels("author", "publication_author"),
                    "publication_date": stamp[0] if stamp else None,
-                   "doi": doc.picked("publication_doi")},
+                   "doi": doc.picked("publication_doi"),
+                   "reference": next(
+                       (node.iri for node in
+                        written.nodes.get("reference") or ()), None)},
         "scenarios": scenarios,
     }
 
@@ -749,12 +818,14 @@ def terms() -> SimpleNamespace:
         CLS_AUTHOR=box_class("author"),
         CLS_ORGANISATION=box_class("organisation"),
         CLS_FUNDER=box_class("funder"),
+        CLS_REFERENCE=box_class("reference"),
         P_LABEL=property_of("publication_title", "report"),
         P_ACRONYM=fact_property("bundle", "bundle_acronym"),
         P_ABSTRACT=property_of("publication_abstract", "bundle"),
         P_AUTHOR=property_of("report", "author"),
         P_PUBDATE=property_of("publication_date", "report"),
         P_DOI=property_of("publication_doi", "report"),
+        P_REFERENCE=property_of("report", "reference"),
         P_ORGANISATION=property_of("bundle", "organisation"),
         P_FUNDER=property_of("bundle", "funder"),
         P_HAS_PART=property_of("bundle", "report"),

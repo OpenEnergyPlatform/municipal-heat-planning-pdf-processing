@@ -39,6 +39,7 @@ from pathlib import Path
 
 import pytest
 
+from docpipe import rules
 from docpipe.extraction import runner
 from docpipe.extraction.fields import DERIVED
 from docpipe.extraction.pipeline import DocumentReport
@@ -639,10 +640,12 @@ def test_a_field_read_only_off_the_front_pages_is_looked_up(monkeypatch):
     assert looked_up(report)["publication_doi"]["value"] == DOI
     # the failure by construction: with no field named by the rule, the same
     # DOI on the title page is the document's own and is not looked up
+    # (nor is the catalogue asked for what it adds, where it adds nothing)
     monkeypatch.setattr(completion, "first_fields", lambda: ())
     front = report_of(title, *AUTHORS, year, on(cited, 1))
-    outcome = completion.complete(front, SPEC, fetch=no_doi,
-                                  fetch_doi=by_index, catalogue_doi=DOI)
+    with rules.overlaid(catalogue_adds=[]):
+        outcome = completion.complete(front, SPEC, fetch=no_doi,
+                                      fetch_doi=by_index, catalogue_doi=DOI)
     assert outcome is None and looked_up(front) == {}
 
 
@@ -765,3 +768,84 @@ def test_the_catalogue_stands_once_after_compute_at_the_end():
     before = first[:at] + [box] + first[at:]
     assert any("stand in this order" in one["message"]
                for one in flow_map.problems(before, known))
+
+
+# -- the institutions of the authors (owner decision 2026-11-25) --------------
+#
+# The institutions a record's authors belong to are added as organisations
+# beside the ones the publication prints, each once with which institution
+# the catalogue says it is, where a DOI of the publication found the record,
+# AND not where only the title found it, AND not where the rule
+# `catalogue_adds` names no field, AND once: a second pass adds none again.
+
+IIASA = {"id": "https://openalex.org/I1317774081",
+         "ror": "https://ror.org/02wfhk785", "type": "nonprofit",
+         "display_name": "International Institute for Applied Systems "
+                         "Analysis"}
+NIES = {"id": "https://openalex.org/I2",
+        "display_name": "National Institute for Environmental Studies"}
+
+
+def affiliated() -> dict:
+    found = record("Jingyu Liu", "Shinichiro Fujimori")
+    found["authorships"][0]["institutions"] = [IIASA, NIES]
+    found["authorships"][1]["institutions"] = [IIASA, {"display_name": ""}]
+    return found
+
+
+def organisations(report) -> list:
+    return [row for row in report.tuples
+            if row["parameter"] == "study_organisation"]
+
+
+def test_the_institutions_of_the_authors_are_added_beside_the_printed_ones():
+    printed = read("study_organisation", "IIASA", "written at IIASA")
+    report = report_of(read("publication_title", TITLE), *AUTHORS, printed)
+    outcome = completion.complete(report, SPEC, fetch=no_doi,
+                                  fetch_doi=lambda doi: affiliated(),
+                                  catalogue_doi=DOI)
+    rows = organisations(report)
+    assert [row["value"] for row in rows] == [
+        "IIASA", IIASA["display_name"], NIES["display_name"]]
+    assert rows[0] is printed and "catalogue" not in rows[0]
+    assert rows[1]["catalogue"]["institution"] == {
+        "id": IIASA["id"], "ror": IIASA["ror"]}
+    assert rows[2]["catalogue"]["institution"] == {"id": NIES["id"]}
+    assert outcome["added"] == ["study_organisation"]
+    assert trust(rows[1])["level"] == LEVEL_D
+    # once: a second pass asks nothing and adds none again
+    assert completion.complete(report, SPEC, fetch=no_doi, fetch_doi=no_doi,
+                               catalogue_doi=DOI) is None
+    assert len(organisations(report)) == 3
+
+
+def test_the_institutions_are_added_only_by_a_doi_and_only_by_the_rule():
+    # the failures by construction: the title alone finds the record
+    report = report_of(read("publication_title", TITLE), *AUTHORS)
+    completion.complete(report, SPEC, fetch=lambda title: affiliated(),
+                        fetch_doi=lambda doi: None)
+    assert organisations(report) == []
+    # the rule names no field
+    report = report_of(read("publication_title", TITLE), *AUTHORS)
+    with rules.overlaid(catalogue_adds=[]):
+        outcome = completion.complete(report, SPEC, fetch=no_doi,
+                                      fetch_doi=lambda doi: affiliated(),
+                                      catalogue_doi=DOI)
+    assert organisations(report) == [] and outcome["added"] == []
+    # a record whose authors belong to no institution adds none
+    report = report_of(read("publication_title", TITLE), *AUTHORS)
+    outcome = completion.complete(report, SPEC, fetch=no_doi,
+                                  fetch_doi=lambda doi: RECORD,
+                                  catalogue_doi=DOI)
+    assert organisations(report) == [] and outcome["added"] == []
+
+
+def test_two_institutions_of_one_name_keep_each_their_own_identity():
+    found = record("Jingyu Liu")
+    found["authorships"][0]["institutions"] = [
+        {"id": "https://openalex.org/I7", "display_name": "Energy Institute"},
+        {"id": "https://openalex.org/I8", "display_name": "Energy Institute"},
+        {"id": "https://openalex.org/I7", "display_name": "Energy Institute"}]
+    assert completion.institutions_of(found) == [
+        ("Energy Institute", {"id": "https://openalex.org/I7"}),
+        ("Energy Institute", {"id": "https://openalex.org/I8"})]

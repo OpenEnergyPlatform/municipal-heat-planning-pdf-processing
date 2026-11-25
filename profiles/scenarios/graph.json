@@ -6,6 +6,7 @@
     "scenario_types_always": [
       "OEO_00020517"
     ],
+    "region_outside_list": "named_place",
     "evidence_as": "comment",
     "front_first_fields": [
       "publication_title",
@@ -21,6 +22,7 @@
       "any"
     ],
     "pick_one_order": [
+      "chosen",
       "not_contained",
       "most_sources",
       "located",
@@ -150,6 +152,20 @@
         "uuid": "oeo:OEO_00390095"
       },
       {
+        "id": "reference",
+        "class": "oeo:OEO_00000353",
+        "count": "per_document",
+        "once": "per_file",
+        "address": {
+          "preset": "doi_link",
+          "python": "def run(call):\n    \"\"\"The link the publication is read at: the address its DOI resolves at,\n    none where no DOI is read.\"\"\"\n    return kg.doi_link(call.doc, call.settings.get(\"prefix\") or \"\")\n",
+          "settings": {
+            "prefix": "https://doi.org/"
+          }
+        },
+        "note": "The link a publication is read at, the address its DOI resolves at: the OEKG holds the link of a publication as a node of this class at that address. A publication without a DOI has none."
+      },
+      {
         "id": "bundle",
         "class": "oeo:OEO_00020227",
         "count": "per_document",
@@ -215,6 +231,7 @@
         "class": "oeo:OEO_00030022",
         "count": "per_distinct",
         "of": "study_organisation",
+        "value": "value_same",
         "address": {
           "preset": "known_node",
           "python": "def run(call):\n    \"\"\"The node the OEKG already holds where it is surely this one: an\n    organisation or a funder of exactly this name and no other of it, a\n    person with the same family name and the same identity in the catalogue.\n    Else the address made of the name.\"\"\"\n    return kg.known_node(call)\n",
@@ -223,13 +240,15 @@
             "folder": "",
             "key": "organisation"
           }
-        }
+        },
+        "note": "One node for each distinct name, and one for the names the model said are one organisation (value_same): it goes by the catalogue's name where the catalogue knows it, else by the first name read."
       },
       {
         "id": "funder",
         "class": "oeo:OEO_00090001",
         "count": "per_distinct",
         "of": "study_funder",
+        "value": "value_same",
         "address": {
           "preset": "known_node",
           "python": "def run(call):\n    \"\"\"The node the OEKG already holds where it is surely this one: an\n    organisation or a funder of exactly this name and no other of it, a\n    person with the same family name and the same identity in the catalogue.\n    Else the address made of the name.\"\"\"\n    return kg.known_node(call)\n",
@@ -238,7 +257,8 @@
             "folder": "",
             "key": "funder"
           }
-        }
+        },
+        "note": "One node for each distinct name, and one for the names the model said are one funder (value_same): it goes by the catalogue's name where the catalogue knows it, else by the first name read."
       },
       {
         "id": "described",
@@ -309,6 +329,14 @@
         "first_in_file": "skip_other",
         "evidence": true,
         "label": "has doi"
+      },
+      {
+        "from": "report",
+        "to": "reference",
+        "property": "oeo:OEO_00390078",
+        "label": "has reference",
+        "note": "The publication's own link, where its DOI is read: the platform's page of a study report shows it as the link of the publication.",
+        "brick": null
       },
       {
         "from": "study_project_name",
@@ -413,7 +441,11 @@
         "from": "scenario_label",
         "to": "scenario",
         "property": "rdfs:label",
-        "brick": "node_name",
+        "brick": {
+          "preset": "long_name",
+          "python": "def run(call):\n    \"\"\"The name the publication prints for the scenario in full, where it\n    prints several forms of it and one was said to be its name; else the\n    name its entry of the publication's list goes by.\"\"\"\n    longs = [row for row in call.rows if row.get(\"value_long\")]\n    name = longs[0][\"value\"] if longs else call.node.name\n    return [(literal(name), name,\n             [row for row in longs if row[\"value\"] == name] or call.rows)]\n",
+          "per": "node"
+        },
         "first_in_file": "skip_other",
         "evidence": true,
         "label": "label",
@@ -465,7 +497,7 @@
         "property": "oeo:OEO_00020220",
         "brick": {
           "preset": "region",
-          "python": "def run(call):\n    \"\"\"The regions a region answer stands for: a country itself, a group its\n    members, a region the list does not carry a study region of its own\n    named as the document prints it.\"\"\"\n    names = call.doc.extra.setdefault(\"names\", {})\n    printed = kg.printed_region(call.row)\n    if printed:\n        place = call.settings.get(\"unlisted\") or {}\n        iri = call.doc.mint(place.get(\"folder\", \"region\"),\n                            place.get(\"key\", \"studyregion\"),\n                            call.doc.fold(printed))\n        names.setdefault(iri, printed)\n        return [(f\"<{iri}>\", iri)]\n    return [(f\"<{iri}>\", iri) for iri in kg.region_members(\n        call.row.get(\"value_uri\"), call.doc.extra.get(\"groups\") or {})]\n",
+          "python": "def run(call):\n    \"\"\"The regions a region answer stands for: a country itself, a group its\n    members, a region the list does not carry a study region of its own\n    named as the document prints it, where the rule region_outside_list\n    lets it be one.\"\"\"\n    names = call.doc.extra.setdefault(\"names\", {})\n    printed = kg.printed_region(call.row,\n                                call.doc.rule(\"region_outside_list\"))\n    if printed:\n        place = call.settings.get(\"unlisted\") or {}\n        iri = call.doc.mint(place.get(\"folder\", \"region\"),\n                            place.get(\"key\", \"studyregion\"),\n                            call.doc.fold(printed))\n        names.setdefault(iri, printed)\n        return [(f\"<{iri}>\", iri)]\n    return [(f\"<{iri}>\", iri) for iri in kg.region_members(\n        call.row.get(\"value_uri\"), call.doc.extra.get(\"groups\") or {})]\n",
           "settings": {
             "unlisted": {
               "folder": "region",

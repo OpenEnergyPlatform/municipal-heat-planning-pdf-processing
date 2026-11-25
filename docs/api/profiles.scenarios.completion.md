@@ -151,6 +151,20 @@ its own entry, where it has them, what a node of the OEKG is compared
 with before it is taken for the same person (`known.py`). Each from its
 own entry, so that two authors of one name keep their own.
 
+### institutions_of
+
+```python
+def institutions_of(record: dict) -> list
+```
+
+(name, which institution the catalogue says it is) for every
+institution the record's authors belong to, each once, in the record's
+order: its OpenAlex id and its ROR, where it has them (owner decision
+2026-11-25, on the OEKG's review of a bundle: one organisation stood
+three times under three printed names; the catalogue's name is the one
+the names of one organisation go by, `choices.same_names`). Each from
+its own entry, so that two institutions of one name keep their own.
+
 ### first_fields
 
 ```python
@@ -259,9 +273,12 @@ authors from its catalogue record, and give the fields of the graph rule
 `catalogue_first_fields` from it whatever the front pages print, where
 a DOI of the publication finds it (the one the corpus index holds, or
 one read on a front page); an author so given carries who the catalogue
-says it is (`people_of`). *catalogue_doi* is the DOI the corpus
-index holds for the document; where it is not given, it is read from
-*db*, the run's database. What it came to, for the trace, or None where
-nothing was open.
+says it is (`people_of`). There too it adds the values of the fields
+of the rule `catalogue_adds` beside the ones the publication prints:
+the institutions of its authors, each with which institution the
+catalogue says it is (`institutions_of`). *catalogue_doi* is the DOI
+the corpus index holds for the document; where it is not given, it is
+read from *db*, the run's database. What it came to, for the trace, or
+None where nothing was open.
 
 [Back to the index](../README.md)
