@@ -75,6 +75,20 @@ step `region_place` of the flow) where the graph rule
 *where* is that rule's value, read from the graph file where it is not
 given.
 
+### own_region_addresses
+
+```python
+def own_region_addresses(name) -> set
+```
+
+The addresses this graph gives a study region the list does not
+carry, formed from the name the document prints for it as the blocks
+`region` of the drawing form them: the graph's base, the folder and the
+key of the block's setting `unlisted` (the preset's where the drawing
+names none), the name folded as the graph folds a name
+(`graph.Document.fold` and `mint`). What a refresh knows this graph's
+own earlier writing in the OEKG by (`vocabulary.own_region`).
+
 ### region_members
 
 ```python

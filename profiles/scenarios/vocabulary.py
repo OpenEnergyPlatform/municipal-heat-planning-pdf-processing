@@ -127,14 +127,29 @@ def load(path: Path = VOCABULARY_PATH) -> dict:
     return ontology.load(path)
 
 
-def merge_regions(rows: list, aliases: dict) -> dict:
+def own_region(iri: str, labels) -> bool:
+    """Whether the region *iri* of the OEKG is one this graph wrote itself,
+    in a harvest the OEKG has loaded since: its address is the one the graph
+    forms from one of its labels (`kg.own_region_addresses`), which no
+    region of the OEKG's own has. What the run wrote itself is no entry of
+    the list (owner decision 2026-11-25: the wordings of an earlier harvest,
+    "these regions", "Rest", whole sentences, came back as 114 regions
+    beside the 249 of the OEKG; as an earlier bundle is not compared with,
+    `known.own`)."""
+    from profiles.scenarios import kg
+    return any(iri in kg.own_region_addresses(label) for label in labels)
+
+
+def merge_regions(rows: list, aliases: dict, own=None) -> dict:
     """{region IRI: labels} from the live rows and the hand-kept spellings.
 
     The OEKG decides which regions exist. region_aliases.json keeps the
     spellings a document writes that the graph does not carry (both "Cabo
     Verde" and "Cape Verde", say); they come first, in
     their order, and a live label they lack is appended. A region with no
-    label from either side cannot be offered to the model and raises.
+    label from either side cannot be offered to the model and raises. A
+    region *own(iri, labels)* says this graph wrote itself is left out
+    (`own_region`).
     """
     live: dict = {}
     for row in rows:
@@ -148,6 +163,8 @@ def merge_regions(rows: list, aliases: dict) -> dict:
             labels.append(label)
     out = {}
     for iri in sorted(live):
+        if own is not None and own(iri, live[iri]):
+            continue
         labels = list(aliases.get(iri) or ())
         labels += [label for label in live[iri] if label not in labels]
         if not labels:
@@ -479,7 +496,11 @@ def refresh(cache: Path = upstream.CACHE, out: Optional[Path] = None) \
     rows = json.loads(upstream.files(records["regions"])[0]
                       .read_text(encoding="utf-8"))
     aliases = json.loads(ALIASES_PATH.read_text(encoding="utf-8"))
-    regions = merge_regions(rows, aliases)
+    regions = merge_regions(rows, aliases, own=own_region)
+    # What the OEKG holds of this graph's own earlier writing, left out.
+    records["regions"]["own_left_out"] = len(
+        {row.get("region") for row in rows if row.get("region")}
+        - set(regions))
     with io.open(out / REGIONS_PATH.name, "w", encoding="utf-8",
                  newline="\n") as handle:
         handle.write(json.dumps(regions, ensure_ascii=False, indent=1,
@@ -627,6 +648,8 @@ def main(argv=None) -> int:
               f"{len(lcc['not_named'])} not")
         for iri in lcc["not_named"]:
             print(f"  not named: {iri}")
+        print(f"regions: {records['regions'].get('own_left_out', 0)} of the "
+              f"OEKG's are this graph's own earlier writing and are left out")
         after = set(json.loads(REGIONS_PATH.read_text(encoding="utf-8")))
         for iri in sorted(after - before):
             print(f"regions: new {iri}")

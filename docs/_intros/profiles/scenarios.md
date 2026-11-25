@@ -465,7 +465,10 @@ name each region has in the OMG's LCC (`lcc`, its ISO 3166-1 file), rewrites
 `region_names.json`, and runs the same check `--check` alone runs against
 the checked-in snapshot; `region_aliases.json` keeps the hand-written
 spellings a document uses that the OEKG's own labels do not, merged in
-ahead of the live ones by `merge_regions` (`vocabulary.py`; [../stages/graph.md](../stages/graph.md)). `aggregates` places each
+ahead of the live ones by `merge_regions` (`vocabulary.py`; [../stages/graph.md](../stages/graph.md)),
+which leaves out a region of the OEKG that this graph wrote itself in an
+earlier harvest (`vocabulary.own_region`; the refresh records their number as
+`own_left_out` for `regions` and prints it, owner decision 2026-11-25). `aggregates` places each
 member of a group on an OEKG region by one of its labels, or by a label
 with the same words in another order. Accents do not count and the sources'
 abbreviations are written out ("St. Lucia", "Lao PDR", the rule `name_abbreviations` of `rules.json`); a
@@ -599,6 +602,10 @@ OEKG's public bundle list is read once per graph written and kept in the upstrea
 (`oekg/bundles.json`) for `oekg_kept_hours` (24; `oekg_timeout_s` 60), the kept copy
 used where the platform cannot be read; a bundle whose acronym ends with
 `oekg_own_mark` (" [harvest]", the harvest's own earlier upload) is not compared.
+In the same way a study region of the OEKG whose address is the one this graph
+forms from one of its labels (`kg.own_region_addresses`) is this graph's own
+earlier writing and no entry of the list (owner decision 2026-11-25; see
+`regions.json` above).
 Characters XML 1.0 cannot carry are dropped from every literal and API body
 (`graphkit.xml_safe`).
 
@@ -682,14 +689,16 @@ record: the index's, or one of this publication read on a front page. A DOI read
 further in may be one of a work the paper cites, so a record it finds fills only
 what is open; a DOI read for another work and one the catalogue itself gave are no
 keys at all; a record found only by the title does not go first and fills only
-what is open. A document that prints no readable
+what is open (and adds the institutions below). A document that prints no readable
 title is asked by the DOI where the index holds one and gets the record's title;
 its rows stand on the DOI row read, else on a row made of the document alone. A
 title the catalogue gave is no title read and no key for a later lookup. An
 author from the record carries the catalogue's person id and ORCID of its own
-entry, so two authors of one name keep each their own. Where a DOI the publication
-carries itself found the record, the rule `catalogue_adds` (`study_organisation`)
-has the record's institutions of its authors added once as rows of
+entry, so two authors of one name keep each their own. From the record that is
+taken, the one a DOI of the publication finds or else the one its title finds
+(owner decision 2026-11-25), the rule `catalogue_adds` (`study_organisation`)
+has the record's institutions of its authors added once, not again where a
+record has given a value already, as rows of
 `study_organisation` beside the printed ones, each with `catalogue.institution`
 (`id`, `ror`; `completion.institutions_of`); the outcome names them under `added`.
 They are what the step `same_names` shows first. The first time the

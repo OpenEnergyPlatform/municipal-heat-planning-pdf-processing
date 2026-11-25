@@ -119,10 +119,100 @@ def test_the_room_of_an_answer_follows_the_window_and_the_margin(monkeypatch):
     # less than the least room: the request is not sent
     with rules.overlaid(model_window_tokens=700):
         assert runner.request_room("", conversation, 10 ** 6) is None
-    # an answer asked for that is shorter than the least room is not sent,
-    # unless the room of the whole window is what counts (a search sentence)
-    assert runner.request_room("", conversation, 5) is None
-    assert runner.request_room("", conversation, 5, whole=True) == 5
+    # an answer asked for that is shorter than the least room is sent with
+    # the room it asks for (owner decision 2026-11-25: every request is
+    # sent, however short its answer) ...
+    assert runner.request_room("", conversation, 5) == 5
+    assert runner.request_room("", conversation, 256) == 256
+    # ... and not where the window does not leave even that
+    with rules.overlaid(model_window_tokens=700):
+        left = runner.answer_room("", conversation, 10 ** 6)
+        assert 0 < left < 512
+        assert runner.request_room("", conversation, left) == left
+        assert runner.request_room("", conversation, left + 1) is None
+
+
+def asking_steps(profile):
+    """(step, the kind of request it asks) of every step of *profile*'s
+    flow that asks the model, read as a run reads them."""
+    from docpipe.extraction import blocks
+    from docpipe.extraction import flow as flow_map
+    return [(node, blocks.asks_of(node))
+            for node, _frames in flow_map.on(flow_map.tree_of(profile))
+            if "box" in node and blocks.asks_of(node)]
+
+
+@pytest.mark.parametrize("name", ["kwp", "scenarios"])
+def test_every_step_that_asks_is_sent_with_the_room_it_asks_for(
+        name, monkeypatch):
+    # The promise: no step of a shipped flow asks for an answer its request
+    # is not sent with. Six steps that check a find, the five that write a
+    # search sentence and the one that assigns a number ask for less than
+    # the least room, and went unsent for that.
+    from docpipe.extraction.engine import Engine
+    from docpipe.profile import load_profile
+    monkeypatch.setattr(runner, "_SERVED_WINDOW", None)
+    monkeypatch.setattr(runner, "PROMPT_COUNTER", None)
+    for held in ("NUMBERS", "_FLOW_NODES", "_HOMES", "_ATTACHED_HOMES",
+                 "_flow_logged"):
+        monkeypatch.setattr(runner, held, getattr(runner, held))
+    profile = load_profile(name)
+    runner.take_flow(profile)
+    message = [{"role": "user", "content": "x"}]
+    steps = asking_steps(profile)
+    short = []
+    for node, kind in steps:
+        with rules.in_step(rules.stepped(node, Engine.own_values(node))):
+            wanted = runner.request_wanted(kind)
+            assert runner.request_room("system", message, wanted) == min(
+                wanted, runner.answer_room("system", message, 1 << 30)), \
+                node.get("id")
+            if wanted < runner.least_answer_tokens():
+                short.append(kind)
+    # the case this is about stands in the flow: steps with a short answer
+    assert {"check", "phrase", "assign"} <= set(short)
+    # the failure by construction: a window that leaves no room sends none
+    monkeypatch.setattr(runner, "model_window", lambda: 100)
+    for node, kind in steps:
+        with rules.in_step(rules.stepped(node, Engine.own_values(node))):
+            assert runner.request_room(
+                "system", message, runner.request_wanted(kind)) is None
+
+
+def test_a_request_with_a_short_answer_reaches_the_server(monkeypatch):
+    # Through the one function every request of the harvest goes out by:
+    # the check whether a find of another passage speaks about the value
+    # asks for 256 tokens, and the server gets it with them.
+    from docpipe import prompts
+    from docpipe.profile import load_profile
+    for held in ("NUMBERS", "_FLOW_NODES", "_HOMES", "_ATTACHED_HOMES",
+                 "_flow_logged"):
+        monkeypatch.setattr(runner, held, getattr(runner, held))
+    monkeypatch.setattr(runner, "_SERVED_WINDOW", None)
+    monkeypatch.setattr(runner, "PROMPT_COUNTER", None)
+    monkeypatch.setattr(runner.trace, "event", lambda *a, **k: None)
+    runner.take_flow(load_profile("scenarios"))
+    got = []
+
+    def create(**request):
+        got.append(request)
+        return SimpleNamespace(usage=None, choices=[SimpleNamespace(
+            finish_reason="stop",
+            message=SimpleNamespace(content='{"about": "yes"}'))])
+    client = SimpleNamespace(chat=SimpleNamespace(
+        completions=SimpleNamespace(create=create)))
+    prompt = prompts.load("extraction/check")
+
+    def ask():
+        return runner.ask_in_grammar(
+            client, prompt, [{"role": "user", "content": "{}"}],
+            {"type": "object"}, 7, "check", "about",
+            example={"about": "yes"})
+    assert ask() == {"about": "yes"}
+    assert [one["max_tokens"] for one in got] == [256]
+    # the failure by construction: no room in the window, nothing is sent
+    monkeypatch.setattr(runner, "model_window", lambda: 100)
+    assert ask() == "cut_off" and len(got) == 1
 
 
 # -- asking again -------------------------------------------------------------

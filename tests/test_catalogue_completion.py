@@ -774,9 +774,12 @@ def test_the_catalogue_stands_once_after_compute_at_the_end():
 #
 # The institutions a record's authors belong to are added as organisations
 # beside the ones the publication prints, each once with which institution
-# the catalogue says it is, where a DOI of the publication found the record,
-# AND not where only the title found it, AND not where the rule
-# `catalogue_adds` names no field, AND once: a second pass adds none again.
+# the catalogue says it is, from the record that is taken: the one a DOI of
+# the publication found, AND the one its title found where no DOI found one
+# ("wenn es das einzige ist, was wir haben dann auch das"), AND not from a
+# record the title found whose authors are not the publication's, AND not
+# where the rule `catalogue_adds` names no field, AND once: a second pass
+# adds none again.
 
 IIASA = {"id": "https://openalex.org/I1317774081",
          "ror": "https://ror.org/02wfhk785", "type": "nonprofit",
@@ -819,12 +822,47 @@ def test_the_institutions_of_the_authors_are_added_beside_the_printed_ones():
     assert len(organisations(report)) == 3
 
 
-def test_the_institutions_are_added_only_by_a_doi_and_only_by_the_rule():
-    # the failures by construction: the title alone finds the record
+def test_the_record_the_title_finds_adds_them_where_no_doi_finds_one():
     report = report_of(read("publication_title", TITLE), *AUTHORS)
-    completion.complete(report, SPEC, fetch=lambda title: affiliated(),
-                        fetch_doi=lambda doi: None)
-    assert organisations(report) == []
+    outcome = completion.complete(report, SPEC,
+                                  fetch=lambda title: affiliated(),
+                                  fetch_doi=lambda doi: None)
+    rows = organisations(report)
+    assert [row["value"] for row in rows] == [
+        IIASA["display_name"], NIES["display_name"]]
+    assert all(row["catalogue"]["key"] == completion.BY_TITLE
+               for row in rows)
+    assert rows[0]["catalogue"]["institution"] == {
+        "id": IIASA["id"], "ror": IIASA["ror"]}
+    assert outcome["added"] == ["study_organisation"]
+    # once: a second pass asks nothing and adds none again
+    asked = []
+    assert completion.complete(
+        report, SPEC, fetch=lambda title: asked.append(title),
+        fetch_doi=lambda doi: asked.append(doi)) is None
+    assert asked == [] and len(organisations(report)) == 2
+    # the record a DOI finds goes before the one the title would find
+    other = record("Jingyu Liu", "Shinichiro Fujimori")
+    other["authorships"][0]["institutions"] = [
+        {"id": "https://openalex.org/I9", "display_name": "Another House"}]
+    report = report_of(read("publication_title", TITLE), *AUTHORS)
+    completion.complete(report, SPEC, fetch=lambda title: other,
+                        fetch_doi=lambda doi: affiliated(),
+                        catalogue_doi=DOI)
+    assert [row["value"] for row in organisations(report)] == [
+        IIASA["display_name"], NIES["display_name"]]
+
+
+def test_the_institutions_are_added_only_from_a_record_taken_and_by_the_rule():
+    # the failures by construction: the title finds a record whose authors
+    # are not the ones read, which is not taken
+    strangers = record("Nobody Known", "Someone Else")
+    strangers["authorships"][0]["institutions"] = [IIASA]
+    report = report_of(read("publication_title", TITLE), *AUTHORS)
+    outcome = completion.complete(report, SPEC,
+                                  fetch=lambda title: strangers,
+                                  fetch_doi=lambda doi: None)
+    assert outcome["outcome"] == "authors" and organisations(report) == []
     # the rule names no field
     report = report_of(read("publication_title", TITLE), *AUTHORS)
     with rules.overlaid(catalogue_adds=[]):

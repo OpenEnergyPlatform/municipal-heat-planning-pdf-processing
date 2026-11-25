@@ -23,9 +23,14 @@ of the answers (owner decisions 2026-11-25, on the OEKG's review of a bundle).
    DOI has none, AND the request body for the platform carries it.
 6. Each of the four questions reaches the model through the requests the
    run itself builds, with the prompt and the answer room of its step of
-   the profile's flow, AND its answer marks the rows; a step that asks for
-   less room than a request is sent with sends nothing, AND its rows stay
-   as they were read.
+   the profile's flow, AND its answer marks the rows, AND however short the
+   answer its step asks for (owner decision 2026-11-25: every request is
+   sent); where the window leaves no room for an answer nothing is sent,
+   AND the rows stay as they were read.
+7. A region the OEKG holds under the address the graph forms from its own
+   label is this graph's earlier writing and no entry of the list of
+   regions, AND a region of the OEKG's own stays one, AND a region whose
+   label is another than the one its address was formed from stays one.
 """
 import copy
 import json
@@ -266,6 +271,44 @@ def test_with_the_rule_at_always_it_is_a_node_wherever_it_was_read(
         "rich countries"]
 
 
+# -- 7. what the graph wrote itself is no entry of the list -------------------
+
+def node_of(raw: str) -> str:
+    """The address the graph itself gives the study region *raw* names."""
+    graph = graph_of([TITLE, {
+        "parameter": "scenario_label", "value": "NDC", "value_uri": "NDC",
+        "value_raw": "NDC", "quote": "the NDC scenario"},
+        region(raw, value_place=True)])
+    return str(next(graph.objects(predicate=URIRef(OEO + "OEO_00020220"))))
+
+
+def test_a_region_the_graph_wrote_itself_is_no_entry_of_the_list():
+    from profiles.scenarios import vocabulary
+    base = vocabulary.REGION_BASE
+    wording, place = node_of("these regions"), node_of("OECD Europe")
+    assert wording != place and wording.startswith(base)
+    # the address is the one the graph writes, not one this test forms
+    assert kg.own_region_addresses("these regions") == {wording}
+    rows = [{"region": base + "Germany", "label": "Germany "},
+            {"region": wording, "label": "these regions"},
+            # another writing of the name folds to the same address
+            {"region": place, "label": "OECD  Europe."}]
+    assert vocabulary.merge_regions(rows, {}, own=vocabulary.own_region) \
+        == {base + "Germany": ["Germany"]}
+    # the failures by construction: without the rule each is a region ...
+    assert set(vocabulary.merge_regions(rows, {})) == {
+        base + "Germany", wording, place}
+    # ... a region under a label its address was not formed from stays ...
+    renamed = [{"region": wording, "label": "Rest of the world"}]
+    assert vocabulary.merge_regions(
+        renamed, {}, own=vocabulary.own_region) == {
+            wording: ["Rest of the world"]}
+    # ... and a region of the OEKG's own never is the graph's, whatever
+    # it is called
+    assert not vocabulary.own_region(base + "Germany",
+                                     ["Germany", "these regions"])
+
+
 # -- 4. the names of one organisation -----------------------------------------
 
 def organisation(value, line=None, **more) -> dict:
@@ -470,21 +513,30 @@ def test_each_question_reaches_the_model_as_its_step_says(as_a_run):
             if key in MARKS} == set(MARKS)
 
 
-def test_a_step_that_asks_for_too_little_room_sends_nothing(as_a_run):
-    # the failure by construction: an answer room under the least a request
-    # is sent with (rule `least_answer_tokens`) for one of the four steps
+def test_a_step_is_asked_however_short_its_answer_and_not_without_room(
+        as_a_run, monkeypatch):
+    # an answer room under the rule `least_answer_tokens` for one of the
+    # four steps: its question goes out with that room
+    short = rules.get("least_answer_tokens") - 1
     tree = copy.deepcopy(flow_map.tree_of(PROFILE))
     for node in tree:
         if isinstance(node, dict) and node.get("id") == "description":
-            node["rules"]["max_tokens"] = rules.get(
-                "least_answer_tokens") - 1
+            node["rules"]["max_tokens"] = short
     reader, got = as_a_run(tree)
     held = read_whole()
     came = runner.make_chooser(PROFILE)(held, SPEC, reader)
-    assert came["description"] == {"asked": 1, "answered": 0}
-    assert "sentences" not in {one.form for one in got}
-    assert not [row for row in held.tuples if "value_chosen" in row]
-    # the other three are asked and answered as before
-    assert sorted(one.form for one in got) == ["forms", "names", "words"]
-    assert all(came[step] == {"asked": 1, "answered": 1}
-               for step in STEPS.values() if step != "description")
+    assert came == {step: {"asked": 1, "answered": 1}
+                    for step in STEPS.values()}
+    assert [one.max_tokens for one in got if one.form == "sentences"] \
+        == [short]
+    assert [row for row in held.tuples if "value_chosen" in row]
+    # the failure by construction: a window that leaves an answer no room.
+    # Nothing is sent, and the rows stay as they were read
+    monkeypatch.setattr(runner, "model_window", lambda: 100)
+    del got[:]
+    held = read_whole()
+    came = runner.make_chooser(PROFILE)(held, SPEC, reader)
+    assert came == {step: {"asked": 1, "answered": 0}
+                    for step in STEPS.values()}
+    assert got == []
+    assert not {key for row in held.tuples for key in row if key in MARKS}

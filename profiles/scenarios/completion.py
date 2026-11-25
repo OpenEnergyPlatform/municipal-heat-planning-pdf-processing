@@ -420,7 +420,8 @@ def complete(report, spec, *, fetch: Optional[Callable] = None,
     `catalogue_first_fields` from it whatever the front pages print, where
     a DOI of the publication finds it (the one the corpus index holds, or
     one read on a front page); an author so given carries who the catalogue
-    says it is (`people_of`). There too it adds the values of the fields
+    says it is (`people_of`). From the record that is taken, the one the
+    title finds where no DOI finds one, it adds the values of the fields
     of the rule `catalogue_adds` beside the ones the publication prints:
     the institutions of its authors, each with which institution the
     catalogue says it is (`institutions_of`). *catalogue_doi* is the DOI
@@ -445,14 +446,11 @@ def complete(report, spec, *, fetch: Optional[Callable] = None,
              if uri in FILLED and uri in known and uri not in wanted
              and not any(looked_up(row) for row in report.tuples
                          if row.get("parameter") == uri)]
-    # Added beside what the publication prints, once (owner decision
-    # 2026-11-25): not where a record a DOI of the publication found has
-    # given a value already, whose institutions were added then, or it
-    # names none.
-    own_record = any(
-        looked_up(row) and (row.get("catalogue") or {}).get("key")
-        in (BY_INDEX_DOI, BY_READ_DOI) for row in report.tuples)
-    adds = [] if own_record else [
+    # Added beside what the publication prints, once (owner decisions
+    # 2026-11-25): not where a record has given a value already, whose
+    # institutions were added then, or it names none.
+    asked_before = any(looked_up(row) for row in report.tuples)
+    adds = [] if asked_before else [
         uri for uri in rules.get("catalogue_adds", "scenarios")
         if uri in FILLED and uri in known
         and uri not in wanted and uri not in first]
@@ -521,9 +519,13 @@ def complete(report, spec, *, fetch: Optional[Callable] = None,
         return kind == BY_INDEX_DOI or (
             kind == BY_READ_DOI and bool(read_in_front([row], front)))
 
+    # What a record gives first is its own record's alone; what it adds, any
+    # record's that is taken: the one the title finds where no DOI finds
+    # one (owner decision 2026-11-25: "wenn es das einzige ist, was wir
+    # haben dann auch das").
     if not any(its_own(kind, row) for kind, _, row in keys):
-        first, adds = [], []
-        if not wanted:
+        first = []
+        if not wanted and not adds:
             return None
     # The authors a record the title finds is matched against are those of
     # this publication, where it names any.
@@ -558,7 +560,7 @@ def complete(report, spec, *, fetch: Optional[Callable] = None,
         return {"outcome": "authors", "open": wanted, "id": record.get("id"),
                 "matched": hit}
     if not its_own(key[0], anchor):
-        first, adds = [], []
+        first = []
     taken = []
     for uri in wanted + first + adds:
         who_of, under = IDENTIFIED.get(uri, (None, None))

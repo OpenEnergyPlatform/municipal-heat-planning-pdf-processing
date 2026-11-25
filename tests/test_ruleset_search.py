@@ -591,7 +591,14 @@ def test_the_catalogue_fills_what_the_rule_names():
         outcome = completion.complete(report, SCENARIO_SPEC,
                                       fetch=lambda title: hit)
     assert outcome["filled"] == ["publication_doi"]
+    # nothing to fill: the record is still asked for what the rule
+    # `catalogue_adds` names (owner decision 2026-11-25: the record the
+    # title finds adds too), and not asked at all where that names nothing
     with rules.overlaid(catalogue_fills=[]):
+        outcome = completion.complete(report_of(*rows), SCENARIO_SPEC,
+                                      fetch=lambda title: hit)
+        assert outcome["filled"] == [] and outcome["added"] == []
+    with rules.overlaid(catalogue_fills=[], catalogue_adds=[]):
         assert completion.complete(report_of(*rows), SCENARIO_SPEC,
                                    fetch=lambda title: hit) is None
 

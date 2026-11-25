@@ -163,7 +163,7 @@ is for and what it hands to what; this is the reference.
 - [docpipe.extraction.remap](docpipe.extraction.remap.md): Re-resolves a moved or grown vocabulary against a harvest already on disk. (10 functions)
 - [docpipe.extraction.replies](docpipe.extraction.replies.md): The reply each extraction request asks for, as a JSON schema. (5 functions)
 - [docpipe.extraction.review](docpipe.extraction.review.md): Reads again, under a narrower window, the values at the lowest trust level. (8 functions)
-- [docpipe.extraction.runner](docpipe.extraction.runner.md): Wires the pure harvest loop of `pipeline.py` to the live stack. (5 classes, 149 functions)
+- [docpipe.extraction.runner](docpipe.extraction.runner.md): Wires the pure harvest loop of `pipeline.py` to the live stack. (5 classes, 150 functions)
 - [docpipe.extraction.scheduler](docpipe.extraction.scheduler.md): One queue for every model request of a run, served oldest document first. (8 classes, 6 functions)
 - [docpipe.extraction.schema](docpipe.extraction.schema.md): Builds a JSON Schema for the harvest, the stamp and the trace. (7 functions)
 - [docpipe.extraction.scratch](docpipe.extraction.scratch.md): Where a column of one's own lives, and why its harvest stays there. (1 function)
@@ -346,14 +346,14 @@ is for and what it hands to what; this is the reference.
 - [profiles.scenarios.config](profiles.scenarios.config.md): Constants for the scenarios profile.
 - [profiles.scenarios.extraction](profiles.scenarios.extraction.md): Extraction stage wiring: where the scenarios spec lives, and the list that is only closed once a document is named. (6 functions)
 - [profiles.scenarios.front](profiles.scenarios.front.md): What a publication says of itself, and which reading of it goes first (owner decisions 2026-11-05). (6 functions)
-- [profiles.scenarios.kg](profiles.scenarios.kg.md): The bricks only the scenarios profile's graph needs. (31 functions)
+- [profiles.scenarios.kg](profiles.scenarios.kg.md): The bricks only the scenarios profile's graph needs. (32 functions)
 - [profiles.scenarios.known](profiles.scenarios.known.md): What the OEKG already holds, so that the graph calls a node the OEKG has by the OEKG's own IRI (owner decision 2026-11-24, on the OEKG's review of 2026-11-23, point 4: "Aber immer alle Autoren Vergleiche etc. (18 functions)
 - [profiles.scenarios.oekg_api](profiles.scenarios.oekg_api.md): What the OEKG scenario-bundle API would be asked, and what it would answer. (1 class, 16 functions)
 - [profiles.scenarios.profile](profiles.scenarios.profile.md): Scenario literature: publications on climate and energy scenarios.
 - [profiles.scenarios.rules](profiles.scenarios.rules.md): The rules this profile's own code follows beyond the core's (`docpipe/rules.py`).
 - [profiles.scenarios.source](profiles.scenarios.source.md): Where the scenarios corpus comes from: pdf_index.json, the crawl over the publications of the corpus. (1 class, 5 functions)
 - [profiles.scenarios.store](profiles.scenarios.store.md): The project's own table: publication metadata. (2 functions)
-- [profiles.scenarios.vocabulary](profiles.scenarios.vocabulary.md): This profile's half of the ontology snapshot. (21 functions)
+- [profiles.scenarios.vocabulary](profiles.scenarios.vocabulary.md): This profile's half of the ontology snapshot. (22 functions)
 
 ## scripts
 

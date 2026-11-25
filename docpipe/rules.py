@@ -543,10 +543,12 @@ RULES = (
        title="Unreached share that fails a document"),
     _r("least_answer_tokens", "flow", "Asking again and giving up", "whole",
        "The fewest tokens a request must leave for its answer in the model's "
-       "window. With less room the request is not sent and counts as an "
-       "answer that was cut off. A larger number refuses requests with long "
-       "prompts sooner. A smaller number sends them and risks a cut-off "
-       "answer.",
+       "window where it asks for this many or more. With less room the "
+       "request is not sent and counts as an answer that was cut off. A "
+       "request that asks for a shorter answer is sent where the window "
+       "leaves the room it asks for. A larger number refuses requests with "
+       "long prompts sooner. A smaller number sends them and risks a "
+       "cut-off answer.",
        least=1, where="runner.py",
        title="Least room left for an answer"),
     # -- flow: reading a document again ---------------------------------------

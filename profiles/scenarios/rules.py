@@ -81,8 +81,9 @@ RULES = (
          title="Values the catalogue fills in"),
     rule("catalogue_adds", "flow", "Catalogue of publications", "texts",
          "The values of a publication the catalogue adds beside the ones the "
-         "publication prints, where a DOI of the publication found its "
-         "record: the institutions of its authors as organisations, each "
+         "publication prints, from the record that is taken for it, the one "
+         "its title finds where no DOI finds one: the institutions of its "
+         "authors as organisations, each "
          "with the catalogue's number of the institution and its ROR. The "
          "step that asks which names are one organisation then shows them "
          "among the printed names, and a group of names goes by the "
