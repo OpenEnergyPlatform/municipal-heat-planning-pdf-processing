@@ -166,6 +166,9 @@ For a server of one's own this is `openai.OpenAI(**kwargs)` and nothing
 else, as each stage built it before. For a hosted provider it is that
 provider's adapter behind the endpoint's gate (see `governor`).
 
+Clients asked for at the same moment are built one after the other, each
+after the libraries in `BUILT_FROM` are imported whole.
+
 A run that replays a cassette gets its player and no client at all; a
 run that records one gets its client with the recorder around it (see
 `cassette`). Neither is set in a run that names no cassette.
