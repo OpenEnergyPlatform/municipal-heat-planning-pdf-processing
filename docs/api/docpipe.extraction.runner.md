@@ -1045,8 +1045,9 @@ square of `image_token_side_px` pixels.
 def least_answer_tokens() -> int
 ```
 
-Less room than this for the answer and the request is not sent
-(rule `least_answer_tokens`).
+The room the window has to leave for an answer that asks for this
+much or more; with less the request is not sent (rule
+`least_answer_tokens`, `least_room`).
 
 ### set_model_len
 
@@ -1114,19 +1115,30 @@ def answer_room(system: str, conversation: list, wanted: int) -> int
 
 max_tokens for this request: *wanted*, or what the window leaves.
 
+### least_room
+
+```python
+def least_room(wanted: int) -> int
+```
+
+The least room the window has to leave for a request to be sent: the
+answer it asks for, or `least_answer_tokens` where it asks for more.
+
 ### request_room
 
 ```python
-def request_room(system: str, conversation: list, wanted: int,
-                 whole: bool = False) -> Optional[int]
+def request_room(system: str, conversation: list,
+                 wanted: int) -> Optional[int]
 ```
 
-max_tokens a request may ask, None where the room is less than
-`least_answer_tokens`: such a request is not sent and counts as an
-answer that was cut off. The room is the answer that is asked for, or,
-with *whole*, what the window leaves, however short the answer asked for
-is (a search sentence of 300 tokens is sent where the window holds 512
-more).
+max_tokens a request may ask, None where the window does not leave
+its answer the least room (`least_room`): such a request is not sent
+and counts as an answer that was cut off, which its caller divides
+where what it shows can be divided (rule `split_cut_off`). How short
+the answer asked for is never keeps a request from being sent (owner
+decision 2026-11-25: every request is sent; a check of 256 tokens was
+counted and never sent, and its find fell away as if the model had
+said no).
 
 ### request_wanted
 
@@ -1475,7 +1487,7 @@ connections than requests in flight. Made once, with the first client.
 
 ```python
 def asked_again(system: str, conversation: list, said, correction: str,
-                cause: str, wanted: int, *, whole: bool = False,
+                cause: str, wanted: int, *,
                 anew: Optional[list] = None) -> list
 ```
 

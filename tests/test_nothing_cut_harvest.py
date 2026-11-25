@@ -266,7 +266,7 @@ def reply_of(text, finish="stop"):
 def test_a_retry_shows_the_whole_reply_once_with_the_place_of_the_error(
         monkeypatch):
     monkeypatch.setattr(runner, "request_room",
-                        lambda system, conversation, wanted, whole=False: 100)
+                        lambda system, conversation, wanted: 100)
     text = '{"a": "' + "w" * 3000 + '", "b": ,}'
     cause, said = runner._reply_fault(reply_of(text), 100)
     assert cause == "syntax"
@@ -302,7 +302,7 @@ def test_the_stages_that_read_a_reply_show_it_whole_too():
 
 
 def test_a_retry_that_does_not_fit_the_window_starts_anew(monkeypatch):
-    def fits(system, conversation, wanted, whole=False):
+    def fits(system, conversation, wanted):
         size = sum(len(str(m["content"])) for m in conversation)
         return 100 if size < 500 else None
     monkeypatch.setattr(runner, "request_room", fits)

@@ -140,6 +140,34 @@ def printed_region(row: dict, where: Optional[str] = None) -> Optional[str]:
     return raw
 
 
+def own_region_addresses(name) -> set:
+    """The addresses this graph gives a study region the list does not
+    carry, formed from the name the document prints for it as the blocks
+    `region` of the drawing form them: the graph's base, the folder and the
+    key of the block's setting `unlisted` (the preset's where the drawing
+    names none), the name folded as the graph folds a name
+    (`graph.Document.fold` and `mint`). What a refresh knows this graph's
+    own earlier writing in the OEKG by (`vocabulary.own_region`)."""
+    from docpipe.extraction import graphkit
+    drawn = graphfile.get_map("scenarios")
+    base = graphfile.get("base", "scenarios") or ""
+    folded = graphkit.normalise(str(name), drawn.get("legal_forms") or "")
+    places = [(arrow["brick"].get("settings") or {}).get("unlisted") or {}
+              for arrow in drawn.get("arrows") or ()
+              if isinstance(arrow.get("brick"), dict)
+              and arrow["brick"].get("preset") == "region"]
+    if not places:
+        places = [one["block"]["settings"]["unlisted"] for one in PRESETS
+                  if one["name"] == "region"]
+    out = set()
+    for place in places:
+        folder = place.get("folder", "region")
+        out.add((f"{base}{folder}/" if folder else base) + graphkit.mint_uuid(
+            graphkit.base_namespace(base), place.get("key", "studyregion"),
+            folded))
+    return out
+
+
 def region_members(value, groups: dict) -> list:
     """The OEKG regions a region answer stands for: a country is itself, a
     group its members, an out: entry none."""

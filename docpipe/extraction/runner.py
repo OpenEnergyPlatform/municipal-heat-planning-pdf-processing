@@ -1837,7 +1837,7 @@ def document_anchor(spec: Spec, context: Optional[dict] = None,
     def written(parameter, failures, conversation, system):
         wanted = request_wanted("phrase")
         for attempt in failures.attempts():
-            limit = request_room(system, conversation, wanted, whole=True)
+            limit = request_room(system, conversation, wanted)
             if limit is None:
                 break
             started = time.time()
@@ -1868,7 +1868,7 @@ def document_anchor(spec: Spec, context: Optional[dict] = None,
                 if rules.get("retry_shows_reply"):
                     conversation[:] = asked_again(
                         system, conversation, reply.message.content,
-                        correction, cause, wanted, whole=True)
+                        correction, cause, wanted)
             except Exception as exc:
                 log.warning("phrase %s attempt %d failed: %s",
                             parameter.uri, attempt, exc)
@@ -1918,8 +1918,9 @@ def image_tokens() -> int:
 
 
 def least_answer_tokens() -> int:
-    """Less room than this for the answer and the request is not sent
-    (rule `least_answer_tokens`)."""
+    """The room the window has to leave for an answer that asks for this
+    much or more; with less the request is not sent (rule
+    `least_answer_tokens`, `least_room`)."""
     return rules.get("least_answer_tokens")
 
 
@@ -2084,17 +2085,24 @@ def answer_room(system: str, conversation: list, wanted: int) -> int:
                - prompt_tokens(system, conversation))
 
 
-def request_room(system: str, conversation: list, wanted: int,
-                 whole: bool = False) -> Optional[int]:
-    """max_tokens a request may ask, None where the room is less than
-    `least_answer_tokens`: such a request is not sent and counts as an
-    answer that was cut off. The room is the answer that is asked for, or,
-    with *whole*, what the window leaves, however short the answer asked for
-    is (a search sentence of 300 tokens is sent where the window holds 512
-    more)."""
+def least_room(wanted: int) -> int:
+    """The least room the window has to leave for a request to be sent: the
+    answer it asks for, or `least_answer_tokens` where it asks for more."""
+    return max(1, min(int(wanted), least_answer_tokens()))
+
+
+def request_room(system: str, conversation: list,
+                 wanted: int) -> Optional[int]:
+    """max_tokens a request may ask, None where the window does not leave
+    its answer the least room (`least_room`): such a request is not sent
+    and counts as an answer that was cut off, which its caller divides
+    where what it shows can be divided (rule `split_cut_off`). How short
+    the answer asked for is never keeps a request from being sent (owner
+    decision 2026-11-25: every request is sent; a check of 256 tokens was
+    counted and never sent, and its find fell away as if the model had
+    said no)."""
     limit = answer_room(system, conversation, wanted)
-    room = answer_room(system, conversation, 1 << 30) if whole else limit
-    return None if room < least_answer_tokens() else limit
+    return None if limit < least_room(wanted) else limit
 
 
 def request_wanted(kind: str) -> int:
@@ -2980,7 +2988,7 @@ def _lacking(answer, shape: Optional[dict]) -> Optional[str]:
 
 
 def asked_again(system: str, conversation: list, said, correction: str,
-                cause: str, wanted: int, *, whole: bool = False,
+                cause: str, wanted: int, *,
                 anew: Optional[list] = None) -> list:
     """The conversation of the next attempt after a reply that could not be
     read: *conversation*, the reply as it was (all of it), and what was
@@ -2993,7 +3001,7 @@ def asked_again(system: str, conversation: list, said, correction: str,
     longer = [*conversation,
               {"role": "assistant", "content": said or ""},
               {"role": "user", "content": correction}]
-    if request_room(system, longer, wanted, whole) is not None:
+    if request_room(system, longer, wanted) is not None:
         return longer
     return reply_reading.with_note(
         list(conversation if anew is None else anew),
@@ -3453,7 +3461,8 @@ def make_review_asker(image_root: Optional[Path] = None) -> Callable:
             if limit is None:
                 log.warning("   review: the prompt leaves less than %d "
                             "answer token(s) in a window of %d -- not sent",
-                            least_answer_tokens(), model_window())
+                            least_room(request_wanted("review")),
+                            model_window())
                 break
             started = time.time()
             try:
@@ -3630,7 +3639,8 @@ def make_node_check_asker() -> Callable:
             if limit is None:
                 log.warning("   node check: the prompt leaves less than %d "
                             "answer token(s) in a window of %d -- not sent",
-                            least_answer_tokens(), model_window())
+                            least_room(request_wanted("node_check")),
+                            model_window())
                 break
             started = time.time()
             try:

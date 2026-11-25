@@ -64,10 +64,25 @@ The snapshot: the lists of the closure and the regions of
 def load(path: Path = VOCABULARY_PATH) -> dict
 ```
 
+### own_region
+
+```python
+def own_region(iri: str, labels) -> bool
+```
+
+Whether the region *iri* of the OEKG is one this graph wrote itself,
+in a harvest the OEKG has loaded since: its address is the one the graph
+forms from one of its labels (`kg.own_region_addresses`), which no
+region of the OEKG's own has. What the run wrote itself is no entry of
+the list (owner decision 2026-11-25: the wordings of an earlier harvest,
+"these regions", "Rest", whole sentences, came back as 114 regions
+beside the 249 of the OEKG; as an earlier bundle is not compared with,
+`known.own`).
+
 ### merge_regions
 
 ```python
-def merge_regions(rows: list, aliases: dict) -> dict
+def merge_regions(rows: list, aliases: dict, own=None) -> dict
 ```
 
 {region IRI: labels} from the live rows and the hand-kept spellings.
@@ -76,7 +91,9 @@ The OEKG decides which regions exist. region_aliases.json keeps the
 spellings a document writes that the graph does not carry (both "Cabo
 Verde" and "Cape Verde", say); they come first, in
 their order, and a live label they lack is appended. A region with no
-label from either side cannot be offered to the model and raises.
+label from either side cannot be offered to the model and raises. A
+region *own(iri, labels)* says this graph wrote itself is left out
+(`own_region`).
 
 ### region_names
 

@@ -1592,6 +1592,16 @@ the run at that point, before the first request. A hosted API (its tokenizer is
 its own) and a recorded run (nothing is sent) keep the old estimate, characters
 divided by `PROMPT_CHARS_PER_TOKEN`, estimated high.
 
+Every request is sent, however short the answer its step asks for. It is not
+sent only where the window does not leave its answer the least room
+(`runner.least_room`): the answer it asks for, or the rule
+`least_answer_tokens` (512) where it asks for more. Such a request counts as an
+answer that was cut off, which its caller divides where what it shows can be
+divided (rule `split_cut_off`). This holds for
+the checks that a find speaks about the value (256 tokens), the search sentence
+(300) and the assignment of a number no question took (256) as for the rest
+(owner decision 2026-11-25).
+
 The estimate ran short on tables of figures, where every digit is a token of
 its own: requests went out one token over the window and were refused. On
 vLLM before 0.28 a refused request that carried a crop also broke the server's
@@ -1937,10 +1947,12 @@ outcome. scenarios looks up title, DOI, year and authors (see the profile): what
 pages do not print and, where a DOI the publication carries itself finds the
 record (the one the corpus index holds, or one read on a front page), what the
 graph rule `catalogue_first_fields` names whatever they print (owner decisions
-2026-11-24). Where such a DOI found the record, the fields of the profile rule
-`catalogue_adds` (scenarios: `study_organisation`) get the record's values beside
-the printed ones, once, each with what the catalogue says it is
-(`catalogue.institution`); the outcome of the step names them under `added`. A key to the record is always a row about this publication, never a
+2026-11-24). From the record that is taken, the one such a DOI finds or else
+the one the title finds, the fields of the profile rule `catalogue_adds`
+(scenarios: `study_organisation`) get the record's values beside the printed
+ones, once (not again where a record has given a value), each with what the
+catalogue says it is (`catalogue.institution`); the outcome of the step names
+them under `added` (owner decision 2026-11-25). A key to the record is always a row about this publication, never a
 DOI read for a work it cites. Such a row is built like a computed one: its quote and its
 passage are the read value it was looked up with, the record stands beside it
 (`catalogue`), and the flag `catalogue` makes it a D. A looked-up row is about

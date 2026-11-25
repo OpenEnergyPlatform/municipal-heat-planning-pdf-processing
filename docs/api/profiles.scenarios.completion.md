@@ -273,7 +273,8 @@ authors from its catalogue record, and give the fields of the graph rule
 `catalogue_first_fields` from it whatever the front pages print, where
 a DOI of the publication finds it (the one the corpus index holds, or
 one read on a front page); an author so given carries who the catalogue
-says it is (`people_of`). There too it adds the values of the fields
+says it is (`people_of`). From the record that is taken, the one the
+title finds where no DOI finds one, it adds the values of the fields
 of the rule `catalogue_adds` beside the ones the publication prints:
 the institutions of its authors, each with which institution the
 catalogue says it is (`institutions_of`). *catalogue_doi* is the DOI
