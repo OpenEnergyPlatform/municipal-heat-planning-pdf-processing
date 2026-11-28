@@ -117,8 +117,8 @@ RULES = (
        "character are used, and this is no check of its own. Add a pair when "
        "a PDF prints a character that the model retypes differently. Empty: "
        "no characters are treated as the same.",
-       empty=True,
-       where="verify.py (flat)",
+       empty=True, stages=(4,),
+       where="verify.py (flat), corrections.py (locate)",
        title="Characters counted as the same"),
     # -- spec: numbers and years ----------------------------------------------
     _r("decimal_mark", "spec", "Numbers and years", "choice",

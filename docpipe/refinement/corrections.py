@@ -14,7 +14,16 @@ model half-remembered would otherwise rewrite a sentence nobody asked
 it to touch, or match in two places and change the wrong one. Nothing
 here is applied on trust. The text to find must be present, exactly
 once, in the section as the model received it, the only text it can
-honestly be quoting. Where two corrections cover the same passage,
+honestly be quoting. Present as it reads, not byte for byte (`locate`):
+a quote may differ from the text in whitespace, in a word broken at the
+end of a line ("environ- mental", "struc- ture", a soft hyphen) and in
+the characters the rule same_characters makes one (the typographic quote
+marks and dashes the harvest compares its quotes by), never in a letter,
+a digit or the order of either, and whitespace between two digits parts
+two numbers. Replayed on the 36,337 corrections of the scenarios run of
+2026-11-27, 1,000 of the 6,154 refused ones stood in their section as
+it reads, most of them a word broken at a line end, quoted with its
+line break or broken one letter off. Where two corrections cover the same passage,
 the longer one wins and the other is reported as overlapping. An
 edit may not add, drop or alter a [pN_tblM] or [pN_imgM] placeholder.
 The edits together may not remove more than the rule
@@ -62,22 +71,98 @@ class CorrectionReport:
         return not self.rejected
 
 
-_WS_RE = re.compile(r"\s+")
-
-
 def _placeholders(text: str) -> list:
     return PLACEHOLDER_RE.findall(text or "")
 
 
-def _loose_hits(text: str, find: str) -> int:
-    """How often *find* occurs when runs of whitespace are treated as equal.
+# The characters a hyphen is printed as.
+_HYPHENS = "-‐‑"
 
-    Purely diagnostic. A model that retypes a quote tends to normalise double
-    spaces and line breaks on the way, and a literal lookup then misses a
-    passage that is plainly there. Counting those separately is what tells us
-    whether the refusals are a quoting habit or an invention.
-    """
-    return _WS_RE.sub(" ", text).count(_WS_RE.sub(" ", find))
+
+def _same() -> dict:
+    """The characters that are one character, as the harvest compares its
+    quotes by them (rule same_characters: the typographic quote marks and
+    dashes, the narrow spaces, the soft hyphen that is none)."""
+    return {ord(key): value
+            for key, value in rules.get("same_characters").items()
+            if len(key) == 1}
+
+
+def _reading(text: str) -> tuple:
+    """(form, places): *text* as a quote of it reads, and for each character
+    of the form the index in *text* of the character it stands for.
+
+    A character reads as the one the rule same_characters makes it (a soft
+    hyphen as none). A hyphen between two letters, with or without
+    whitespace beside it, is a word broken at the end of a line or a word
+    joined by it, and the quote names the same place with or without it.
+    Whitespace is not read, but between two digits, where it parts two
+    numbers. Letters, digits and every other character are read as they
+    are, in their order."""
+    same = _same()
+    chars = [(one, i) for i, ch in enumerate(text)
+             for one in ch.translate(same)]
+
+    def beside(k: int, step: int) -> str:
+        k += step
+        while 0 <= k < len(chars) and chars[k][0].isspace():
+            k += step
+        return chars[k][0] if 0 <= k < len(chars) else ""
+
+    kept = [(ch, i) for k, (ch, i) in enumerate(chars)
+            if not (ch in _HYPHENS and beside(k, -1).isalpha()
+                    and beside(k, 1).isalpha())]
+    form: list = []
+    places: list = []
+    k = 0
+    while k < len(kept):
+        ch, i = kept[k]
+        if not ch.isspace():
+            form.append(ch)
+            places.append(i)
+            k += 1
+            continue
+        end = k
+        while end < len(kept) and kept[end][0].isspace():
+            end += 1
+        if form and form[-1].isdigit() and end < len(kept) \
+                and kept[end][0].isdigit():
+            form.append(" ")
+            places.append(i)
+        k = end
+    return "".join(form), places
+
+
+def locate(text: str, find: str) -> list:
+    """The (start, end) spans of *text* where the quote *find* stands, each
+    once: as it is written, else as it reads (`_reading`). A quote that
+    begins or ends with whitespace takes the text's whitespace there with
+    it. Empty where it stands nowhere."""
+    if not isinstance(text, str) or not isinstance(find, str) or not find:
+        return []
+    spans = []
+    at = text.find(find)
+    while at >= 0:
+        spans.append((at, at + len(find)))
+        at = text.find(find, at + len(find))
+    if spans:
+        return spans
+    form, places = _reading(text)
+    wanted, _ = _reading(find)
+    if not wanted:
+        return []
+    at = form.find(wanted)
+    while at >= 0:
+        start, end = places[at], places[at + len(wanted) - 1] + 1
+        if find[0].isspace():
+            while start > 0 and text[start - 1].isspace():
+                start -= 1
+        if find[-1].isspace():
+            while end < len(text) and text[end].isspace():
+                end += 1
+        spans.append((start, end))
+        at = form.find(wanted, at + len(wanted))
+    return spans
 
 
 def apply_corrections(original: str, edits) -> tuple:
@@ -107,34 +192,29 @@ def apply_corrections(original: str, edits) -> tuple:
             report.rejected.append((find, "replace is not text"))
             continue
 
-        hits = original.count(find)
-        if hits == 0:
-            # The model quoted something the section does not contain. Say WHY,
-            # not just that: a miss that a whitespace-insensitive search would
-            # have found is a quoting habit and calls for a tolerant match; a
-            # miss that stays missing is invention and calls for a better prompt
-            # or a better model. Diagnosis only — the loose match is counted,
-            # never applied.
-            loose = _loose_hits(original, find)
-            detail = ("whitespace-only miss" if loose == 1 else
-                      f"whitespace-only miss but {loose} loose hits" if loose > 1
-                      else "absent even loosely")
-            report.rejected.append((find, f"not found in the section, {detail}"))
+        spans = locate(original, find)
+        if not spans:
+            # The model quoted something the section does not contain, not
+            # even as it reads (`locate`): an invention, or a place it
+            # misremembered.
+            report.rejected.append(
+                (find, "not found in the section, absent even loosely"))
             continue
-        if hits > 1:
-            report.rejected.append((find, f"ambiguous, {hits} occurrences"))
+        if len(spans) > 1:
+            report.rejected.append((find, f"ambiguous, {len(spans)} occurrences"))
             continue
 
-        lost = set(_placeholders(find)) - set(_placeholders(replace))
-        gained = set(_placeholders(replace)) - set(_placeholders(find))
+        start, end = spans[0]
+        quoted = original[start:end]
+        lost = set(_placeholders(quoted)) - set(_placeholders(replace))
+        gained = set(_placeholders(replace)) - set(_placeholders(quoted))
         if lost or gained:
             report.rejected.append(
                 (find, f"touches placeholders (lost {sorted(lost)}, "
                        f"added {sorted(gained)})"))
             continue
 
-        start = original.index(find)
-        located.append((start, start + len(find), find, replace))
+        located.append((start, end, find, replace))
 
     # Longest first, so that when two corrections cover the same sentence the
     # one that quoted more of it survives. Its "replace" is that whole passage

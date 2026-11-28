@@ -263,7 +263,7 @@ is for and what it hands to what; this is the reference.
 
 - [docpipe.refinement.\_\_main\_\_](docpipe.refinement.__main__.md): Allow execution via: python -m docpipe.refinement
 - [docpipe.refinement.config](docpipe.refinement.config.md): Configuration and system prompt for the text-refinement module. (11 functions)
-- [docpipe.refinement.corrections](docpipe.refinement.corrections.md): Applies a model's edit list to a section and refuses the edits that do not hold up. (1 class, 1 function)
+- [docpipe.refinement.corrections](docpipe.refinement.corrections.md): Applies a model's edit list to a section and refuses the edits that do not hold up. (1 class, 2 functions)
 - [docpipe.refinement.pipeline](docpipe.refinement.pipeline.md): Orchestrates the textrefinement stage. (5 functions)
 - [docpipe.refinement.refine](docpipe.refinement.refine.md): Runs Stage 4, the LLM-based refinement of Stage 3 sections. (2 classes, 3 functions)
 - [docpipe.refinement.replies](docpipe.refinement.replies.md): The reply each refinement request asks for, as a JSON schema. (1 function)

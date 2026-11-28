@@ -17,7 +17,16 @@ model half-remembered would otherwise rewrite a sentence nobody asked
 it to touch, or match in two places and change the wrong one. Nothing
 here is applied on trust. The text to find must be present, exactly
 once, in the section as the model received it, the only text it can
-honestly be quoting. Where two corrections cover the same passage,
+honestly be quoting. Present as it reads, not byte for byte (`locate`):
+a quote may differ from the text in whitespace, in a word broken at the
+end of a line ("environ- mental", "struc- ture", a soft hyphen) and in
+the characters the rule same_characters makes one (the typographic quote
+marks and dashes the harvest compares its quotes by), never in a letter,
+a digit or the order of either, and whitespace between two digits parts
+two numbers. Replayed on the 36,337 corrections of the scenarios run of
+2026-11-27, 1,000 of the 6,154 refused ones stood in their section as
+it reads, most of them a word broken at a line end, quoted with its
+line break or broken one letter off. Where two corrections cover the same passage,
 the longer one wins and the other is reported as overlapping. An
 edit may not add, drop or alter a [pN_tblM] or [pN_imgM] placeholder.
 The edits together may not remove more than the rule
@@ -60,6 +69,17 @@ def ok(self) -> bool
 ```
 
 ## Functions
+
+### locate
+
+```python
+def locate(text: str, find: str) -> list
+```
+
+The (start, end) spans of *text* where the quote *find* stands, each
+once: as it is written, else as it reads (`_reading`). A quote that
+begins or ends with whitespace takes the text's whitespace there with
+it. Empty where it stands nowhere.
 
 ### apply_corrections
 

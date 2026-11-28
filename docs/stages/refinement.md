@@ -324,6 +324,28 @@ the reply supplies (a title, a caption, an edit list) is applied on top.
 it (see Failure modes for what gets one refused); a rejected edit is
 dropped and logged, the original passage kept.
 
+`corrections.locate` finds the quoted text as it reads: whitespace, a
+word broken at the end of a line (a hyphen or soft hyphen followed by
+whitespace, also broken one letter off, so "struct- ure" finds "struc-
+ture"), a hyphen between two letters, and the typographic form of quote
+marks and dashes do not count. Letters, digits and other characters must
+be equal and in the same order; whitespace between two digits counts,
+since it parts two numbers. The text must still stand exactly once, else
+the edit is refused as ambiguous. An edit goes to the section of the
+window whose text it quotes: the section its reply named first, else the
+one other section of the window where the text stands once. An edit that
+quotes only a title or a caption is no text correction, because the reply
+gives titles and captions in their own fields; it is logged once per
+section at INFO and not counted as refused. An edit that quotes only the
+section before the window, which the request shows read-only as context,
+stays refused, and the log says so. In the request each section's `index`
+stands first, before its text, as the prompt's example shows; when it
+stood after the text, 994 of 36,337 corrections of one scenarios run
+named another section than the one they quoted. Replaying those 36,337
+corrections: 30,183 were applied before; the rule above applies 1,000 more
+as they read and 838 more in another section of the window, and 1,006 that
+quote a title or a caption are no longer reported as refused.
+
 ### Reattaching page provenance
 
 `_thread_provenance` restores `segments`, and from them `pages`, onto the
@@ -542,7 +564,7 @@ with no previous section available (a document's first window) is kept
 rather than dropped.
 
 In edit mode, an edit is refused, original text kept, when its quoted
-text is absent, occurs more than once, touches a placeholder, or the
+text is absent even as it reads (see Materialising an edit-mode reply), occurs more than once, touches a placeholder, or the
 edits together shrink the section by more than `corrections_max_shrink`. A
 section whose `segments` no longer reproduce its `content` is left
 oversized rather than split at a guessed position; a split reply still
@@ -613,8 +635,8 @@ and `split.py` import from it; `corrections.py` reads its
 rule `corrections_max_shrink` and keeps its placeholder pattern itself.
 
 `corrections.py` holds `apply_corrections`, checking one section's
-find-and-replace edits against the text the model was given: a single,
-exact match per edit, placeholders intact, `corrections_max_shrink` held on the whole
+find-and-replace edits against the text the model was given: a single
+match per edit, found as it reads by `locate`, placeholders intact, `corrections_max_shrink` held on the whole
 list. Called from `refine.py`'s `_materialise_corrections` in edit mode.
 
 `split.py` cuts a section over `section_max_words` at segment boundaries:
@@ -776,7 +798,16 @@ model half-remembered would otherwise rewrite a sentence nobody asked
 it to touch, or match in two places and change the wrong one. Nothing
 here is applied on trust. The text to find must be present, exactly
 once, in the section as the model received it, the only text it can
-honestly be quoting. Where two corrections cover the same passage,
+honestly be quoting. Present as it reads, not byte for byte (`locate`):
+a quote may differ from the text in whitespace, in a word broken at the
+end of a line ("environ- mental", "struc- ture", a soft hyphen) and in
+the characters the rule same_characters makes one (the typographic quote
+marks and dashes the harvest compares its quotes by), never in a letter,
+a digit or the order of either, and whitespace between two digits parts
+two numbers. Replayed on the 36,337 corrections of the scenarios run of
+2026-11-27, 1,000 of the 6,154 refused ones stood in their section as
+it reads, most of them a word broken at a line end, quoted with its
+line break or broken one letter off. Where two corrections cover the same passage,
 the longer one wins and the other is reported as overlapping. An
 edit may not add, drop or alter a [pN_tblM] or [pN_imgM] placeholder.
 The edits together may not remove more than the rule
