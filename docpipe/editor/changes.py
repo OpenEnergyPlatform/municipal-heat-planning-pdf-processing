@@ -61,7 +61,8 @@ def effect_of(path: str, answer, documents: Callable[[], Optional[int]],
     "stages": the stages whose next rebuild takes it}. *read_by(rule)* is
     (whether the documents read from now on read the rule, the stages that
     read it): a rule of a stage is read by its stage, a rule of another
-    tab by the harvest and by every stage whose code reads it too."""
+    tab by the harvest, and each by whatever else its code reads it in
+    (`Rule.stages`, `Rule.harvest`)."""
     if path not in HARVEST_SAVES and path not in APPLIES:
         return None
     if not _written(path, answer):

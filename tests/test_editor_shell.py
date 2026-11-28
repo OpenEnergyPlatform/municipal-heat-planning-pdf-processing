@@ -185,8 +185,9 @@ def test_the_server_adds_the_effect_to_a_real_save_in_one_place(served):
     status, got = rules_save(
         app, profile, refine_max_attempts=values["refine_max_attempts"] + 1)
     assert (status, got["saved"]) == (200, True), got
+    # stage 6 asks as often as stage 4 does (owner request 2026-11-28)
     assert got["effect"] == {"harvest": False, "documents": None,
-                             "stages": [4]}
+                             "stages": [4, 6]}
     status, got = rules_save(
         app, profile, quote_min_chars=values["quote_min_chars"] + 1)
     assert got["saved"] and got["effect"] == {
@@ -196,6 +197,18 @@ def test_the_server_adds_the_effect_to_a_real_save_in_one_place(served):
     status, got = rules_save(app, profile, sentence_marks=".!")
     assert got["saved"] and got["effect"] == {
         "harvest": True, "documents": 3, "stages": [3, 4]}
+    # the harvest is named where its code reads the rule, not by the tab:
+    # the context sentence is stage 6's alone, the picture size is read by
+    # the search of the harvest too (owner request 2026-11-28)
+    status, got = rules_save(
+        app, profile, context_sentence=not values["context_sentence"])
+    assert got["saved"] and got["effect"] == {
+        "harvest": False, "documents": None, "stages": [6]}
+    status, got = rules_save(
+        app, profile,
+        embed_picture_max_pixels=values["embed_picture_max_pixels"] + 1)
+    assert got["saved"] and got["effect"] == {
+        "harvest": True, "documents": 3, "stages": [6]}
 
 
 def test_a_refused_real_save_carries_no_effect(served):

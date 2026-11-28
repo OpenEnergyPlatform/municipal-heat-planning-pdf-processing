@@ -33,7 +33,8 @@ RULES: tuple = (
        "original text. A larger value gives the model more tries and costs "
        "more time on a bad window. A request the server refuses (4xx) is "
        "never repeated." + _AGAIN,
-       least=1, most=20, where="refine.py (_call_llm, _make_splitter, "
+       least=1, most=20, stages=(6,),
+       where="refine.py (_call_llm, _make_splitter, "
        "_backoff), chunking/context.py (make_ask)",
        title="Attempts per refinement request"),
     _r("refine_window_sections", "whole",

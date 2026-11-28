@@ -33,9 +33,22 @@ def stages_reading(one) -> list
 ```
 
 The stages that read the rule *one*: for a rule of the tab "stages"
-the stage whose group it stands in, and every stage its `stages` name,
-whose code reads it too (owner request 2026-11-28: stage 3 reads the
-sentence rules of the flow).
+the stage whose group it stands in, and for a rule of any tab every
+stage its `stages` name, whose code reads it too (owner request
+2026-11-28: stage 3 reads the sentence rules of the flow, stage 6 the
+attempts of stage 4).
+
+### harvest_reads
+
+```python
+def harvest_reads(one) -> bool
+```
+
+Whether the documents read from now on read the rule *one*: what
+the rule says (`harvest`), else by its tab, a rule of the tab "stages"
+no and any other yes (owner request 2026-11-28: the context sentence
+is read by stage 6 alone, the picture size by the search of the
+harvest too).
 
 ### prompts_of
 

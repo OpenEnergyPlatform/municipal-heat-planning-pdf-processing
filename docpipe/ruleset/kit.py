@@ -46,10 +46,16 @@ class Rule:
                                     # (`step_kind`): a value at one of them
                                     # is a value of its own there
     stages: tuple = ()              # the stages before the harvest whose
-                                    # code reads a rule of another tab too
-                                    # (1 to 6): a change takes effect there
+                                    # code reads it besides the stage of
+                                    # its group, for a rule of any tab (1
+                                    # to 6): a change takes effect there
                                     # when that stage runs again (owner
                                     # request 2026-11-28)
+    harvest: Optional[bool] = None  # whether the documents read from now
+                                    # on read it, where its code says
+                                    # otherwise than its tab: None, a rule
+                                    # of the tab "stages" no and any other
+                                    # yes (owner request 2026-11-28)
     machine: bool = False           # a value of the machine (a server's
                                     # address, a path): never in a file of
                                     # the repo, set at the start or in the
