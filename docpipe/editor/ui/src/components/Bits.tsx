@@ -29,6 +29,10 @@ export function Diff({ text }: { text: string | string[] }) {
 
 export const K = ({ children }: { children: ReactNode }) => <Code className="dp-key">{children}</Code>;
 
+/* a name in words with its key in brackets, where a list of options or a tooltip takes no markup (owner decision
+   2026-11-27, point 9); *name* is in the page's language already, a key without a name stands alone */
+export const namedText = (name: string | null | undefined, k: string): string => (name ? `${name} (${k})` : k);
+
 /* a setting by its name in words, its key small beside it (owner request 2026-11-19, A5); a setting the server gives
    no name shows its key alone */
 export function Named({ title, k, size = 'sm' }: { title?: string | null; k: string; size?: string }) {

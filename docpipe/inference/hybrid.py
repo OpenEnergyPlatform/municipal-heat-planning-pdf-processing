@@ -70,9 +70,14 @@ def current_documents(conn: sqlite3.Connection) -> Optional[set]:
 
 def dense_corpus(conn: sqlite3.Connection, global_index, embedding_types,
                  query_vec, top_k: int, *, exclude: Optional[set] = None,
-                 content_fetcher: Optional[Callable] = None) -> list:
+                 content_fetcher: Optional[Callable] = None,
+                 overfetch: float = OVERFETCH,
+                 max_fetch: int = MAX_FETCH) -> list:
     """The best passages of the whole corpus by meaning, as content dicts
-    with their score, best first, one per passage."""
+    with their score, best first, one per passage. *overfetch* and
+    *max_fetch* are the factor over top_k and the cap of what the index is
+    asked for (settings of the chat's search step)."""
+    max_fetch = max(1, int(max_fetch))
     fetch = content_fetcher or db.fetch_owner_content
     wanted = set(embedding_types)
     current = current_documents(conn)
@@ -80,7 +85,7 @@ def dense_corpus(conn: sqlite3.Connection, global_index, embedding_types,
     if not total or not wanted or top_k <= 0:
         return []
     query = np.asarray(query_vec, dtype="float32").reshape(1, -1)
-    asked = min(total, MAX_FETCH, max(top_k * OVERFETCH, top_k))
+    asked = min(total, max_fetch, max(int(top_k * overfetch), top_k))
     hits: list = []
     while True:
         scores, ids = global_index.search(query, asked)
@@ -119,20 +124,22 @@ def dense_corpus(conn: sqlite3.Connection, global_index, embedding_types,
                                       place_of.get(best_id.get(owner))))
             if len(hits) == top_k:
                 break
-        if len(hits) >= top_k or asked >= min(total, MAX_FETCH):
+        if len(hits) >= top_k or asked >= min(total, max_fetch):
             return hits
-        asked = min(total, MAX_FETCH, asked * 4)
+        asked = min(total, max_fetch, asked * 4)
 
 
-def fuse(rankings: list) -> list:
+def fuse(rankings: list, k: float = RRF_K) -> list:
     """[(key, score)] best first, from several rankings of keys. A key's
-    score is the sum of 1 / (RRF_K + rank) over the rankings that hold it;
-    equal scores keep the order of the first ranking that held them."""
+    score is the sum of 1 / (k + rank) over the rankings that hold it (k is
+    RRF_K unless given); equal scores keep the order of the first ranking
+    that held them."""
+    k = max(0.0, float(k))
     scores: dict = {}
     first: dict = {}
     for order, ranking in enumerate(rankings):
         for rank, key in enumerate(ranking, 1):
-            scores[key] = scores.get(key, 0.0) + 1.0 / (RRF_K + rank)
+            scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank)
             first.setdefault(key, (order, rank))
     return sorted(scores.items(), key=lambda item: (-item[1], first[item[0]]))
 
@@ -142,8 +149,12 @@ def retrieve(conn: sqlite3.Connection, global_index, id_to_pos: dict,
              top_k: int, *, text: Optional[str] = None,
              lexical_index: Optional[sqlite3.Connection] = None,
              exclude: Optional[set] = None,
-             content_fetcher: Optional[Callable] = None) -> list:
-    """The passages to answer from, best first.
+             content_fetcher: Optional[Callable] = None,
+             fuse_k: float = RRF_K, overfetch: float = OVERFETCH,
+             max_fetch: int = MAX_FETCH) -> list:
+    """The passages to answer from, best first. *fuse_k*, *overfetch* and
+    *max_fetch* are how the two searches are mixed and how much more than
+    top_k is fetched (the settings of the chat's search step).
 
     *document_id* None searches the whole corpus. *text* is what the word
     index is asked; without it, or without *lexical_index*, the result is
@@ -154,7 +165,8 @@ def retrieve(conn: sqlite3.Connection, global_index, id_to_pos: dict,
     fetch = content_fetcher or db.fetch_owner_content
     if document_id is None:
         dense = dense_corpus(conn, global_index, embedding_types, query_vec,
-                             top_k, exclude=exclude, content_fetcher=fetch)
+                             top_k, exclude=exclude, content_fetcher=fetch,
+                             overfetch=overfetch, max_fetch=max_fetch)
     else:
         more = {"content_fetcher": content_fetcher} if content_fetcher else {}
         dense = faiss_store.retrieve(
@@ -165,9 +177,10 @@ def retrieve(conn: sqlite3.Connection, global_index, id_to_pos: dict,
     # More than top_k are asked for, as of the vectors: what was examined
     # before and what an older version of a document says is taken out
     # afterwards, and would otherwise use up the places.
-    found = lexical.search(lexical_index, text, document=document_id,
-                           kinds=kinds_of(embedding_types),
-                           limit=top_k * OVERFETCH + len(exclude or ()))
+    found = lexical.search(
+        lexical_index, text, document=document_id,
+        kinds=kinds_of(embedding_types),
+        limit=max(top_k, int(top_k * overfetch)) + len(exclude or ()))
     current = current_documents(conn) if document_id is None else None
     worded = [(kind, owner) for kind, owner, document in found
               if not (exclude and (kind, owner) in exclude)
@@ -177,7 +190,7 @@ def retrieve(conn: sqlite3.Connection, global_index, id_to_pos: dict,
     by_owner = {(hit["owner_kind"], hit["owner_id"]): hit for hit in dense}
     dense_order = list(by_owner)
     merged = []
-    for owner, score in fuse([dense_order, worded]):
+    for owner, score in fuse([dense_order, worded], fuse_k):
         hit = by_owner.get(owner)
         if hit is None:
             content = fetch(conn, *owner)

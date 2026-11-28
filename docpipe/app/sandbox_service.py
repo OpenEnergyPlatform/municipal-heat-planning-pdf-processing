@@ -12,9 +12,12 @@ token; it must not be exposed directly.
 
     POST /run   Authorization: Bearer <KWP_SANDBOX_TOKEN>
        body: {"code": "<python>", "context": {"var": <json-value>, ...},
-              "timeout": <int>}
+              "timeout": <seconds>}
        ->   {"ok": bool, "stdout": str, "stderr": str,
-             "exit_code": int|null, "error": str|null}
+             "exit_code": int|null, "error": str|null,
+             "timeout_s": <seconds the run got>}
+       The run gets the `timeout` asked for, else KWP_SANDBOX_TIMEOUT, and
+       never more than KWP_SANDBOX_MAX_TIMEOUT.
     GET  /health -> {"ok": true}    (no auth; readiness probe)
 
 `context` entries are injected as pre-defined variables (JSON-decoded)
@@ -115,9 +118,26 @@ def _preamble(context: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def applied_timeout(asked) -> int:
+    """The seconds a run gets: what the client asked for (its rule
+    `code_timeout_s`), else this service's default, and never more than its
+    own maximum, which stays the operator's."""
+    try:
+        asked = float(asked)
+    except (TypeError, ValueError):
+        asked = 0
+    return max(1, min(int(asked) if asked >= 1 else DEFAULT_TIMEOUT,
+                      MAX_TIMEOUT))
+
+
 def run_code(code: str, context: dict | None, timeout: int) -> dict:
+    """The run, with the limit it was given (`timeout_s`) in the answer."""
+    timeout = applied_timeout(timeout)
+    return {**_run(code, context, timeout), "timeout_s": timeout}
+
+
+def _run(code: str, context: dict | None, timeout: int) -> dict:
     full = _preamble(context or {}) + (code or "")
-    timeout = max(1, min(int(timeout or DEFAULT_TIMEOUT), MAX_TIMEOUT))
     with _LOCK:
         try:
             with PooledSandboxSession(pool_manager=POOL) as session:
@@ -170,7 +190,8 @@ class Handler(BaseHTTPRequestHandler):
         code = payload.get("code", "")
         if not isinstance(code, str) or not code.strip():
             return self._send(400, {"error": "missing code"})
-        self._send(200, run_code(code, payload.get("context"), payload.get("timeout", DEFAULT_TIMEOUT)))
+        self._send(200, run_code(code, payload.get("context"),
+                                 payload.get("timeout")))
 
     def log_message(self, *args):
         pass  # quiet

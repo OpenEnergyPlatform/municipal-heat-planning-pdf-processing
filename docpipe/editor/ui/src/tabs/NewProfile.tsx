@@ -2,11 +2,12 @@
    brings, or a copy of a profile the installation finds; the addresses of an ontology, shapes and a graph, which the
    server fetches before it writes anything; a draft of its spec from those shapes or from the small shape docpipe brings.
    It says what was written and what the draft still lacks, and switches to the new profile. Nothing is deleted here. */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ActionIcon, Alert, Box, Button, Code, Group, Modal, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
 import { errText, post } from '../lib/api';
-import { t } from '../lib/i18n';
+import { t, tr } from '../lib/i18n';
+import { reasonOf, type Reason } from '../lib/newprofile';
 import { Store, useStore, type PageState } from '../lib/nav';
 
 const ADDRESS = 'https://…'; // i18n-ignore: what an address starts with
@@ -14,6 +15,18 @@ const ADDRESS = 'https://…'; // i18n-ignore: what an address starts with
 /* asked from the head's choice of the profile ("New profile …"): opens the dialog */
 const asked = new Store(0);
 export const askNewProfile = () => asked.set(asked.get() + 1);
+
+/* why the button waits, in words; what the dialog can know before the server is asked */
+function reasonText(r: Reason): string {
+  switch (r) {
+    case 'name_empty': return t('Enter a name.');
+    case 'name_pattern': return t('The name may hold only lower-case letters, digits and _, and must start with a letter.');
+    case 'name_taken': return t('A profile with this name exists already.');
+    case 'copy_unknown': return t('Choose the profile to copy.');
+    case 'address_form': return t('An address starts with http:// or https://.');
+    case 'shapes_address': return t('A draft from the shapes needs the address of the shapes: enter it above or choose another draft.');
+  }
+}
 
 interface Made { profile: string; written: string[]; missing: string[]; fetched: string[]; switch: boolean }
 
@@ -31,14 +44,17 @@ export function NewProfile({ st, onSwitch }: { st: PageState; onSwitch: (name: s
   const wanted = useStore(asked);
   useEffect(() => { if (wanted) setOpen(true); }, [wanted]);
   const close = () => { setOpen(false); setMade(null); setError(null); };
+  const reason = reasonOf({ name, names, start, from, draft: start === 'empty' ? draft : 'none', addresses: addr });
+  const fetching = Object.values(addr).some(a => a.trim());
   const make = async () => {
+    if (reason || busy) return;
     setBusy(true); setError(null);
     try {
       const r = await post<Made>('/api/profile/new', {
         name: name.trim(), start, from: start === 'copy' ? from : null, addresses: addr, draft: start === 'empty' ? draft : 'none',
       });
       setMade(r);
-    } catch (e) { setError(e instanceof Error ? e.message : errText(e)); }
+    } catch (e) { setError(tr(e instanceof Error ? e.message : errText(e))); }
     setBusy(false);
   };
   return (
@@ -67,8 +83,9 @@ export function NewProfile({ st, onSwitch }: { st: PageState; onSwitch: (name: s
             </Group>
           </Stack>
         ) : (
-          <Stack gap="sm">
+          <Stack gap="sm" component="form" onSubmit={(e: FormEvent) => { e.preventDefault(); void make(); }}>
             <TextInput label={t('Name')} description={t('Lower-case letters, digits and _, starting with a letter.')} value={name}
+              error={name.trim() && (reason === 'name_pattern' || reason === 'name_taken') ? reasonText(reason) : undefined}
               onChange={e => setName(e.currentTarget.value)} data-autofocus />
             <SegmentedControl value={start} onChange={v => setStart(v as 'empty' | 'copy')}
               data={[{ value: 'empty', label: t('Empty') }, { value: 'copy', label: t('Copy of …') }]} />
@@ -89,9 +106,12 @@ export function NewProfile({ st, onSwitch }: { st: PageState; onSwitch: (name: s
                 data={[{ value: 'shapes', label: t('From the shapes at the address') }, { value: 'bundled', label: t('From the small shape docpipe brings (title, author, date, …)') }, { value: 'none', label: t('None') }]} />
             ) : null}
             {error ? <Alert color="red">{error}</Alert> : null}
-            <Group justify="flex-end">
-              <Button variant="default" onClick={close}>{t('Cancel')}</Button>
-              <Button loading={busy} disabled={!name.trim()} onClick={() => void make()}>{t('Make the profile')}</Button>
+            <Group justify="flex-end" wrap="nowrap">
+              {busy
+                ? <Text size="sm" c="dimmed" style={{ flex: 1 }}>{fetching ? t('Fetching the addresses, then writing the files …') : t('Writing the files …')}</Text>
+                : reason ? <Text size="sm" c="dimmed" style={{ flex: 1 }}>{reasonText(reason)}</Text> : null}
+              <Button type="button" variant="default" onClick={close}>{t('Cancel')}</Button>
+              <Button type="submit" loading={busy} disabled={!!reason}>{t('Make the profile')}</Button>
             </Group>
           </Stack>
         )}

@@ -61,6 +61,11 @@ def _rows(report, uri: str) -> list:
             and isinstance(row.get("value"), str) and row["value"].strip()]
 
 
+def _rows_of(report, fields) -> list:
+    """The rows of the *fields* with a value in words, field after field."""
+    return [row for uri in fields for row in _rows(report, uri)]
+
+
 def _line(row: dict) -> str:
     """The line a row was read in, on one line."""
     return " ".join(str(row.get("quote") or "").split())
@@ -97,13 +102,15 @@ def _again(under: str) -> Callable:
 
 # -- the name and the short name of a scenario --------------------------------
 
-def name_forms(report, spec) -> list:
+def name_forms(report, spec, fields=None) -> list:
     """One question for each scenario the publication prints under more
     than one form: which form is its name and which its short name. The
-    forms are the values of the scenario's name the rows read, each with
-    the line it was first read in."""
+    forms are the values of the scenario's name the rows read (the fields
+    the step reads, `LABEL` where it names none), each with the line it was
+    first read in."""
     out = []
-    for scenario, rows in _by_scenario(_rows(report, LABEL)).items():
+    for scenario, rows in _by_scenario(
+            _rows_of(report, fields or (LABEL,))).items():
         forms = _distinct(rows)
         if len(forms) < 2:
             continue
@@ -136,13 +143,15 @@ def name_forms(report, spec) -> list:
 
 # -- the description of a scenario --------------------------------------------
 
-def description(report, spec) -> list:
+def description(report, spec, fields=None) -> list:
     """One question for each scenario more than one sentence was read as
     the description of: which of them says what the scenario assumes. A
     sentence read for several scenarios is offered for each of them, and
-    chosen for each by itself."""
+    chosen for each by itself. The sentences are the values of the fields
+    the step reads, `ABSTRACT` where it names none."""
     out = []
-    for scenario, rows in _by_scenario(_rows(report, ABSTRACT)).items():
+    for scenario, rows in _by_scenario(
+            _rows_of(report, fields or (ABSTRACT,))).items():
         sentences = _distinct(rows)
         if len(sentences) < 2:
             continue
@@ -171,12 +180,13 @@ def description(report, spec) -> list:
 
 # -- whether the words of a region outside the list name a place --------------
 
-def region_place(report, spec) -> list:
+def region_place(report, spec, fields=None) -> list:
     """One question for each wording a region outside the list was read
     with (`kg.UNLISTED_REGION`): whether the words name a place. Asked once
-    for a wording, whatever rows carry it."""
+    for a wording, whatever rows carry it. The regions are the values of
+    the fields the step reads, `REGION` where it names none."""
     from profiles.scenarios import kg
-    rows = [row for row in _rows(report, REGION)
+    rows = [row for row in _rows_of(report, fields or (REGION,))
             if row.get("value_uri") in kg.UNLISTED_REGION
             and str(row.get("value_raw") or "").strip()]
     out = []
@@ -205,16 +215,16 @@ def catalogued(row: dict) -> bool:
     return isinstance(row.get("catalogue"), dict)
 
 
-def same_names(report, spec) -> list:
-    """One question for each field of `NAMED` the publication gives more
-    than one name of: which of the names are one organisation (one funder).
+def same_names(report, spec, fields=None) -> list:
+    """One question for each field the step reads (`NAMED` where it names
+    none) the publication gives more than one name of: which of the names are one organisation (one funder).
     The names are those the catalogue gave, then those the rows read, each
     once; a read name with its line. The rows of the names of one thing go
     by one name afterwards (`value_same`): the catalogue's where one of
     them is the catalogue's, else the first read."""
     from docpipe.extraction.addressed import field_shown
     out = []
-    for uri in NAMED:
+    for uri in fields or NAMED:
         field = getattr(spec, "by_uri", {}).get(uri)
         rows = _rows(report, uri)
         printed = dict(_distinct([row for row in rows
@@ -260,6 +270,13 @@ def same_names(report, spec) -> list:
     return out
 
 
-# {the preset of a step: the questions it asks of a document}
+# {the preset of a step: the questions it asks of a document}; a step's
+# setting `fields` is handed to the function as `fields`, and the step's
+# default of it is the module's constant above (`FIELDS`).
 QUESTIONS = {"name_forms": name_forms, "description": description,
              "region_place": region_place, "same_names": same_names}
+
+# The fields each step reads where its setting `fields` says nothing else
+# (setting of the presets in `blocks.py`, several separated by commas).
+FIELDS = {"name_forms": LABEL, "description": ABSTRACT,
+          "region_place": REGION, "same_names": ", ".join(NAMED)}

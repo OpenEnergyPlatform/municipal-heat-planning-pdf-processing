@@ -45,6 +45,9 @@ from dataclasses import dataclass, field, replace
 from typing import Optional
 
 from .. import rules
+# Where a sentence ends is defined once (`sentences.py`).
+from ..sentences import ends as _sentence_ends  # noqa: F401
+from ..sentences import ends_abbreviated  # noqa: F401
 from .pipeline import Source
 from .verify import flat
 
@@ -79,26 +82,6 @@ def letters_others() -> tuple:
 NUMBER_LINE = "number"
 
 
-def _abbreviation_ends() -> tuple:
-    """The abbreviations whose point ends no sentence (rule
-    `abbreviations`, both languages, case folded), longest first, matched
-    at the end of the case folded text before a break."""
-    return rules.derived("units.abbreviations", lambda: tuple(sorted(
-        {flat(a).casefold() for a in rules.get("abbreviations")}, key=len,
-        reverse=True)))
-
-
-def _sentence_end():
-    """A mark that ends a sentence (rule `sentence_marks`) with what closes
-    it, a space, and what may begin the next one (a list mark of the rule
-    `bullet_marks` may stand before it)."""
-    return rules.derived("units.sentence_end", lambda: re.compile(
-        r"(?<=[" + re.escape(rules.get("sentence_marks")) + r"])"
-        r"([\"'”“»)\]]*)\s+(?=[\"'„“«(\["
-        + re.escape(rules.get("bullet_marks")) + r"\-–]?"
-        r"[A-ZÄÖÜ0-9])"))
-
-
 def _bullet():
     """Where a list item a transcription runs into the text before it
     begins (rule `bullet_marks`), None where the rule `split_bullets` says
@@ -109,18 +92,6 @@ def _bullet():
             return None
         return re.compile(r"\s+(?=[" + re.escape(marks) + r"]\s)")
     return rules.derived("units.bullet", made)
-
-
-def _ordinal():
-    """An ordinal or a numbered heading before a point: "3." "12." ends
-    nothing (rule `ordinal_max_digits` digits at most), None where the rule
-    `split_ordinals` says such a point ends a sentence like any other."""
-    def made():
-        if rules.get("split_ordinals"):
-            return None
-        return re.compile(r"(?:^|\s)\d{1,%d}\.$"
-                          % rules.get("ordinal_max_digits"))
-    return rules.derived("units.ordinal", made)
 
 
 # A line of a Markdown table and the rule under its head.
@@ -135,33 +106,10 @@ _ADDRESS = re.compile(r"^\s*([A-Z])?\s*(\d+)(?:\.(\d+))?"
                       r"(?:\s*[-–]\s*([A-Z])?\s*(\d+))?\s*$")
 
 
-def ends_abbreviated(text: str, after: str = "") -> bool:
-    """Does *text* end with an abbreviation or an ordinal, whose point ends
-    no sentence? *after* is what follows the break, which completes an
-    abbreviation of two parts ("z." and "B."). Case does not count."""
-    tail = flat(text).casefold()
-    ordinal = _ordinal()
-    if ordinal is not None and ordinal.search(tail):
-        return True
-    word = flat(after).casefold().split(" ", 1)[0] if after else ""
-    for abbreviation in _abbreviation_ends():
-        whole = tail
-        if word and " " in abbreviation \
-                and abbreviation.rsplit(" ", 1)[1] == word:
-            # The break stands inside it: its first part ends *text*.
-            whole = f"{tail} {word}"
-        if whole.endswith(abbreviation):
-            before = whole[:-len(abbreviation)]
-            if not before or not before[-1].isalnum():
-                return True
-    return False
-
-
 def sentences_of(text: str) -> list:
     """*text* cut at its line ends, then at its sentence ends and before a
     list item it runs on into: every piece a line, none empty."""
     out: list = []
-    ahead = rules.get("abbreviation_lookahead_chars")
     for line in (text or "").splitlines():
         if not line.strip():
             continue
@@ -169,10 +117,7 @@ def sentences_of(text: str) -> list:
         for item in (bullet.split(line.strip()) if bullet is not None
                      else [line.strip()]):
             start = 0
-            for match in _sentence_end().finditer(item):
-                if ends_abbreviated(item[start:match.start()],
-                                    item[match.end():match.end() + ahead]):
-                    continue
+            for match in _sentence_ends(item):
                 end = match.start() + len(match.group(1))
                 piece = item[start:end].strip()
                 if piece:

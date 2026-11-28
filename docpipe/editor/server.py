@@ -77,9 +77,9 @@ from ..profile import available_profiles
 from . import chatpage
 from . import flow as flow_view
 from . import flowtry
-from . import (datafiles, graphpage, measured, phrases, prompts,
+from . import (changes, datafiles, graphpage, measured, phrases, prompts,
                rulespage, sourcespage, specs, staged, stagespage, start,
-               trying)
+               statsview, trying)
 from . import requests as recorded
 
 LOG = logging.getLogger(__name__)
@@ -316,6 +316,16 @@ class App:
             return None
         return done.stdout if done.returncode == 0 else None
 
+    def _git_bytes(self, *args: str) -> Optional[bytes]:
+        """Like `_git`, the bytes as git wrote them (no newline is
+        changed); None where git refuses."""
+        try:
+            done = subprocess.run(["git", "-C", str(self.root), *args],
+                                  capture_output=True, timeout=GIT_TIMEOUT)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return done.stdout if done.returncode == 0 else None
+
     def _spec_entries(self) -> Optional[dict]:
         """The entries the profile's spec adds to a condition's open
         properties (its value types, the built-in ones among them), None
@@ -376,6 +386,7 @@ class App:
             "/api/spec/copy": ("POST", self._copy),
             "/api/spec/remove": ("POST", self._remove),
             "/api/terms": ("GET", self._terms),
+            "/api/stats": ("GET", self._stats),
             "/api/generate": ("POST", self._generate),
             "/api/prompts": ("GET", self._prompts),
             "/api/prompt": ("GET", self._prompt),
@@ -389,6 +400,7 @@ class App:
             "/api/requests": ("GET", self._requests),
             "/api/request/preview": ("POST", self._request_preview),
             "/api/request/try": ("POST", self._request_try),
+            "/api/request/try/stop": ("POST", self._request_try_stop),
             "/api/flow": ("GET", self._flow),
             "/api/flow/check": ("POST", self._flow_check),
             "/api/flow/save": ("POST", self._flow_save),
@@ -402,10 +414,12 @@ class App:
             "/api/chat": ("GET", self._chat),
             "/api/chat/check": ("POST", self._chat_check),
             "/api/chat/save": ("POST", self._chat_save),
+            "/api/chat/template": ("POST", self._chat_template),
             "/api/chat/try": ("POST", self._chat_try),
             "/api/rules": ("GET", self._rules),
             "/api/rules/check": ("POST", self._rules_check),
             "/api/rules/save": ("POST", self._rules_save),
+            "/api/rules/measured": ("POST", self._rules_measured),
             "/api/machine/save": ("POST", self._machine_save),
             "/api/sources": ("GET", self._sources),
             "/api/sources/check": ("POST", self._sources_check),
@@ -426,6 +440,9 @@ class App:
             "/api/graph/preview": ("POST", self._graph_preview),
             "/api/graph/try_block": ("POST", self._graph_try_block),
             "/api/graph/python": ("POST", self._graph_python),
+            "/api/graph/probe/cancel": ("POST", self._graph_probe_cancel),
+            "/api/changes": ("GET", self._changes),
+            "/api/changes/revert": ("POST", self._changes_revert),
         }
         if path not in routes:
             raise _Refusal(404, f"no such endpoint: {path}")
@@ -441,7 +458,32 @@ class App:
         with conditions.added(self._spec_entries()):
             answer = handler(query, body)
         # a handler that answers with another status gives (status, object)
-        return answer if isinstance(answer, tuple) else (200, answer)
+        status, said = answer if isinstance(answer, tuple) else (200, answer)
+        if wanted == "POST":
+            said = changes.with_effect(path, said, self._harvest_documents,
+                                       self._stage_of_rule)
+        return status, said
+
+    def _harvest_documents(self) -> Optional[int]:
+        """How many documents the harvest of the page holds (the count the
+        head shows), None where it has none."""
+        if self.harvest is None:
+            return None
+        try:
+            return len(self.files.stamps(self.harvest))
+        except OSError:
+            return None
+
+    def _stage_of_rule(self, name) -> Optional[int]:
+        """The stage a rule belongs to where it is a rule of a stage, else
+        None."""
+        one = rule_files.registry(self.profile).get(name)
+        if one is None or one.tab != "stages":
+            return None
+        for stage in stagespage.STAGES:
+            if stagespage.group_of(stage) == one.group:
+                return stage["n"]
+        return None
 
     # -- endpoints --
 
@@ -800,6 +842,11 @@ class App:
                      "and the folders of the documents hold no request log "
                      "of stage 4 or 5, so there is no request to show.")
 
+    def _stats(self, query, body) -> dict:
+        """The newest statistics file of the harvest folder, reduced to
+        what the Spec tab shows (owner request 2026-11-27, point 6)."""
+        return statsview.newest(self.harvest, self.files)
+
     def _prompts(self, query, body) -> dict:
         found = self.traces.names()
         note = self._no_trace()
@@ -813,12 +860,15 @@ class App:
             # request logs (owner request 2026-11-19, A3)
             "stages": list(prompts.STAGE_REQUESTS),
             "modules": list(phrase_files.MODULES),
-            "try": {key: value for key, value in trying.settings().items()
-                    if key not in SECRET_SETTINGS},
+            "try": {**{key: value for key, value
+                       in trying.settings().items()
+                       if key not in SECRET_SETTINGS},
+                    "limit": trying.limit_of(self.profile)},
             # where a request of the visuals (stage 5) is tried
-            "try_vision": {key: value for key, value
-                           in trying.settings("vlm").items()
-                           if key not in SECRET_SETTINGS},
+            "try_vision": {**{key: value for key, value
+                              in trying.settings("vlm").items()
+                              if key not in SECRET_SETTINGS},
+                           "limit": trying.limit_of(self.profile)},
             "traces": found, "traces_note": note}
 
     def _prompt(self, query, body) -> dict:
@@ -1045,11 +1095,33 @@ class App:
         own = chatflow.path_of(self.profile)
         return own, (self.files.read(own) if own.is_file() else None)
 
+    def _chat_templates_file(self) -> tuple:
+        """(the profile's own file of templates of the chat, its bytes or
+        None where it has none), every file of the templates' line checked
+        by the guard before it is read."""
+        from ..inference import chatflow
+        for _name, path in chatflow.templates_line(self.profile):
+            self.files.checked(path)
+        own = chatflow.templates_path(self.profile)
+        return own, (self.files.read(own) if own.is_file() else None)
+
     def _chat(self, query, body) -> dict:
         own, raw = self._chat_file()
+        _templates, templates_raw = self._chat_templates_file()
         db = self._corpus_db()
-        return {**chatpage.view(self.profile, raw, self.shown),
+        return {**chatpage.view(self.profile, raw, self.shown, templates_raw),
                 "db": str(db) if db else None}
+
+    def _chat_template(self, query, body) -> dict:
+        """Keeps a group of steps of the drawing as a template of the
+        profile's own library (`chatpage.save_template`)."""
+        own, raw = self._chat_templates_file()
+        report, written = chatpage.save_template(
+            self.profile, raw, body.get("base"), self.shown(own),
+            body.get("template"))
+        if written is not None:
+            self.files.write(own, written)
+        return report
 
     def _chat_check(self, query, body) -> dict:
         own, raw = self._chat_file()
@@ -1091,12 +1163,12 @@ class App:
             if db is None:
                 raise _Refusal(400, "no corpus database: try the example "
                                     "plan, or give \"db\"")
-            pages = body.get("pages")
-            sources = flowtry.sources_of(
-                db, int(document), tuple(pages) if isinstance(
-                    pages, list) and len(pages) == 2 else None)
-            label = next((one["title"] for one in flowtry.documents(db)
-                          if one["id"] == int(document)), str(document))
+            try:
+                sources = flowtry.sources_of(db, int(document),
+                                             body.get("pages"))
+            except flowtry.Refused as exc:
+                raise _Refusal(400, str(exc))
+            label = flowtry.title_of(db, int(document))
         try:
             return chatpage.try_turn(
                 self.profile, tree, sources,
@@ -1116,8 +1188,8 @@ class App:
         """The documents of the corpus database a try can read, None where
         the page knows no database."""
         db = self._corpus_db()
-        return {"db": str(db) if db else None,
-                "documents": flowtry.documents(db) if db else []}
+        found = flowtry.documents(db, str(query.get("q") or "")) if db else []
+        return {"db": str(db) if db else None, "documents": found}
 
     def _flow_try(self, query, body) -> dict:
         """The drawing on the page tried on one document with made-up
@@ -1137,20 +1209,19 @@ class App:
         spec = runner_map.load_spec(specs.parse(
             self.files.read(self.spec_path)))
         document = body.get("document")
-        if document is None:
-            sources = flowtry.example_sources(spec)
-        else:
-            db = self._corpus_db(body)
-            if db is None:
-                raise _Refusal(400, "no corpus database: try the example "
-                                    "plan, or give \"db\"")
-            pages = body.get("pages")
-            sources = flowtry.sources_of(
-                db, int(document), tuple(pages) if isinstance(
-                    pages, list) and len(pages) == 2 else None)
+        db = None
         try:
+            if document is None:
+                sources = flowtry.example_sources(spec)
+            else:
+                db = self._corpus_db(body)
+                if db is None:
+                    raise _Refusal(400, "no corpus database: try the "
+                                        "example plan, or give \"db\"")
+                sources = flowtry.sources_of(db, int(document),
+                                             body.get("pages"))
             return flowtry.run(self.profile, spec, tree, numbers, sources,
-                               body.get("mode") or "nothing")
+                               body.get("mode") or "nothing", db_path=db)
         except flowtry.Refused as exc:
             raise _Refusal(400, str(exc))
 
@@ -1208,8 +1279,26 @@ class App:
             raise _Refusal(400, f"tab must be one of "
                                 f"{', '.join(rule_files.TABS)}, not {tab!r}")
         own, raw = self._rules_file()
-        own_at = flow_view.own_at(flow_files.load(self.profile).tree)
-        return rulespage.view(self.profile, tab, raw, self.shown, own_at)
+        tree = flow_files.load(self.profile).tree
+        return rulespage.view(self.profile, tab, raw, self.shown,
+                              flow_view.own_at(tree),
+                              rulespage.steps_by_kind(tree))
+
+    def _rules_measured(self, query, body) -> dict:
+        """What the request logs of the harvest folder say about the rules
+        that have a counter (`measured.rules_say`), at the values in
+        `numbers` ({rule: value}) where a count is made against one; nothing
+        where the page has no harvest folder or it holds no log."""
+        numbers = body.get("numbers")
+        numbers = numbers if isinstance(numbers, dict) else {}
+        why = self._no_trace("harvest")
+        if why:
+            return {"harvest": self.harvest is not None, "why": why,
+                    "requests": 0, "says": {}}
+        found = measured.joined([self._facts(one["name"]) for one
+                                 in self.traces.names("harvest")])
+        return {"harvest": True, "why": None, "requests": found["requests"],
+                "says": measured.rules_say(found, numbers)}
 
     def _rules_check(self, query, body) -> dict:
         own, raw = self._rules_file()
@@ -1329,6 +1418,9 @@ class App:
         shown = datafiles.detail(self.profile, self._data_name(query),
                                  self.files.read)
         shown["path"] = self.shown(shown["path"])
+        if shown.get("view") == "schema":
+            shown["fetched_at"] = sourcespage.fetched_at(self.profile,
+                                                         self.cache)
         return shown
 
     def _data_check(self, query, body) -> dict:
@@ -1498,6 +1590,40 @@ class App:
             graphfile.reset()
         return report
 
+    def _graph_probe_cancel(self, query, body) -> dict:
+        """Ends the writing a "Test write" started, if one runs."""
+        return {"cancelled": graphpage.cancel()}
+
+    def _changes(self, query, body) -> dict:
+        """The files of the profile that differ from the last commit, each
+        with its diff (the head's badge opens this)."""
+        top = self._git("rev-parse", "--show-toplevel")
+        top = top.strip() if top else None
+        return {"files": changes.listing(
+            self._git, str(self.profile.package_dir), self._read_or_none,
+            top)}
+
+    def _read_or_none(self, path) -> Optional[bytes]:
+        try:
+            return self.files.read(path)
+        except FileNotFoundError:
+            return None
+
+    def _changes_revert(self, query, body) -> tuple:
+        """The committed bytes of one changed file put back, through the
+        guarded write and only where the file is as the list showed it."""
+        top = self._git("rev-parse", "--show-toplevel")
+        if not top:
+            raise _Refusal(400, "the folder is not in a git repository")
+        done = changes.revert(
+            self._git, self._git_bytes, self.files.write, self._read_or_none,
+            top.strip(), str(self.profile.package_dir), body.get("file"),
+            body.get("base"))
+        if done[1].get("saved"):
+            rule_files.reset()
+            graphfile.reset()
+        return done
+
     def _graph_probe(self, query, body) -> dict:
         if self.harvest is None:
             raise _Refusal(400, "the page was started without a harvest "
@@ -1512,6 +1638,8 @@ class App:
                                    stamp=time.strftime("%Y%m%d-%H%M%S"))
         except graphfile.GraphError as exc:
             raise _Refusal(400, str(exc))
+        except graphpage.Cancelled:
+            return {"cancelled": True}
         except (RuntimeError, subprocess.SubprocessError) as exc:
             raise _Refusal(502, str(exc))
 
@@ -1524,19 +1652,24 @@ class App:
         every = trace.requests
         scope = list(range(len(every)))
         wanted = query.get("prompt")
+        # the step that asked each request tells which prompt it belongs to
+        asking = prompts.owners_of(self.profile)
         if wanted:
             if wanted not in {one["id"] for one
                               in prompts.listing(self.profile)}:
                 raise _Refusal(404, f"no such prompt: {wanted!r}")
             scope = [i for i in scope
-                     if prompts.concerns(wanted, every[i])]
+                     if prompts.concerns(wanted, every[i], asking)]
         kind, field = query.get("kind"), query.get("field")
         carries, text = query.get("carries"), query.get("text")
+        step = query.get("step")
         matching = [i for i in scope
                     if recorded.keep(every[i],
                                      kinds=[kind] if kind else (),
                                      fields=[field] if field else (),
-                                     contains=[text] if text else ())
+                                     contains=[text] if text else (),
+                                     steps=[step] if step else (),
+                                     asking=asking)
                     and (not carries or carries in trace.carried(i))]
         rows = []
         for i in matching[offset:offset + limit]:
@@ -1545,15 +1678,19 @@ class App:
                 "kind", "asked", "parameter", "coordinate", "owner",
                 "value", "at", "attempt", "ms", "prompt_tokens",
                 "completion_tokens", "check", "page", "heading", "item")}
-            rows.append({"index": i, **row})
+            rows.append({"index": i, **row, "step": asking.step(request)})
         return {
             "trace": query.get("trace"),
             # which model Try sends these requests to (`trying.role_of`)
             "asks": trying.role_of(trace),
             "total": len(every), "matching": len(matching),
             "kinds": sorted({every[i]["kind"] for i in scope}),
+            "steps": recorded.steps_of(every, scope, asking),
             "fields": sorted({every[i]["parameter"] for i in scope
                               if every[i].get("parameter") is not None}),
+            "field_names": self._field_names(),
+            # how many requests one click on Try sends at most (a rule)
+            "try_limit": trying.limit_of(self.profile),
             "carried": sorted({name for i in scope
                                for name in trace.carried(i)}),
             "requests": rows}
@@ -1572,9 +1709,10 @@ class App:
         trace, index = self._request_of(body)
         edits = self._edits(body)
         request = trace.requests[index]
+        asking = prompts.owners_of(self.profile)
         return {
             "index": index, "kind": request["kind"],
-            "asked": request.get("asked"),
+            "asked": request.get("asked"), "step": asking.step(request),
             "notes": {key: request[key] for key in PREVIEW_NOTES
                       if key in request},
             "recorded": {
@@ -1590,7 +1728,7 @@ class App:
                         if staged.is_staged(request) else
                         prompts.preview(self.profile, request,
                                         trace.sent(index) or {}, edits,
-                                        self.files.read))}
+                                        self.files.read, asking))}
 
     def _request_try(self, query, body) -> dict:
         trace = self._trace(body)
@@ -1599,11 +1737,37 @@ class App:
                 or any(type(one) is not int for one in indexes):
             raise _Refusal(400, "\"indexes\" is a list of whole numbers")
         edits = self._edits(body)
+        # a try the page can stop between two requests: it names it
+        name = body.get("run")
+        flag = (trying.begin(name)
+                if isinstance(name, str) and name else None)
         try:
             return trying.run(self.profile, trace, indexes, edits,
-                              self.files.read, read_bytes=self.files.read)
+                              self.files.read, read_bytes=self.files.read,
+                              stopped=flag)
         except trying.Refused as exc:
             raise _Refusal(400, str(exc)) from None
+        finally:
+            if flag is not None:
+                trying.end(name)
+
+    def _request_try_stop(self, query, body) -> dict:
+        """Ask the try the page named to end after the request it is
+        sending."""
+        name = body.get("run") if isinstance(body, dict) else None
+        if not isinstance(name, str) or not name:
+            raise _Refusal(400, "\"run\" names the try to stop")
+        return {"stopped": trying.stop(name)}
+
+    def _field_names(self) -> dict:
+        """{field uri: its name} of the profile's spec, {} where it has
+        none the page can read."""
+        path = self.spec_path or self.draft_path
+        try:
+            data = specs.parse(self.files.read(path)) if path else None
+        except (OSError, ValueError):
+            return {}
+        return recorded.field_names(data)
 
 
 # -- HTTP ----------------------------------------------------------------------

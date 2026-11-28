@@ -258,9 +258,14 @@ RULES: tuple = (
          title="Search for a unit"),
     # -- flow: calculating ----------------------------------------------------
     rule("code_timeout_s", "flow", "Calculation", "number",
-         "The seconds the run waits for one calculation of the sandbox. A "
-         "larger number lets longer calculations finish; a smaller number "
-         "gives up on a slow one sooner.",
+         "The seconds one calculation may run in the sandbox. The run waits "
+         "this long for the answer, and the time of the rule "
+         "`code_answer_wait_s` more, since the sandbox answers only after "
+         "the code has run and it was cleared. A larger number lets longer "
+         "calculations finish; a smaller number gives up on a slow one "
+         "sooner. The sandbox service has a maximum of its own (30 seconds "
+         "unless its operator sets another) and runs for the smaller of the "
+         "two; where it cuts this number down, the log says so.",
          least=1, env="CODE_EXEC_TIMEOUT", decided="2026-11-03",
          steps=("compute",), where="inference/code_exec.py",
          title="Time limit of one calculation"),
@@ -272,6 +277,17 @@ RULES: tuple = (
          "(sandbox_failed) and the log says so.",
          least=0, steps=("compute",), where="inference/code_exec.py",
          title="Resends after a sandbox failure"),
+    rule("code_answer_wait_s", "flow", "Calculation", "number",
+         "How many seconds the run waits for the answer of the sandbox "
+         "beyond the time limit of the calculation. The sandbox answers "
+         "only after the code has run and it was cleared, which can take up "
+         "to 20 seconds more. Too small a number takes a calculation that "
+         "used its whole time for a sandbox that failed, and sends it "
+         "again; a larger number only waits longer for a sandbox that is "
+         "gone.",
+         least=0, decided="2026-11-27", steps=("compute",),
+         where="inference/code_exec.py",
+         title="Extra wait for the answer of the sandbox"),
     # -- flow: marking in the PDF ---------------------------------------------
     rule("locate_min_score", "flow", "Locating in the PDF", "number",
          "How closely a quote has to match the words of a page of the PDF "

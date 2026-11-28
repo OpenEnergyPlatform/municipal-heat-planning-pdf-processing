@@ -8,12 +8,12 @@ import {
 } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { LANGS, setLang, t, tn, useLang, type Lang } from './lib/i18n';
-import { IconAdjustments, IconFileText, IconGitBranch, IconMoon, IconSun } from '@tabler/icons-react';
+import { IconAdjustments, IconChecklist, IconFileText, IconGitBranch, IconMoon, IconSun } from '@tabler/icons-react';
 import {
   anyDirty, dirtyStore, loadState, openRules, RULE_TABS, runAction, setTab, stateStore, tabLabel, tabStore, useStore,
   type PageState, type TabName,
 } from './lib/nav';
-import { get, post } from './lib/api';
+import { get, isNetworkError, post } from './lib/api';
 import { askConfirm, showError } from './lib/dialogs';
 import { askNewProfile, NewProfile } from './tabs/NewProfile';
 import { SpecTab } from './tabs/SpecTab';
@@ -23,6 +23,9 @@ import { SourcesTab } from './tabs/SourcesTab';
 import { GraphTab } from './graph/GraphTab';
 import { RulesDrawer } from './tabs/RulesDrawer';
 import { StagesTab } from './tabs/StagesTab';
+import { LoadError } from './components/LoadError';
+import { TabHelp } from './components/TabHelp';
+import { ChangesDrawer, openChanges, ReviewDrawer, runReview } from './components/HeadDrawers';
 
 const PANES: Record<TabName, () => ReactNode> = {
   spec: () => <SpecTab />, prompts: () => <PromptsTab />, flow: () => <FlowTab />,
@@ -130,8 +133,8 @@ function Head() {
           </Tooltip>
         )}
         {st.changed && st.changed.length > 0 && (
-          <Tooltip label={<Box style={{ whiteSpace: 'pre' }}>{st.changed.join('\n')}</Box>}>
-            <Badge color="orange" variant="light" tt="none" style={{ flexShrink: 0 }}>{t('{n} uncommitted', { n: st.changed.length })}</Badge>
+          <Tooltip label={<Box style={{ whiteSpace: 'pre' }}>{st.changed.join('\n') + '\n' + t('Click to see what differs and to go back to the committed version.')}</Box>}>
+            <Badge component="button" type="button" color="orange" variant="light" tt="none" style={{ flexShrink: 0, cursor: 'pointer' }} onClick={openChanges}>{t('{n} uncommitted', { n: st.changed.length })}</Badge>
           </Tooltip>
         )}
       </Group>
@@ -146,6 +149,9 @@ function Head() {
       </Tabs>
       <Group gap="sm" wrap="nowrap">
         {unsaved ? <Badge color="orange" variant="filled" tt="none" size="lg" style={{ flexShrink: 0 }}>{t('Unsaved edits')}</Badge> : <Badge color="gray" variant="light" tt="none" size="lg" style={{ flexShrink: 0 }}>{t('All saved')}</Badge>}
+        <Tooltip label={t('Check of the whole profile: the profile check and the comparison with the last commit')}>
+          <ActionIcon variant="default" size="lg" aria-label={t('Check the whole profile')} onClick={() => void runReview()}><IconChecklist size={18} /></ActionIcon>
+        </Tooltip>
         {RULE_TABS.includes(tab) && (
           <Button variant="default" style={{ flexShrink: 0 }} leftSection={<IconAdjustments size={16} />} onClick={() => openRules(tab)}>{t('Rules')}</Button>
         )}
@@ -162,9 +168,10 @@ export function App() {
   const { tab, rules } = useStore(tabStore);
   const dirty = useStore(dirtyStore);
   const [seen, setSeen] = useState<Set<string>>(new Set(['spec']));
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ message: string; network: boolean } | null>(null);
+  const first = () => { setFailed(null); loadState().catch(e => { setFailed({ message: e.message, network: isNetworkError(e) }); showError(e); }); };
 
-  useEffect(() => { loadState().catch(e => { setFailed(e.message); showError(e); }); }, []);
+  useEffect(first, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setSeen(s => (s.has(tab) ? s : new Set([...s, tab]))); }, [tab]);
   useEffect(() => {
     document.title = (Object.values(dirty).some(Boolean) ? '* ' : '') + 'docpipe edit ' + (st ? st.profile : '');
@@ -185,7 +192,7 @@ export function App() {
   }, []);
 
   if (!st) {
-    return <Center h="100vh">{failed ? <Text c="red">{failed}</Text> : <Loader />}</Center>;
+    return <Center h="100vh">{failed ? <LoadError message={failed.message} network={failed.network} onRetry={first} /> : <Loader />}</Center>;
   }
   const tabs = (st.tabs || ['spec']) as TabName[];
   return (
@@ -193,10 +200,15 @@ export function App() {
       <AppShell.Header><Head /></AppShell.Header>
       <AppShell.Main className="dp-main">
         {tabs.filter(name => seen.has(name) && PANES[name]).map(name => (
-          <Box key={name} className="dp-pane" style={{ display: name === tab ? undefined : 'none' }} data-tab={name}>{PANES[name]()}</Box>
+          <Box key={name} className="dp-pane" style={{ display: name === tab ? undefined : 'none' }} data-tab={name}>
+            {name !== 'flow' && <TabHelp tab={name} />}{/* the Flow tab keeps its own HowTo */}
+            <Box style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>{PANES[name]()}</Box>
+          </Box>
         ))}
       </AppShell.Main>
       <RulesDrawer tab={rules} />
+      <ChangesDrawer />
+      <ReviewDrawer />
     </AppShell>
   );
 }

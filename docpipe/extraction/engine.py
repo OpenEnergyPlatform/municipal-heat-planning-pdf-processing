@@ -441,23 +441,20 @@ class Answer:
     refusal: str = "none"           # why a find of it was refused
 
 
-# Where the language of a document is told from: words that stand in one
-# language and hardly in the other.
-GERMAN = frozenset("der die das und nicht mit von für ist auf den im zu "
-                   "werden wird eine sich auch dem des als bei".split())
-ENGLISH = frozenset("the and of to is in for with that are on as by this "
-                    "be from or an at which".split())
-
-
 def language_of(texts) -> str:
-    """"de", "en" or "other": which of two languages the *texts* are
-    written in, by the words each has more of."""
+    """The short name of the language the *texts* are written in, or
+    "other": the language of the rule `language_words` whose words they
+    have most of; "other" where two languages have as many, or none has
+    any."""
+    table = rules.get("language_words")
     words = re.findall(r"[^\W\d_]+", " ".join(texts).casefold())
-    german = sum(1 for word in words if word in GERMAN)
-    english = sum(1 for word in words if word in ENGLISH)
-    if german == english:
-        return "other"
-    return "de" if german > english else "en"
+    counts = {language: 0 for language in table}
+    for language, listed in table.items():
+        own = {word.casefold() for word in listed}
+        counts[language] = sum(1 for word in words if word in own)
+    best = max(counts.values(), default=0)
+    leaders = [language for language, n in counts.items() if n == best]
+    return leaders[0] if best > 0 and len(leaders) == 1 else conditions.OTHER
 
 
 def refusal_of(failed) -> str:
@@ -800,7 +797,8 @@ class Engine:
         language, its pages and its title."""
         made = doc.about if doc is not None else {}
         if "language" not in made:
-            texts = [source.text or "" for source in plan.sources][:200]
+            texts = [source.text or "" for source in plan.sources][
+                :int(rules.get("language_sample_texts"))]
             pages = [(source.provenance or {}).get("page")
                      for source in plan.sources]
             context = self.reader.context(plan.document_id) or {}

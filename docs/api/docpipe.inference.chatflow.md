@@ -96,7 +96,8 @@ def corpus(self, image: Optional[bytes])
 
 ```python
 def values_outcome(self, task: str, document_id, history,
-                   how: str = "auto") -> Optional[dict]
+                   how: str = "auto",
+                   limit: Optional[int] = None) -> Optional[dict]
 ```
 
 The values the harvest holds for *task* (`app.values_outcome`),
@@ -327,21 +328,60 @@ def is_tool(node: dict) -> bool
 Whether the step is a tool: it runs when a request beside it asks,
 not where it stands.
 
+### templates_path
+
+```python
+def templates_path(profile) -> Path
+```
+
+Where *profile* keeps the templates of its own.
+
+### templates_line
+
+```python
+def templates_line(profile) -> list
+```
+
+[(profile name, path)] of the files the templates of a profile stand
+in, nearest first, the package's own last.
+
+### read_templates
+
+```python
+def read_templates(raw, where: str = TEMPLATES_FILE) -> list
+```
+
+The templates of the text *raw* of a templates file; ChatFlowError
+where it is none.
+
 ### templates
 
 ```python
-def templates() -> list
+def templates(profile=None) -> list
 ```
 
-The templates of the chat's library (`chat_templates.json` beside
-the package's drawing): each a name, a label, what it does, its group
-and the steps one click puts into the drawing. The coarse steps the
-chat had before are templates of the fine ones.
+The templates of the chat's library: each a name, a label, what it
+does, its group and the steps one click puts into the drawing, and
+`owner`, the profile whose file holds it. The package's file
+(`chat_templates.json` beside its drawing) and the file of each profile
+of the line are laid together, the profile's over what it extends: a
+template of the same name replaces the one below it. The coarse steps
+the chat had before are templates of the fine ones.
+
+### template_problems
+
+```python
+def template_problems(one) -> list
+```
+
+Why *one* is no template a library can hold, as sentences; [] where
+it is one: a name of letters, digits and _, a label and a sentence, and
+steps with ids of their own.
 
 ### catalogue
 
 ```python
-def catalogue() -> dict
+def catalogue(profile=None) -> dict
 ```
 
 The library of the chat as the page shows it: its boxes in the
@@ -442,6 +482,17 @@ def setting(node: dict, key: str)
 
 The value of a box's setting: its own, else the library's default.
 
+### prompt_id_of
+
+```python
+def prompt_id_of(node: dict) -> Optional[str]
+```
+
+The prompt file a step of the chat asks with: the one its setting
+"prompt" names (its own, else the library's default), else the prompt
+of its kind of request; None for a step that asks nothing or asks with
+a text of its own (`extraction.blocks.prompt_id_of` for the harvest).
+
 ### gives
 
 ```python
@@ -479,6 +530,16 @@ def available_by_id(tree) -> dict
 step, for the page's choice of a variable; {} for a drawing whose form
 the check refuses.
 
+### form_problems
+
+```python
+def form_problems(tree, profile=None) -> list
+```
+
+The form of each step of *tree* and its settings, as `problems`
+judges them before the inputs; for steps that are not a whole drawing
+(a template).
+
 ### given_inside
 
 ```python
@@ -510,6 +571,15 @@ def run_steps(steps: list, turn: Turn) -> None
 ```python
 def run_node(node: dict, turn: Turn) -> None
 ```
+
+### mixed
+
+```python
+def mixed(corpus, fuse_k, overfetch, max_fetch)
+```
+
+*corpus* searched with the mix of the step: how the two rankings are
+fused and how much more than top_k is fetched (`hybrid.retrieve`).
 
 ### unread_replies
 

@@ -5,7 +5,7 @@ import { ActionIcon, Alert, Box, Button, Checkbox, Code, Group, NativeSelect, St
 import { IconArrowDown, IconArrowUp, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
 import { AreaBox, NumberBox, TextBox } from '../components/Inputs';
 import { FormNode, useFormField } from '../components/FormNode';
-import { Help, Named } from '../components/Bits';
+import { Help, Named, namedText } from '../components/Bits';
 import { DF, type Kind } from '../lib/forms';
 import { showError } from '../lib/dialogs';
 import {
@@ -18,9 +18,12 @@ import type { Subject } from '../flow/model';
 import { markDirty, S } from './state';
 import { axisOf, typeReads } from './model';
 import { EntriesTable, type ListRef } from './entries';
+import { typeName } from './names';
 
 export interface FormField {
   key: string; widget: string; title?: string; help?: string; choices?: string[]; default?: any; of?: string; year?: boolean;
+  /* a plain name of each choice, shown with the key beside it */
+  words?: Record<string, string>;
   /* the settings of a value type under which the loader reads the key: {setting: the values it reads it under} */
   when?: Record<string, unknown[]>;
 }
@@ -71,13 +74,14 @@ function BoolW({ f, obj, orig }: { f: FormField; obj: Obj; orig: Obj | null }) {
   return <Checkbox checked={cur} label={own(obj, f.key) ? undefined : t('(not set; default {value})', { value: f.default ? 'true' : 'false' })}
     onChange={e => { const v = e.currentTarget.checked; edit(() => writeBool(obj, f.key, v, f.default, orig)); }} />;
 }
+/* a choice in a plain select: its German name with the key beside it, the key alone where it has no name */
 function ChoiceW({ f, obj }: { f: FormField; obj: Obj }) {
   const edit = useEdit();
   const cur = obj[f.key];
   const opts = (f.choices || []).slice();
   if (cur != null && !opts.includes(cur)) opts.push(cur);
   return <NativeSelect value={cur == null ? '' : String(cur)}
-    data={[{ value: '', label: own(obj, f.key) ? t('(remove)') : t('(not set)') }, ...opts.map(o => ({ value: String(o), label: String(o) }))]}
+    data={[{ value: '', label: own(obj, f.key) ? t('(remove)') : t('(not set)') }, ...opts.map(o => ({ value: String(o), label: namedText(f.words && f.words[String(o)] ? tr(f.words[String(o)]) : '', String(o)) }))]}
     onChange={e => { const v = e.currentTarget.value; edit(() => writeString(obj, f.key, v)); }} />;
 }
 function NumberW({ f, obj }: { f: FormField; obj: Obj }) {
@@ -298,6 +302,8 @@ function QuestionsW({ f, obj }: { f: FormField; obj: Obj }) {
   const q = () => obj[f.key];
   const cur: Obj = isObj(q()) ? q() : {};
   const uris: string[] = (S.data.parameters || []).map((p: Obj) => p.uri);
+  // each field by its name, its key beside (owner decision 2026-11-27, point 9)
+  const named = (uri: string) => ({ value: uri, label: namedText((S.data.parameters || []).find((p: Obj) => p.uri === uri)?.label, uri) });
   const done = () => { markDirty(); redraw(); };
   return (
     <Stack gap="xs">
@@ -305,7 +311,7 @@ function QuestionsW({ f, obj }: { f: FormField; obj: Obj }) {
         const opts = uris.includes(k) ? uris : uris.concat([k]);
         return (
           <Group key={k} align="flex-start" wrap="nowrap" gap="xs">
-            <NativeSelect w={240} style={{ flex: 'none' }} value={k} data={opts}
+            <NativeSelect w={240} style={{ flex: 'none' }} value={k} data={opts.map(named)}
               onChange={e => {
                 const v = e.currentTarget.value;
                 if (own(q(), v)) { showError(new Error(t('A question for {field} exists already.', { field: v }))); return; }
@@ -379,7 +385,7 @@ function ValueTypeW({ f, obj }: { f: FormField; obj: Obj }) {
   const names = (S.library.types || []).map(x => x.name);
   const cur = obj[f.key] == null ? '' : String(obj[f.key]);
   if (cur && !names.includes(cur)) names.push(cur);
-  return <NativeSelect value={cur} data={[{ value: '', label: own(obj, f.key) ? t('(remove)') : t('(not set; default {value})', { value: String(f.default) }) }, ...names.map(o => ({ value: o, label: o }))]}
+  return <NativeSelect value={cur} data={[{ value: '', label: own(obj, f.key) ? t('(remove)') : t('(not set; default {value})', { value: String(f.default) }) }, ...names.map(o => ({ value: o, label: namedText(typeName(o) !== o ? typeName(o) : '', o) }))]}
     onChange={e => { const v = e.currentTarget.value; edit(() => writeString(obj, f.key, v)); }} />;
 }
 

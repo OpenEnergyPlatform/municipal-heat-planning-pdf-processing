@@ -7,13 +7,26 @@ import { t, tn, tr } from '../lib/i18n';
 import { useStore } from '../lib/nav';
 import { isObj, type Obj } from '../lib/util';
 import { askersOf, fieldsOf, orderOf, sharedOf, specialsOf, usersOf, type Special } from './model';
-import { named, nameOf } from './names';
+import { named, nameOf, typeName } from './names';
 import {
   addField, addOwnPlanField, addPlanField, addValueType, addWorks, orderSet, S, select, show, specialSet, typeSettingTitle,
   view,
 } from './state';
 
 const fieldName = (p: Obj) => p.label || p.uri;
+
+/* a value type by its plain name, its key small beside it; a type of the spec's own, which has no name of the page,
+   shows its key alone (owner request 2026-11-27, point 9) */
+function TypeLabel({ k, badge }: { k: string; badge?: boolean }) {
+  const name = typeName(k);
+  const label = badge ? <Badge size="xs" variant="light" tt="none">{name}</Badge> : <Text span size="sm">{name}</Text>;
+  return (
+    <Group gap={6} wrap="nowrap" style={{ whiteSpace: 'nowrap' }}>
+      {label}
+      {name !== k ? <Text span size="10px" c="dimmed">{k}</Text> : null}
+    </Group>
+  );
+}
 
 /* ---------- the left column ---------- */
 
@@ -33,13 +46,14 @@ export function Nav() {
             <Menu.Target><Tooltip label={t('Add a field')}><ActionIcon size="sm" variant="subtle" aria-label={t('Add a field')}><IconPlus size={14} /></ActionIcon></Tooltip></Menu.Target>
             <Menu.Dropdown>
               <Menu.Label>{t('A field whose value is…')}</Menu.Label>
-              {(S.library.types || []).map(x => <Menu.Item key={x.name} onClick={() => void addField(x.name)}>{x.name}</Menu.Item>)}
+              {(S.library.types || []).map(x => <Menu.Item key={x.name} onClick={() => void addField(x.name)}>
+                <TypeLabel k={x.name} /></Menu.Item>)}
             </Menu.Dropdown>
           </Menu>
         </Group>
         {fields.map(p => (
           <NavLink key={p.uri} active={v.t === 'field' && v.uri === p.uri} label={fieldName(p)} description={p.uri}
-            rightSection={<Badge size="xs" variant="light" tt="none">{String(p.value_type || 'float')}</Badge>}
+            rightSection={<TypeLabel k={String(p.value_type || 'float')} badge />}
             onClick={() => show({ t: 'field', uri: p.uri })} />
         ))}
         {shared.length ? <Text size="xs" fw={700} c="dimmed" tt="uppercase" px={6} mt="sm">{t('Shared dimensions')}</Text> : null}
@@ -166,7 +180,7 @@ export function TypesPage() {
         <Text size="sm">{t('A value type says what a value of a field is: how its answer is given, whether a number has units and is converted, and how the answer is found in its quote.')}</Text>
         {(S.library.types || []).map(x => (
           <Card key={x.name} withBorder className={'sp-card' + (S.sel.t === 'vtype' && S.sel.name === x.name ? ' is-sel' : '')} onClick={() => select({ t: 'vtype', name: x.name })}>
-            <Group gap="sm"><Code>{x.name}</Code>{x.builtin ? <Badge size="xs" variant="light" color="gray" tt="none">{t('built in')}</Badge> : null}</Group>
+            <Group gap="sm">{typeName(x.name) !== x.name ? <Text fw={650}>{typeName(x.name)}</Text> : null}<Code>{x.name}</Code>{x.builtin ? <Badge size="xs" variant="light" color="gray" tt="none">{t('built in')}</Badge> : null}</Group>
             <Text size="xs" c="dimmed">{Object.entries(x.settings || {}).map(([k, val]) => `${tr(typeSettingTitle(k)) || k}: ${String(val)}`).join(' · ')}</Text>
           </Card>
         ))}

@@ -43,7 +43,7 @@ from .config import (
     LLM_STUB_MODE,
 )
 
-from docpipe import prompts, providers, reading
+from docpipe import prompts, providers, reading, rules
 from docpipe.llm_preflight import request_extras
 from docpipe.prompts import per_profile as prompts_per_profile
 
@@ -51,9 +51,9 @@ from . import pool, replies, wording
 
 log = logging.getLogger(__name__)
 
-# How often a batch of excerpts whose reply was cut off is halved. The
-# harvest's depth (`EXTRACT_SPLIT_DEPTH`): three halvings leave an eighth.
-SPLIT_DEPTH = 3
+# How often a batch of excerpts whose reply was cut off is halved is the
+# rule `chat_split_depth` (3: three halvings leave an eighth); the longest
+# wait before asking again is the rule `chat_backoff_most_s`.
 
 
 # ---------------------------------------------------------------------------
@@ -269,7 +269,7 @@ def describe_faults(faults: list) -> str:
 
 def _backoff(attempt: int) -> None:
     if attempt < LLM_MAX_RETRIES:
-        time.sleep(min(2 * attempt, 10))
+        time.sleep(min(2 * attempt, rules.get("chat_backoff_most_s")))
 
 
 # ---------------------------------------------------------------------------
@@ -297,11 +297,12 @@ def _quote_is_grounded(quote: str, chunk_items: list[dict]) -> bool:
     """
     True iff `quote` is a verbatim (whitespace/case-tolerant) span of the excerpt.
 
-    The guard against fabricated answers. A match under 12 chars is rejected too,
-    so a stray common word (e.g. "GmbH") cannot pass as evidence.
+    The guard against fabricated answers. A match shorter than the rule
+    `quote_min_chars` (the harvest's) is rejected too, so a stray common word
+    cannot pass as evidence.
     """
     q = _norm(quote)
-    if len(q) < 12:
+    if len(q) < rules.get("quote_min_chars"):
         return False
     haystack = _norm(" ".join(str(it.get("text", "")) for it in chunk_items))
     return q in haystack
@@ -966,7 +967,7 @@ def answer_from_sources(task: str, chunk_items: list[dict],
     `fault` is None when a reply was read. A request that stays unreadable
     leaves `statements` empty and names the cause (and is noted in the turn's
     fault list); it is a hole, never "nothing found". A reply cut off at its
-    token limit halves the batch (up to SPLIT_DEPTH times) and joins what the
+    token limit halves the batch (up to `chat_split_depth` times) and joins what the
     halves say; a single excerpt gets more room once, then it is a hole.
 
     `images` maps an item index to a local crop path; those crops are attached
@@ -1017,7 +1018,8 @@ def answer_from_sources(task: str, chunk_items: list[dict],
     compute: list[dict] = []
     requested: list[dict] = []
     actions = budget + (max_image_requests if image_requester else 0)
-    splittable = len(chunk_items) > 1 and _depth < SPLIT_DEPTH
+    splittable = (len(chunk_items) > 1
+                  and _depth < rules.get("chat_split_depth"))
 
     def call(force: bool) -> dict:
         body = _answer_text(base, compute, requested, force, image_parts)

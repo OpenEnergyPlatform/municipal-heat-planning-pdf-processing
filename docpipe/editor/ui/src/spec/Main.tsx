@@ -16,7 +16,7 @@ import { axisKinds, entryParts, setEntryField, setEntryName, UNIT_KEYS, type Spe
 import { isObj, type Obj } from '../lib/util';
 import {
   addAxis, addCheck, addUnit, closeList, copyNode, deleteNode, ensureSel, listCount, listOf, markDirty, meta, nodeObj, openList,
-  removeValueType, rootAt, S, select, shareAt, show, termsPut, touch, typeOf, typeSettingTitle, unshareAt, view, wordAdded,
+  removeValueType, rootAt, S, select, shareAt, show, termsPut, touch, typeOf, typeSettingTitle, unshareAt, view,
   wordRemoved,
 } from './state';
 import { entryOf, fieldOf, isSharedAt, originOf, sharedOf, termOf, usersOf } from './model';
@@ -25,6 +25,7 @@ import { named, nameOf } from './names';
 import { FlaggedKey, SpecForm, StringsEditor, useEdit } from './widgets';
 import { EntriesTable, refFor } from './entries';
 import { WordAdd } from './Dictionary';
+import { StatsBox } from './StatsBox';
 
 const labelOf = (uri: string) => (fieldOf(S.data, uri) || {}).label || uri;
 
@@ -194,7 +195,7 @@ function EntryPanel({ n }: { n: Extract<SpecNode, { t: 'entry' }> }) {
             <span key={w} className="sp-word">{w}<button type="button" className="sp-word-x" aria-label={t('Take the word out')} onClick={() => wordRemoved(where, n.id, w)}><IconX size={11} /></button></span>
           ))}
         </Group>
-        <Box mt={6}><WordAdd onAdd={w => wordAdded(where, n.id, w)} /></Box>
+        <Box mt={6}><WordAdd where={where} id={n.id} /></Box>
       </Box>
       <AreaBox label={t('Definition')} description={help('definition')} minRows={3} value={p.definition} onText={v => edit(() => { setEntryField(list, n.id, 'definition', v); })} />
       <AreaBox label={t('Gloss')} description={help('gloss')} minRows={2} value={p.gloss} onText={v => edit(() => { setEntryField(list, n.id, 'gloss', v); })} />
@@ -362,6 +363,7 @@ export function Main() {
       const skip = new Set(['axes', 'vocabulary', 'beside', ...(units ? UNIT_KEYS : [])]);
       body = (
         <Stack gap="md">
+          <StatsBox uri={n.uri} name={null} />
           <Group gap="xs">
             <AddDimension uri={n.uri} />
             {units ? <Button size="xs" variant="light" onClick={() => select({ t: 'units', uri: n.uri })}>{t('Units')}</Button> : null}
@@ -386,7 +388,7 @@ export function Main() {
       body = <SpecForm fields={f.parameter} obj={obj} orig={orig} ctx={{ skip: rest, skipQuiet: rest }} />;
       break;
     }
-    case 'axis': body = <Stack gap="md"><SharedNote uri={n.uri} name={n.name} /><AxisForm obj={obj} orig={orig} uri={n.uri} name={n.name} /></Stack>; break;
+    case 'axis': body = <Stack gap="md"><StatsBox uri={n.uri} name={n.name} /><SharedNote uri={n.uri} name={n.name} /><AxisForm obj={obj} orig={orig} uri={n.uri} name={n.name} /></Stack>; break;
     case 'shared': body = (
       <Stack gap="md">
         <Text size="sm">{tn(usersOf(S.data, n.name).length, 'Asked alike by {n} field: an edit here changes it in each of them.', 'Asked alike by {n} fields: an edit here changes it in each of them.')}</Text>

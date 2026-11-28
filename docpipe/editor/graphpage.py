@@ -39,6 +39,7 @@ Author: Felix Vossel
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import difflib
 import hashlib
@@ -90,6 +91,8 @@ def _rules(profile, files, below) -> list:
             "name": name, "title": one.title, "group": one.group,
             "kind": one.kind, "help": one.help, "least": one.least,
             "most": one.most, "choices": list(one.choices),
+            "words": {choice: {"name": name, "sentence": sentence}
+                      for choice, name, sentence in one.words},
             "columns": list(one.columns), "of": one.of, "empty": one.empty,
             "decided": one.decided, "where": one.where, "setting": one.env,
             "setting_set": bool(one.env and one.env in os.environ),
@@ -827,19 +830,73 @@ def probe_root() -> Path:
     return Path(tempfile.gettempdir()) / PROBE_FOLDER
 
 
+class Cancelled(RuntimeError):
+    """The person ended a "Test write" before it was done."""
+
+
+# the writing that runs now (the page starts one at a time): its process,
+# and whether it was asked to end
+_PROBING = {"active": False, "cancel": False, "process": None}
+_PROBING_LOCK = threading.Lock()
+
+
+def cancel() -> bool:
+    """Ends the process of the running "Test write", and the second writing
+    behind it; False where none runs."""
+    with _PROBING_LOCK:
+        if not _PROBING["active"]:
+            return False
+        _PROBING["cancel"] = True
+        process = _PROBING["process"]
+    if process is not None:
+        process.kill()
+    return True
+
+
+@contextlib.contextmanager
+def _session():
+    """One "Test write" that `cancel` can end."""
+    with _PROBING_LOCK:
+        _PROBING.update(active=True, cancel=False, process=None)
+    try:
+        yield
+    finally:
+        with _PROBING_LOCK:
+            _PROBING.update(active=False, cancel=False, process=None)
+
+
+def _command(profile, harvest: Path, db: Path, out: Path) -> list:
+    return [sys.executable, "-m", "docpipe.editor.graphprobe", profile.name,
+            str(harvest), str(db), str(out)]
+
+
 def _run(profile, harvest: Path, db: Path, out: Path,
          graph_file: Optional[Path]) -> dict:
     environ = dict(os.environ)
     environ.pop(graphfile.ENV, None)
     if graph_file is not None:
         environ[graphfile.ENV] = str(graph_file)
-    done = subprocess.run(
-        [sys.executable, "-m", "docpipe.editor.graphprobe", profile.name,
-         str(harvest), str(db), str(out)], capture_output=True, text=True,
-        encoding="utf-8", errors="replace", env=environ,
-        timeout=PROBE_TIMEOUT)
-    if done.returncode != 0:
-        tail = (done.stderr or done.stdout or "").strip().splitlines()[-5:]
+    with _PROBING_LOCK:
+        if _PROBING["cancel"]:
+            raise Cancelled("the test write was cancelled")
+        process = subprocess.Popen(
+            _command(profile, harvest, db, out), stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, encoding="utf-8",
+            errors="replace", env=environ)
+        _PROBING["process"] = process
+    try:
+        stdout, stderr = process.communicate(timeout=PROBE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.communicate()
+        raise
+    finally:
+        with _PROBING_LOCK:
+            _PROBING["process"] = None
+    if _PROBING["cancel"]:
+        raise Cancelled("the test write was cancelled")
+    if process.returncode != 0:
+        tail = (stderr or stdout or "").strip().splitlines()[-5:]
         raise RuntimeError("the probe did not write a graph: "
                            + " / ".join(tail))
     return json.loads((out / "probe.json").read_text(encoding="utf-8"))
@@ -884,7 +941,8 @@ def probe(profile, data, harvest: Path, db: Path,
     where.mkdir(parents=True, exist_ok=True)
     edited = where / graphfile.FILE
     edited.write_text(graphfile.dump(whole, known), encoding="utf-8")
-    before = _run(profile, harvest, db, where / "saved", None)
-    after = _run(profile, harvest, db, where / "edited", edited)
+    with _session():
+        before = _run(profile, harvest, db, where / "saved", None)
+        after = _run(profile, harvest, db, where / "edited", edited)
     return {"folder": str(where), "saved": before, "edited": after,
             "differs": compare(before, after)}

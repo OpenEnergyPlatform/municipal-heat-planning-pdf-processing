@@ -21,7 +21,9 @@ def words(section) -> list:
 
 def test_a_merged_section_is_cut_where_sentences_end_and_keeps_every_word():
     # As the model hands two halves back as one: no line break at all.
-    text = " ".join(sentence(40, f"w{i}") for i in range(48))       # 1920 words
+    # Each sentence begins with a capital: only so does one end before it (rule
+    # `sentence_starts`, one definition for every cut at sentences).
+    text = " ".join(sentence(40, f"W{i}") for i in range(48))       # 1920 words
     section = {"title": "Introduction", "content": text,
                "tables": [], "figures": []}
     parts = cut_to_limit(section)

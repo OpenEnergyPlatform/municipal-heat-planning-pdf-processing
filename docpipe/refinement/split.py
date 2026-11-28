@@ -38,7 +38,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Optional
 
-from docpipe import prompts, rules
+from docpipe import prompts, rules, sentences
 from docpipe.llm_preflight import stage_fits
 from docpipe.reading import Hole
 
@@ -465,7 +465,6 @@ def _ask_all_cuts(sections: list, ask: Optional[Callable],
 
 
 _LINE_END = re.compile(r"\n\s*")
-_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _WORD = re.compile(r"\S+")
 
 
@@ -474,15 +473,20 @@ def _units(text: str, start: int, end: int, target: int) -> list:
     a line or, below that, a sentence ends; a span still longer than *target*
     words is cut after every *target* words."""
     spans = []
-    for finer in (_LINE_END, _SENTENCE_END):
+    # A line ends where a line break is; a sentence ends where the rules
+    # say (`sentences.ends`: the marks, closers, abbreviations of the
+    # profile), the same definition every cut at sentences uses.
+    for finer in (_LINE_END, None):
         if len(text[start:end].split()) <= target:
             break
-        cuts = [m.end() for m in finer.finditer(text, start, end)
+        found = (finer.finditer(text, start, end) if finer is not None
+                 else sentences.ends(text, start, end))
+        cuts = [m.end() for m in found
                 if start < m.start() and m.end() < end]
         if cuts:
             bounds = [start, *cuts, end]
             for a, b in zip(bounds, bounds[1:]):
-                spans.extend(_units(text, a, b, target) if finer is _LINE_END
+                spans.extend(_units(text, a, b, target) if finer is not None
                              else _words(text, a, b, target))
             return spans
     return _words(text, start, end, target)

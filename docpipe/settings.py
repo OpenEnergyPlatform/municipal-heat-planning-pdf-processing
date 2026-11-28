@@ -112,6 +112,10 @@ SETTINGS = (
       "Corpus database, opened read-only; default: the profile's, else "
       "data/KWP.db (chat; `serve` has none).",
       stages=("chat", "serve")),
+    S("SERVE_FIND_LIMIT", "serve.find_limit", "int", "50",
+      "How many values, states, coverage rows or refusals a call of the "
+      "data server returns when it names no limit.",
+      stages=("serve",)),
     S("INFERENCE_ENV_FILE", "chat.env_file", "path", None,
       "Older name for DOCPIPE_ENV_FILE: the .env-style file to load when "
       "that one is unset.",
@@ -408,9 +412,6 @@ SETTINGS = (
       "How many unreadable model replies are shown in the log.",
       stages=("extract",),
       rule="show_unparsable"),
-    S("EXTRACT_SPLIT_DEPTH", "extract.split_depth", "int", "3",
-      "Times a request that keeps failing may be halved.",
-      stages=("extract",)),
     S("EXTRACT_TRACE", "extract.trace", "flag", None,
       "Write a per-document event trace beside the harvest, and the "
       "request log of stages 4 and 5 in each document's folder; 0 turns "

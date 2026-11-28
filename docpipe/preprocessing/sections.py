@@ -341,7 +341,7 @@ def build_sections(pages: list[PageData], column_layout: str = "auto") -> list[S
     sentence stays in the section content: a quote of it has to remain
     findable where it was read.
 
-    *column_layout* (from the profile: auto | single | double) decides whether a
+    *column_layout* (the rule `column_layout`: auto | single | double) decides whether a
     page is read as one column or column by column.
 
     Note: mutates *pages* (blocks are put in reading order and running

@@ -5,9 +5,11 @@ the new answer is worth.
 "Try" takes requests of a trace, makes each one's instruction from the text
 being edited (`prompts.preview`) and sends it as it was recorded otherwise:
 the same message, reply form and settings, to the model the installation
-names for it. One request is one call, never repeated, and a click sends
-`LIMIT` at most (owner decision 2026-11-10: "nicht mit 20, max 3"). Nothing
-is sent by anything else in the editor.
+names for it. One request is one call, never repeated, and a click sends at
+most what the rule `try_requests_most` allows (3; owner decision
+2026-11-10: "nicht mit 20, max 3", a rule since 2026-11-27). The requests
+are the ones the person chose, and a running try is stopped between two of
+them (`begin`, `stop`). Nothing is sent by anything else in the editor.
 
 The new answer is read as the run reads one (`runner._loads_object`,
 `runner._lacking`), and each address it names is held against the lines the
@@ -34,15 +36,21 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable, Optional
 from urllib.parse import urlsplit
 
+from .. import rules
 from . import prompts
 
+# What one click sends at most where the rule cannot be read: the default
+# of the rule (rules.json of the default profile).
 LIMIT = 3
+RULE = "try_requests_most"
+STOPPED = "The try was stopped before this request was sent."
 TIMEOUT = int(os.environ.get("LLM_TIMEOUT", "180"))
 NO_MODEL = ("No model is set up for Try, so no request can be sent. To "
             "set one up, set EDIT_TRY_BASE_URL together with "
@@ -62,20 +70,32 @@ class Refused(ValueError):
     """A try that is not sent, said in one sentence."""
 
 
-def settings(role: str = "llm") -> dict:
+def limit_of(profile=None) -> int:
+    """How many requests one click on Try sends at most: the rule
+    `try_requests_most` of *profile* (owner decision 2026-11-10: "nicht mit
+    20, max 3", a rule since 2026-11-27)."""
+    try:
+        return int(rules.load(profile)[RULE])
+    except (rules.RuleError, LookupError, TypeError, ValueError):
+        return LIMIT
+
+
+def settings(role: str = "llm", profile=None) -> dict:
     """Where a try goes: `configured`, and then `base_url`, `api_key`,
     `model` and the `host` to show; else `why` not. *role* "vlm" is the
-    vision model of the visuals (stage 5), else the text model."""
+    vision model of the visuals (stage 5), else the text model. `limit` is
+    what a click sends at most (`limit_of`, for *profile*)."""
     env = os.environ
+    most = limit_of(profile)
     if role == "vlm":
         if not env.get("VLM_BASE_URL"):
-            return {"configured": False, "why": NO_VISION, "limit": LIMIT,
+            return {"configured": False, "why": NO_VISION, "limit": most,
                     "role": role}
         base = env["VLM_BASE_URL"]
         model = env.get("VLM_MODEL")
         if not model:
             from ..visuals.config import VLM_MODEL as model
-        return {"configured": True, "why": None, "limit": LIMIT,
+        return {"configured": True, "why": None, "limit": most,
                 "role": role, "base_url": base,
                 "api_key": env.get("VLM_API_KEY") or "EMPTY",
                 "model": model, "host": urlsplit(base).hostname or base}
@@ -86,12 +106,12 @@ def settings(role: str = "llm") -> dict:
         base, key = env["LLM_BASE_URL"], env.get("LLM_API_KEY")
         model = env.get("LLM_MODEL")
     else:
-        return {"configured": False, "why": NO_MODEL, "limit": LIMIT,
+        return {"configured": False, "why": NO_MODEL, "limit": most,
                 "role": "llm"}
     if not model:
         from ..extraction import runner
         model = runner.llm_model()
-    return {"configured": True, "why": None, "limit": LIMIT, "role": "llm",
+    return {"configured": True, "why": None, "limit": most, "role": "llm",
             "base_url": base, "api_key": key or "EMPTY", "model": model,
             "host": urlsplit(base).hostname or base}
 
@@ -182,10 +202,37 @@ def addresses(answer, payload) -> list:
 
 # -- sending --------------------------------------------------------------------------
 
-def once(client, model: str, request: dict, sent: dict, view: dict) -> dict:
+def values_of(profile, request: dict, kind: Optional[str]) -> dict:
+    """The `max_tokens` and `temperature` a request of *kind* is sent with:
+    the values of the step that asked it where it is a step's own question
+    (`prompts.built_as`: such a request is asked as its step says, whatever
+    its kind), else those of the home of its kind
+    (`runner.asked_values`)."""
+    from ..extraction import runner
+    if prompts.built_as(kind) == "own":
+        from .. import rules as rule_map
+        from ..extraction import flow as flow_map
+        from ..extraction.engine import Engine
+        for key in ("step", "box"):
+            ident = request.get(key)
+            for _flow, tree in prompts._harvest_drawings(profile):
+                for node, _frames in flow_map.walk(tree):
+                    if ident and node.get("id") == ident:
+                        with rule_map.in_step(rule_map.stepped(
+                                node, Engine.own_values(node))):
+                            return {"max_tokens":
+                                    int(rule_map.get("max_tokens")),
+                                    "temperature":
+                                    float(rule_map.get("temperature"))}
+    return runner.asked_values(kind)
+
+
+def once(client, model: str, request: dict, sent: dict, view: dict,
+         values: Optional[dict] = None) -> dict:
     """One call: the recorded request *sent* with the instruction (and,
     for a request asked again, the message) of *view*
-    (`prompts.preview`), and what came back."""
+    (`prompts.preview`), and what came back. *values* are its
+    `max_tokens` and `temperature` (`values_of`)."""
     from ..extraction import runner
     kind = request.get("asked") if request["kind"] == prompts.FOLLOW \
         else request["kind"]
@@ -199,7 +246,7 @@ def once(client, model: str, request: dict, sent: dict, view: dict) -> dict:
             if request["kind"] == prompts.FOLLOW \
                     and isinstance(message.get("content"), str):
                 message["content"] = view["edit"]["user"]
-    asked = runner.asked_values(kind)
+    asked = values or runner.asked_values(kind)
     if kind == "phrase":
         limit = asked["max_tokens"]
     else:
@@ -261,23 +308,57 @@ def role_of(trace) -> str:
     return "llm"
 
 
+# The tries that run, by the name the page gave each: `stop` asks one to
+# end after the request it is sending.
+_RUNNING: dict = {}
+_RUNNING_LOCK = threading.Lock()
+
+
+def begin(name: str) -> threading.Event:
+    """The flag that stops the try *name* between two requests."""
+    flag = threading.Event()
+    with _RUNNING_LOCK:
+        _RUNNING[name] = flag
+    return flag
+
+
+def stop(name: str) -> bool:
+    """Stop the try *name* after the request it is sending; False where no
+    try of that name runs."""
+    with _RUNNING_LOCK:
+        flag = _RUNNING.get(name)
+    if flag is not None:
+        flag.set()
+    return flag is not None
+
+
+def end(name: str) -> None:
+    with _RUNNING_LOCK:
+        _RUNNING.pop(name, None)
+
+
 def run(profile, trace, indexes: list, edits: dict, read: Callable, *,
         config: Optional[dict] = None,
         make_client: Optional[Callable] = None,
-        read_bytes: Optional[Callable] = None) -> dict:
+        read_bytes: Optional[Callable] = None,
+        stopped: Optional[threading.Event] = None) -> dict:
     """The requests *indexes* of *trace* (`requests.Trace`), each sent once
     with the texts of *edits*. `Refused` where nothing may be sent: more
-    than `LIMIT` requests, none, or no model named. A request whose
-    instruction cannot be put together is not sent and says why. A picture
-    of a request of stage 5 is read with *read_bytes(path)*, from the
-    folder of its log."""
+    than the rule `try_requests_most` allows, none, or no model named. A
+    request whose instruction cannot be put together is not sent and says
+    why. A picture of a request of stage 5 is read with
+    *read_bytes(path)*, from the folder of its log. Once *stopped* is set,
+    no further request is sent, and each says so."""
     from . import staged
     indexes = list(indexes)
+    most = limit_of(profile)
     if not indexes:
         raise Refused("Choose at least one request to send.")
-    if len(indexes) > LIMIT:
-        raise Refused(f"One click on Try sends {LIMIT} requests at most, "
-                      f"but {len(indexes)} were chosen.")
+    if len(indexes) > most:
+        raise Refused(f"One click on Try sends {most} requests at most (the "
+                      f"rule try_requests_most), but {len(indexes)} were "
+                      f"chosen.")
+    owners = prompts.owners_of(profile)
     config = config or settings(role_of(trace))
     if not config.get("configured"):
         raise Refused(config.get("why") or NO_MODEL)
@@ -292,11 +373,16 @@ def run(profile, trace, indexes: list, edits: dict, read: Callable, *,
         old = {"answer": request.get("answer"),
                "answer_json": request.get("answer_json"),
                "check": request.get("check")}
+        if stopped is not None and stopped.is_set():
+            results.append({"index": index, "sent": False, "why": STOPPED,
+                            "stopped": True, "old": old, "new": None})
+            continue
         own = staged.is_staged(request)
         view = (staged.preview(profile, request, sent or {}, edits, read,
                                getattr(trace, "head", None))
                 if own else
-                prompts.preview(profile, request, sent or {}, edits, read))
+                prompts.preview(profile, request, sent or {}, edits, read,
+                                owners))
         if view["why"]:
             results.append({"index": index, "sent": False,
                             "why": view["why"], "old": old, "new": None})
@@ -313,7 +399,11 @@ def run(profile, trace, indexes: list, edits: dict, read: Callable, *,
                                 "why": str(exc), "old": old, "new": None})
                 continue
         else:
-            new = once(client, config["model"], request, sent, view)
+            new = once(client, config["model"], request, sent, view,
+                       values_of(profile, request,
+                                 request.get("asked")
+                                 if request["kind"] == prompts.FOLLOW
+                                 else request["kind"]))
         row = {"index": index, "sent": True, "why": None, "old": old,
                "new": new, "changed_request": view["changed"],
                "same": None, "addresses": [], "holds": None}
@@ -338,6 +428,7 @@ def run(profile, trace, indexes: list, edits: dict, read: Callable, *,
         "results": results,
         "counts": {
             "named": len(indexes), "sent": len(sent_rows),
+            "stopped": sum(row.get("stopped") is True for row in results),
             "failed": len(sent_rows) - len(answered),
             "same": sum(row["same"] is True for row in answered),
             "different": sum(row["same"] is False for row in answered),

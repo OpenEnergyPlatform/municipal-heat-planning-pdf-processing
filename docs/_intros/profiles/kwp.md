@@ -11,9 +11,9 @@ read page by page by a vision model instead
 (`docpipe/store/schema.sql:31` to `37`, `page_text_transcribed`); their
 section text is itself a model reading, one reason their harvested values
 can never clear the run's top trust level. An earlier, 801-document
-snapshot found 184 plans with multi-column pages, so the profile fixes
-`column_layout="auto"` rather than leaving layout detection to guess per
-page (`profiles/kwp/profile.py:15` to `19`).
+snapshot found 184 plans with multi-column pages, so the profile's
+`rules.json` sets the rule `column_layout` to `"auto"` rather than leaving layout
+detection to guess per page (comment in `profiles/kwp/profile.py`).
 
 One Excel row is one municipality; several rows can point at the same PDF
 when several municipalities plan together as a convoy, so the document is
@@ -73,17 +73,17 @@ rule `drawn_tolerance` is described on [the knowledge graph](../stages/graph.md)
 |---|---|---|---|
 | File processing | `source.py` | `SOURCE`, `backfill_meta` | the KWW register as a `Source`: filtering, convoy grouping, overrides |
 | File processing | `schema.sql`, `store.py` | `OrganisationUnits`, `Municipalities`, `DocumentMeta`, `MunicipalityMeta` | the profile's own tables and their upsert helpers |
-| Layout detection | `profile.py` | `column_layout` | `"auto"`, a multi-column page read column by column |
+| Layout detection | `rules.json` | the rule `column_layout` | `"auto"`, a multi-column page read column by column |
 | Structure assembly | `rules.json` (the stage rules) | `hyphen_exceptions`, `caption_max_words`, `caption_opener_patterns`, `heading_excluded_prefixes`, `directory_figure_words`, `directory_title_words`, `bibliography_title_words`, `front_section_title`, `part_section_title` | German hyphenation, caption length, what opens a caption (a word, a number and a colon, as `Tabelle 17:`), title and directory rules (the title words of a table of contents are the profile's: "inhalt", "verzeichnis", "contents", "directory") |
 | Preprocessing (page transcription) | `prompts/preprocessing/page_transcribe.md` | one prompt id | reads a page with no text layer, verbatim, into Markdown |
 | Refinement | `prompts/refinement/*.md` | `refine`, `refine_corrections`, `split` | repairs German extraction artefacts, proposes section cuts |
 | Visuals | `prompts/visuals/*.md` | six prompt ids of its own | table transcription, figure description and captions, in German; `visuals/caption_keep` is the built-in profile's, inherited byte for byte |
 | Refinement, visuals, page transcription, the answer app | `prompts/reading/phrases.json` | thirteen sentences | the thirteen sentences these stages and the chat say to the model when its reply was not the one JSON object, in English like the prompts of the first three (`reading.REQUIRED`), laid over the built-in profile's |
-| The picker (app) | `catalog.py`, `profile.py` | `CATALOG`, `facets` | plan-centric labels and names (a name opens each line of the values index), convoy membership, three filters |
+| The picker (app) | `catalog.py`, `profile.py`, `konvoi_prefixes.json` | `CATALOG`, `facets`, `DATA_FILES` | plan-centric labels and names (a name opens each line of the values index), convoy membership, three filters; the first words of a convoy plan's file name that are no place name (`konvoi_prefixes.json`, a data file edited in the Sources tab, read by `wordlists.py`) |
 | Extraction | `extraction.py` | `SPEC_PATH`, `FRAME`, the rule `span_marks`, `document_context`, `PROMPT_CHECKS` (empty), `ALT_LABEL_LANGUAGE`, `CONTRACT_LANGUAGE` | the spec (its `plan_fields` block holds what a plan settles for all its values and its own years: its settings, base year and target year, each a name, a meaning and a search sentence, the two years with `of`, the pairs of the frame that are the plan's own state and its target), the frame axes, the marks (the rule `span_marks` of `rules.json`) a value stated for a span of years takes on each of its rows (`out:approximate`), and the language (`"de"`) of the core's templates its parts files are put together with |
 | Extraction | `prompts/extraction/phrases.json` | 55 sentences | the German sentences the stage writes to the model outside its prompts (the list of a closed coordinate in a refused pair stands under `"scenarios"`), laid over the built-in profile's |
 | Extraction | `prompts/extraction/*.md` | 13 prompt ids | phrase as a plain file; node_check; review and example as parts files that name a template of the core; `compute`; and the eight prompts of the harvest, `transcribe`, `find`, `docfield`, `coord`, `search`, `list`, `check` and `follow` (see The prompts) |
-| The graph | `graph.json`, `kg.py` | the drawing (`map`), `BRICKS`, `context`, `has_property` and the query names | MHPKG Turtle (written by the core's program from the drawing), the coordinate query, the trust wording |
+| The graph | `graph.json`, `kg.py`, `graph_labels_en.json` | the drawing (`map`), `BRICKS`, `context`, `has_property` and the query names | MHPKG Turtle (written by the core's program from the drawing), the coordinate query, the trust wording; the English captions of the plan part of a number and of the `out:` entries come from the data file `graph_labels_en.json` (Sources tab, read by `wordlists.py`), and `mhpkg_schema.yaml` is shown there read only |
 | The answer app | `prompts/chat/phrases.json` | 141 words | the labels of the app's pages and of the picker, the names of the axes, the graph route's refusal sentences and the marker and note of a value read off a chart, in German, laid over the built-in profile's |
 | The answer app | `prompts/inference/phrases.json` | 33 sentences | the German chat wording |
 | The answer app | `prompts/inference/*.md`, `prompts/kg/coordinate.md` | 12 plus 1 prompt ids | the answer loop's own prompts and the graph route's closed question |

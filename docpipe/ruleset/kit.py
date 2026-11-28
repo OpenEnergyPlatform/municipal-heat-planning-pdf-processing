@@ -9,7 +9,7 @@ rules.py names them again, as it always did.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 # The tabs of `docpipe edit` a rule stands in.
@@ -55,10 +55,27 @@ class Rule:
                                     # it above the help with the name small
                                     # beside it (owner request 2026-11-19,
                                     # A5); German in the page's catalogue
+    words: tuple = ()               # of a choice rule: (choice, name,
+                                    # sentence) for each of its choices, what
+                                    # the page shows in the select and under
+                                    # it (owner request 2026-11-27, point 9)
 
 
 def rule(name, tab, group, kind, help, **more) -> Rule:
     return Rule(name, tab, group, kind, help, **more)
+
+
+def choice_words(table: dict) -> tuple:
+    """((choice, name, sentence), ...) of {choice: (name, sentence)}."""
+    return tuple((choice, name, sentence)
+                 for choice, (name, sentence) in table.items())
+
+
+def with_words(rules: tuple, tables: dict) -> tuple:
+    """*rules* with the words of *tables* ({rule name: {choice: (name,
+    sentence)}}) set on the rules they name."""
+    return tuple(replace(one, words=choice_words(tables[one.name]))
+                 if one.name in tables else one for one in rules)
 
 
 # The kinds of steps (`step_kind`) that send a request to the model.

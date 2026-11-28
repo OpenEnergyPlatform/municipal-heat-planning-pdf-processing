@@ -186,7 +186,8 @@ above, and its default drawing runs in this order:
    which the model chooses no value, or that names no parameter, gets nothing
    here. `INFERENCE_VALUES_LEVEL` leaves out values below a trust level and
    `INFERENCE_VALUES_LIMIT` caps how many values, and so passages, the closed
-   questions give the answer.
+   questions give the answer; the chat's step that reads the values may set its
+   own `limit`.
 2. The answer from the documents, asked at the same time: a search anchor, the
    query embedding, retrieval, and the answer across token-budgeted batches.
    Where the model has more than one place for requests, the next batch is sent
@@ -440,7 +441,10 @@ the turn's own result.
 - `sandbox_service.py` refuses to start without `KWP_SANDBOX_TOKEN` and
   answers a wrong bearer token with 401. A container or backend error comes
   back as a structured error, so an outage costs a turn its calculation and
-  not its answer. The service keeps its containers and clears each after a
+  not its answer. A run gets the time limit the client sent with the code
+  (`timeout`, its rule `code_timeout_s`), else `KWP_SANDBOX_TIMEOUT`, and never
+  more than `KWP_SANDBOX_MAX_TIMEOUT`, which stays the operator's; the answer
+  names the limit used (`timeout_s`). The service keeps its containers and clears each after a
   run; nothing is installed into them, so everything a run imports has to be
   in the image (`Containerfile`).
 - The `.env` is loaded in `docpipe/__init__.py`, before any module captures
@@ -554,9 +558,12 @@ token; it must not be exposed directly.
 
     POST /run   Authorization: Bearer <KWP_SANDBOX_TOKEN>
        body: {"code": "<python>", "context": {"var": <json-value>, ...},
-              "timeout": <int>}
+              "timeout": <seconds>}
        ->   {"ok": bool, "stdout": str, "stderr": str,
-             "exit_code": int|null, "error": str|null}
+             "exit_code": int|null, "error": str|null,
+             "timeout_s": <seconds the run got>}
+       The run gets the `timeout` asked for, else KWP_SANDBOX_TIMEOUT, and
+       never more than KWP_SANDBOX_MAX_TIMEOUT.
     GET  /health -> {"ok": true}    (no auth; readiness probe)
 
 `context` entries are injected as pre-defined variables (JSON-decoded)

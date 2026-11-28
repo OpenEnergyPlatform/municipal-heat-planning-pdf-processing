@@ -10,10 +10,10 @@ PROFILE = Profile(
     extends="default",
     title="Scenario literature – research",
     document_noun="publication",
-    # Journal articles and agency reports are typeset in two columns far more
-    # often than heat plans are, and a two-column page read line by line is
-    # interleaved nonsense. Takes effect on the next Stage 3 (--rebuild-stage3).
-    column_layout="auto",
+    # The page layout is the rule column_layout (rules.json): journal
+    # articles and agency reports are typeset in two columns far more often
+    # than heat plans are, and a two-column page read line by line is
+    # interleaved nonsense.
     # Filled by profiles/scenarios/catalog.py; "year" is the year stored in
     # DocumentMeta, the same one the label prints.
     facets=(
@@ -35,9 +35,12 @@ DATA_FILES = (
               "puts them before the OEKG's own labels in regions.json; a "
               "region the OEKG does not have is not offered.",
      "key": r"^https?://\S+$",
+     "key_about": "the web address (IRI) of a region of the OEKG, which "
+                  "starts with http:// or https://",
      "value": {"type": "array", "minItems": 1,
                "items": {"type": "string", "minLength": 1}}},
     {"file": "regions.json", "kept": False,
+     "marks": "region_aliases.json",
      "about": "Every region the OEKG has, by its IRI, with its spellings: "
               "those of region_aliases.json first, then the OEKG's labels. "
               "Written by a fetch."},

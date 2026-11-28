@@ -63,6 +63,25 @@ def lock_name(profile) -> str
 
 The name the profile's refresh writes its lock under.
 
+### fetched_at
+
+```python
+def fetched_at(profile, cache: Path = upstream.CACHE) -> Optional[str]
+```
+
+When the last fetch of *profile*'s sources was locked, None where
+none has run.
+
+### dimensions
+
+```python
+def dimensions(spec_raw: Optional[dict]) -> list
+```
+
+The dimensions the spec's fields ask (its own and the shared ones),
+each once, in the order the spec first names them: what a list can be
+chosen for.
+
 ### view
 
 ```python

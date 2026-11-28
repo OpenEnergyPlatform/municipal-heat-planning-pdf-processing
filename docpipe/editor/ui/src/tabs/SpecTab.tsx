@@ -6,13 +6,17 @@
 import { useEffect, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { ActionIcon, Alert, Badge, Box, Button, Center, Code, Group, Loader, Text, Tooltip } from '@mantine/core';
-import { IconArrowBackUp, IconArrowForwardUp, IconArrowsShuffle, IconCheck, IconDeviceFloppy, IconFocusCentered, IconX } from '@tabler/icons-react';
+import { IconArrowBackUp, IconArrowForwardUp, IconArrowsShuffle, IconCheck, IconDeviceFloppy, IconFocusCentered, IconLayoutSidebar, IconLayoutSidebarRight, IconX } from '@tabler/icons-react';
+import { ElsewhereBar, LoadError } from '../components/LoadError';
+import { isNetworkError } from '../lib/api';
 import { showError } from '../lib/dialogs';
 import { t } from '../lib/i18n';
-import { stateStore, tabStore, useStore, useTabActions, useRequests } from '../lib/nav';
-import { discard, doCheck, doSave, H, loadAll, meta, redo, reveal, S, takeData, touch, undo, view } from '../spec/state';
+import { dirtyStore, stateStore, tabStore, useRevisionSync, useStore, useTabActions, useRequests } from '../lib/nav';
+import { discard, doCheck, doSave, H, loadAll, meta, redo, reveal, S, sync as ownSync, takeData, touch, undo, view } from '../spec/state';
 import { FieldCanvas, untangleField } from '../spec/Canvas';
 import { Dictionary } from '../spec/Dictionary';
+import { readFolds, writeFolds, type Folds } from '../spec/folds';
+import { loadStats } from '../spec/StatsBox';
 import { Nav, OrderPage, PlanPage, SpecPage, TypesPage } from '../spec/Pages';
 import { ListModal, Main } from '../spec/Main';
 import { ResultPanel } from '../spec/Panel';
@@ -32,13 +36,21 @@ function DraftNote() {
   );
 }
 
-function Toolbar() {
+function Toolbar({ folds, fold }: { folds: Folds; fold: (which: keyof Folds) => void }) {
   useStore(meta);
   const page = useStore(stateStore);
   const field = S.view.t === 'field' ? S.view.uri : null;
   return (
     <Group px="md" py={8} gap="sm" justify="space-between" className="gr-bar" wrap="nowrap">
       <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+        <Tooltip label={folds.nav ? t('Show the list of fields') : t('Hide the list of fields')}>
+          <ActionIcon variant={folds.nav ? 'default' : 'light'} size="lg" onClick={() => fold('nav')} aria-pressed={!folds.nav}
+            aria-label={folds.nav ? t('Show the list of fields') : t('Hide the list of fields')}><IconLayoutSidebar size={18} /></ActionIcon>
+        </Tooltip>
+        <Tooltip label={folds.panel ? t('Show the settings') : t('Hide the settings')}>
+          <ActionIcon variant={folds.panel ? 'default' : 'light'} size="lg" onClick={() => fold('panel')} aria-pressed={!folds.panel}
+            aria-label={folds.panel ? t('Show the settings') : t('Hide the settings')}><IconLayoutSidebarRight size={18} /></ActionIcon>
+        </Tooltip>
         {page ? <Code>{page.spec}</Code> : null}
         {S.dirty ? <Badge color="yellow" variant="light" tt="none">{t('edited, not saved')}</Badge> : null}
       </Group>
@@ -83,7 +95,7 @@ function Center_() {
   useStore(view);
   const v = S.view;
   if (v.t === 'field') return <ReactFlowProvider><FieldCanvas uri={v.uri} /></ReactFlowProvider>;
-  if (v.t === 'shared') return <Dictionary name={v.name} />;
+  if (v.t === 'shared') return <Dictionary key={v.name} name={v.name} />;
   if (v.t === 'order') return <OrderPage />;
   if (v.t === 'plan') return <PlanPage />;
   if (v.t === 'types') return <TypesPage />;
@@ -92,10 +104,30 @@ function Center_() {
 
 export function SpecTab() {
   const [phase, setPhase] = useState<'loading' | 'ready' | string>(S.loaded ? 'ready' : 'loading');
+  const [folds, setFolds] = useState<Folds>(() => readFolds(() => localStorage));
+  const fold = (which: keyof Folds) => {
+    const next = { ...folds, [which]: !folds[which] };
+    setFolds(next);
+    writeFolds(() => localStorage, next);
+  };
+  // the newest statistics of the harvest, read again each time the tab opens
+  useEffect(() => { void loadStats(); }, []);
+  const [net, setNet] = useState(false);
+  /* the server's current spec; a failed first load is no dead end, a failed later one keeps what is shown */
+  const load = async () => {
+    try { await loadAll(); setNet(false); setPhase('ready'); }
+    catch (e) {
+      if (S.loaded) showError(e); else { setNet(isNetworkError(e)); setPhase(e instanceof Error ? e.message : String(e)); }
+    }
+  };
+  /* a save in another tab or a file put back from the head: loaded anew where nothing here is unsaved, else the bar asks */
+  const unsaved = !!useStore(dirtyStore).spec;
+  const sync = useRevisionSync(load, unsaved);
+  ownSync.loaded = sync.loaded;
   useEffect(() => {
     if (S.loaded) return;
-    loadAll().then(() => setPhase('ready'), e => { showError(e); setPhase(e instanceof Error ? e.message : String(e)); });
-  }, []);
+    setPhase('loading'); void load();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useTabActions('spec', { check: () => { void doCheck(); }, save: () => { void doSave(false); } });
   useRequests('spec', phase === 'ready', (p: { node?: any; flag?: any; taken?: any }) => {
     if (p.taken) takeData(p.taken);
@@ -103,13 +135,14 @@ export function SpecTab() {
   });
   useUndoKeys();
   if (phase === 'loading') return <Center style={{ flex: 1 }}><Loader /></Center>;
-  if (phase !== 'ready') return <Alert color="red" m="md" title={t('The spec could not be loaded')}>{phase}</Alert>;
+  if (phase !== 'ready') return <LoadError message={phase} network={net} onRetry={() => { setPhase('loading'); void load(); }} />;
   return (
     <Box style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-      <Toolbar />
+      <Toolbar folds={folds} fold={fold} />
+      <ElsewhereBar show={sync.bar} onReload={sync.reload} />
       <DraftNote />
       <ResultPanel />
-      <Box className="sp-body">
+      <Box className={'sp-body' + (folds.nav ? ' nav-off' : '') + (folds.panel ? ' panel-off' : '')}>
         <Nav />
         <Box className="sp-center"><Center_ /></Box>
         <Box className="sp-panel"><Main /></Box>

@@ -95,6 +95,13 @@ def _space_grouped():
     return rules.derived("verify.space_grouped", build)
 
 
+def _signs() -> str:
+    """Every sign a number may carry: the plus signs (rule `plus_signs`) and
+    the minus signs (rule `minus_signs`): the one list `left_out` takes a sign
+    from, so that a character added to `minus_signs` is a sign there too."""
+    return "".join(dict.fromkeys(rules.get("plus_signs") + _minus()))
+
+
 def _minus() -> str:
     """The signs of a negative number, as a PDF prints them and a model
     retypes them (rule `minus_signs`)."""
@@ -272,9 +279,9 @@ _INSIDE = r"[\W_]*?"
 # point or a comma between.
 _NUMBER_STARTS = r"(?<!\d)(?<!\d[.,])"
 _NUMBER_ENDS = r"(?!\d)(?![.,]\d)"
-# The signs a number is printed with: one right before its first digit is
-# part of the number (owner decision 2026-11-01).
-_SIGNS = "+-−–"
+# The signs a number is printed with are those of the rules `plus_signs` and
+# `minus_signs` (`_signs`): one right before its first digit is part of the
+# number (owner decision 2026-11-01).
 _LETTER = re.compile(r"[^\W\d_]")
 
 
@@ -304,8 +311,9 @@ def _word_pattern(word: str) -> Optional[str]:
     prints, so that a number stays the number the line prints; it is a
     whole number of the line (`_NUMBER_STARTS`, `_NUMBER_ENDS`), and a sign
     the word prints right before it is printed there by the line as well
-    (`_SIGNS`; a hyphen after a letter joins two parts of a name and is no
+    (`_signs`; a hyphen after a letter joins two parts of a name and is no
     sign). None for a word without a letter or a digit."""
+    signs = _signs()
     chars = [(found.start(), found.group())
              for found in re.finditer(r"[^\W_]", word)]
     if not chars:
@@ -322,7 +330,7 @@ def _word_pattern(word: str) -> Optional[str]:
                 parts.append(_INSIDE)
             if char.isdigit():
                 parts.append(_NUMBER_STARTS)
-                if at and word[at - 1] in _SIGNS and (
+                if at and word[at - 1] in signs and (
                         at == 1 or not word[at - 2].isalnum()):
                     parts.append(re.escape(word[at - 1]))
         parts.append(re.escape(char))

@@ -84,6 +84,26 @@ def lock_name(profile) -> str:
     return _module(profile, "PROFILE") or profile.name
 
 
+def fetched_at(profile, cache: Path = upstream.CACHE) -> Optional[str]:
+    """When the last fetch of *profile*'s sources was locked, None where
+    none has run."""
+    return (upstream.load_lock(lock_name(profile), cache) or {}).get(
+        "fetched_at")
+
+
+def dimensions(spec_raw: Optional[dict]) -> list:
+    """The dimensions the spec's fields ask (its own and the shared ones),
+    each once, in the order the spec first names them: what a list can be
+    chosen for."""
+    from docpipe.extraction import spec as spec_module
+    out: list = []
+    for parameter in (spec_raw or {}).get("parameters") or ():
+        for name in spec_module.axes_of(spec_raw, parameter):
+            if name not in out:
+                out.append(name)
+    return out
+
+
 def _address(source: dict) -> str:
     kind = source.get("kind")
     if kind in ("release_asset", "release_file"):
@@ -147,6 +167,7 @@ def view(profile, own_raw: Optional[bytes], shown,
             "base": sha256(own_raw) if own_raw is not None else None,
             "sources": rows, "lists": lists,
             "axis_lists": dict(made.axis_lists),
+            "dimensions": dimensions(spec_raw),
             "kinds": {kind: {"needs": list(needed), "may": list(optional),
                              "stands": source_files.STANDS[kind]}
                       for kind, (needed, optional)
@@ -481,9 +502,12 @@ def differences(profile, spec_raw: Optional[dict], snapshot: Optional[dict],
             "id": _row_id(kind, field, axis, key),
             "actions": list(ACTIONS[kind])})
     order = [one.get("uri") for one in spec_raw.get("parameters") or ()]
-    fields = [{"field": name, "rows": by_field[name]}
+    labels = {one.get("uri"): one.get("label")
+              for one in spec_raw.get("parameters") or ()}
+    fields = [{"field": name, "label": labels.get(name),
+               "rows": by_field[name]}
               for name in order if name in by_field]
-    fields += [{"field": name, "rows": rows_}
+    fields += [{"field": name, "label": labels.get(name), "rows": rows_}
                for name, rows_ in by_field.items() if name not in order]
     return {"fields": fields, "unasked": unasked, "skipped": skipped,
             "targets": merge_targets(spec_raw)}

@@ -12,6 +12,15 @@
   border-left: 1px solid var(--mantine-color-default-border); background: var(--mantine-color-body);
 }
 .sp-side-panel { flex: 1; min-height: 0; overflow: auto; }
+/* a folded side column is not drawn; under 1100px the three parts stack, the list above, the settings below, and the
+   page scrolls (owner request 2026-11-27, UX-13) */
+.sp-body.nav-off .sp-nav, .sp-body.panel-off .sp-panel { display: none; }
+@media (max-width: 1100px) {
+  .sp-body { flex-direction: column; overflow-y: auto; }
+  .sp-nav { width: auto; height: 30vh; border-right: 0; border-bottom: 1px solid var(--mantine-color-default-border); }
+  .sp-center { flex: none; min-height: 70vh; }
+  .sp-panel { width: auto; height: 50vh; border-left: 0; border-top: 1px solid var(--mantine-color-default-border); }
+}
 .sp-hint { border-top: 1px solid var(--mantine-color-default-border); }
 
 /* the whole list over the page and the result of a check */

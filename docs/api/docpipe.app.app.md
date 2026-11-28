@@ -179,7 +179,8 @@ Return the query vector, from cache or a fresh on-demand embed.
 ```python
 def values_outcome(task: str, document_id: int | None,
                    history: list | None = None,
-                   how: str = "auto") -> dict | None
+                   how: str = "auto",
+                   limit: int | None = None) -> dict | None
 ```
 
 The harvest's answer with its reason where it has none

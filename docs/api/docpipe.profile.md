@@ -51,7 +51,6 @@ class Profile
 Fields:
 
 - `name: str`
-- `column_layout: str = "auto"`: auto | single | double
 - `data_root: Optional[Path] = None`
 - `home: Optional[Path] = None`: where the profile's own files live; defaults to where it was found
 - `facets: Sequence[Facet] = field(default_factory=tuple)`

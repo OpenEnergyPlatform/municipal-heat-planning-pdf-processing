@@ -15,6 +15,14 @@ two functions every request of the harvest passes (`runner.request_prompt`,
 reply the run wrote into the instruction; it is read back out of the
 recorded instruction (`_places`).
 
+A recorded request belongs to the prompt of the step that asked it
+(`Owners`): the step the trace notes (`step` of a request the step's own
+questions are asked with, `box` of every other), mapped through the steps of
+the profile's drawings, so that every prompt a step names has its requests,
+whatever the kind of the request. The kinds the run asks by their own prompt
+(`CUT`, `WHOLE`) keep that prompt: a list entry asked from the step of a find
+is a request of the prompt `list`, not of `find`.
+
 A text is refused where a run would fail on it: a front matter the loader
 cannot read, a parts file its template does not take, a part marked twice, a
 follow-up part the file had and lost, and a `{{name}}` the file on disk does
@@ -27,11 +35,13 @@ Author: Felix Vossel
 """
 from __future__ import annotations
 
+import dataclasses
 import difflib
 import hashlib
 import importlib
 import json
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -51,6 +61,13 @@ WHOLE = ("transcribe",)
 # The request asked again goes under the prompt of the one it follows;
 # the words after its payload are those of this prompt.
 FOLLOW = "follow"
+# The requests whose instruction is the prompt's text as the loader makes
+# it, sent as it is (`runner.make_review_asker`, `make_node_check_asker`),
+# and the one whose instruction is cut at the markers of the prompt with the
+# words of its follow-ups (`runner.make_computer`). Any other request a step
+# asks is a question of a general step (`runner.make_asks`: `general_ask`).
+PLAIN = ("review", "node_check")
+CUT_WITH_FOLLOWS = "compute"
 # What is written as the marker of a part or of a way, wherever it stands.
 # The run reads one only on a line of its own (`thread.MARK`, `thread.WAY`);
 # any other is text, and what was meant as a part or a way goes to the
@@ -79,18 +96,20 @@ def stage_requests(stage: str) -> dict:
 
 # -- which prompts there are -----------------------------------------------------
 
-def concerns(prompt_id: str, request: dict) -> bool:
+def concerns(prompt_id: str, request: dict,
+             owners: Optional["Owners"] = None) -> bool:
     """Whether the prompt has a say in a recorded request: it makes its
     instruction, or it is the follow-up prompt and the request is one
     asked again; for a request of a stage before the harvest, its messages
-    are made of it (`made`)."""
+    are made of it (`made`). *owners* tell which prompt the step that asked
+    a request asks with (`prompt_of`)."""
     from ..extraction import addressed
     made = request.get("made")
     if isinstance(made, dict):
         return prompt_id in prompt_files.prompts_of(made)
     if prompt_id == addressed.PROMPT_IDS[FOLLOW]:
         return request.get("kind") == FOLLOW
-    return prompt_of(request) == prompt_id
+    return prompt_of(request, owners) == prompt_id
 
 
 def kinds_of(prompt_id: str) -> list:
@@ -136,6 +155,27 @@ def listing(profile) -> list:
 CHAT_FLOW = "#chat"
 
 
+def _harvest_drawings(profile) -> list:
+    """[(drawing name, its tree)] of the harvest: the main flow ("") and
+    the flows of its follow-up passes; a drawing the page cannot read is
+    left out."""
+    from ..extraction import passflow
+    from ..extraction import flow as flow_map
+    out = []
+    try:
+        out.append(("", flow_map.load(profile).tree))
+    except (flow_map.FlowError, OSError, ValueError):
+        pass
+    for name in passflow.names(profile):
+        if name == passflow.MAIN:
+            continue
+        try:
+            out.append((name, passflow.load(name, profile)))
+        except (OSError, ValueError, LookupError):
+            continue
+    return out
+
+
 def steps_asking(profile) -> dict:
     """{prompt id: [{"flow", "id", "label"}]} of every step of the
     profile's drawings that asks with a prompt the profile has, in the
@@ -143,7 +183,7 @@ def steps_asking(profile) -> dict:
     to the steps that ask it, as the Flow tab names them). A step whose
     prompt no profile of the line writes is never taken and stands under
     none; a drawing the page cannot read names no step."""
-    from ..extraction import blocks, passflow
+    from ..extraction import blocks
     from ..extraction import flow as flow_map
     from ..inference import chatflow
     out: dict = {}
@@ -151,27 +191,15 @@ def steps_asking(profile) -> dict:
     def put(prompt_id: str, flow: str, node: dict, label: str) -> None:
         out.setdefault(prompt_id, []).append(
             {"flow": flow, "id": str(node.get("id") or ""), "label": label})
-
-    def extraction(flow: str, tree: list) -> None:
+    for flow, tree in _harvest_drawings(profile):
         for node, _frames in flow_map.walk(tree):
             box = blocks.box_of(node) if "box" in node else None
             # the prompt the step asks with: its own, its preset's, or the
             # prompt of its kind of request
-            named = blocks.prompt_id_of(node, box) \
-                if box is not None and box.asks else None
+            named = (blocks.prompt_id_of(node, box)
+                     if box is not None and box.asks else None)
             if named:
                 put(named, flow, node, box.label)
-    try:
-        extraction("", flow_map.load(profile).tree)
-    except (flow_map.FlowError, OSError, ValueError):
-        pass
-    for name in passflow.names(profile):
-        if name == passflow.MAIN:
-            continue
-        try:
-            extraction(name, passflow.load(name, profile))
-        except (OSError, ValueError, LookupError):
-            continue
     try:
         chat = chatflow.load(profile).tree
     except (OSError, ValueError):
@@ -179,11 +207,86 @@ def steps_asking(profile) -> dict:
     for node in chatflow.walk(chat):
         box = (chatflow.LIBRARY.get(node.get("box"))
                if isinstance(node, dict) else None)
-        if box is not None and box.asks:
-            put(f"inference/{box.asks}", CHAT_FLOW, node, box.label)
+        # the prompt its setting names, else that of its kind of request
+        named = chatflow.prompt_id_of(node) if box is not None else None
+        if named:
+            put(named, CHAT_FLOW, node, box.label)
     have = {row["id"] for row in listing(profile)}
     return {prompt_id: steps for prompt_id, steps in out.items()
             if prompt_id in have}
+
+
+def _kind_of(request: dict) -> Optional[str]:
+    """The kind a request asks as: that of the request it follows for one
+    asked again."""
+    return (request.get("asked") if request.get("kind") == FOLLOW
+            else request.get("kind"))
+
+
+@dataclass(frozen=True)
+class Owners:
+    """Which step asks with which prompt, for the harvest drawings of one
+    profile (`owners_of`): a recorded request belongs to the prompt of the
+    step that asked it (owner decision 2026-11-27, "Bau alles wie
+    vorgeschlagen").
+
+    *by_step* {step id: prompt id} of the steps that ask with a prompt;
+    *by_kind* {the request a step sends: (prompt id, step id)} of the first
+    step of the drawings that sends it, for a request all its steps ask with
+    one prompt; *labels* {step id: the name the Flow
+    tab gives the step} of every step."""
+    by_step: dict
+    by_kind: dict
+    labels: dict
+
+    def step(self, request: dict) -> Optional[str]:
+        """The step that asked *request*: the one its trace notes (`step`
+        where the step's own question is asked, else `box`), else the first
+        step that sends this kind of request; None where there is none."""
+        for key in ("step", "box"):
+            value = request.get(key)
+            if isinstance(value, str) and value in self.labels:
+                return value
+        hit = self.by_kind.get(_kind_of(request))
+        return hit[1] if hit else None
+
+    def prompt(self, request: dict) -> Optional[str]:
+        """The prompt of the step that asked *request*."""
+        for key in ("step", "box"):
+            value = request.get(key)
+            if isinstance(value, str) and value in self.by_step:
+                return self.by_step[value]
+        hit = self.by_kind.get(_kind_of(request))
+        return hit[0] if hit else None
+
+
+def owners_of(profile) -> Owners:
+    """The `Owners` of *profile*'s harvest drawings (the chat's drawing is
+    no harvest: its requests are no recorded ones)."""
+    from ..extraction import blocks
+    from ..extraction import flow as flow_map
+    by_step: dict = {}
+    first: dict = {}
+    prompts_of_kind: dict = {}
+    labels: dict = {}
+    for _flow, tree in _harvest_drawings(profile):
+        for node, _frames in flow_map.walk(tree):
+            if "box" not in node:
+                continue
+            ident = str(node.get("id") or "")
+            box = blocks.box_of(node)
+            labels.setdefault(ident, (box.label if box else None) or ident)
+            named = (blocks.prompt_id_of(node, box)
+                     if box is not None and box.asks else None)
+            if named:
+                by_step.setdefault(ident, named)
+                first.setdefault(box.asks, (named, ident))
+                prompts_of_kind.setdefault(box.asks, set()).add(named)
+    # a kind several steps send with different prompts names none of them:
+    # only the step a trace notes decides (the four steps that choose)
+    by_kind = {kind: hit for kind, hit in first.items()
+               if len(prompts_of_kind[kind]) == 1}
+    return Owners(by_step, by_kind, labels)
 
 
 # -- one file, cut for editing ----------------------------------------------------
@@ -409,17 +512,18 @@ def save(profile, prompt_id: str, raw: str, disk: dict) -> tuple:
 
 # -- the instruction of a recorded request ------------------------------------------
 
-def prompt_of(request: dict) -> Optional[str]:
+def prompt_of(request: dict,
+              owners: Optional["Owners"] = None) -> Optional[str]:
     """The prompt that makes the instruction of a recorded request (one of
-    `requests.requests_of`): that of its kind, for a request asked once
-    more that of the request it follows; None for a kind the editor cannot
-    put together again."""
+    `requests.requests_of`): that of its kind for the kinds the run asks by
+    their own prompt, for a request asked once more that of the request it
+    follows; any other request belongs to the prompt of the step that asked
+    it (*owners*). None for a request nobody's step asks with a prompt."""
     from ..extraction import addressed
-    kind = request.get("asked") if request.get("kind") == FOLLOW \
-        else request.get("kind")
+    kind = _kind_of(request)
     if kind in CUT or kind in WHOLE:
         return addressed.PROMPT_IDS[kind]
-    return None
+    return owners.prompt(request) if owners is not None else None
 
 
 def payload_of(sent: dict) -> tuple:
@@ -458,33 +562,45 @@ def _compact(line: str) -> bool:
         value, ensure_ascii=False, separators=(",", ":")) == line
 
 
-def _places(text: str, recorded: str) -> tuple:
+def _places(text: str, recorded: str, general: bool = False) -> tuple:
     """(how, {place: its text in *recorded*}) for the `{{places}}` of the
     prompt text *text*.
 
-    "record": *recorded* is *text* with its places filled in, each with one
-    line, so what fills them is known exactly. "lines": it is not (the
-    prompt was worded differently when the request was sent), and the
+    "record": *recorded* is *text* with its places filled in, each of the
+    example replies with one line, so what fills them is known exactly.
+    "lines": it is not (the prompt was worded differently when the request was sent), and the
     record has as many lines that are one JSON object as *text* has places,
-    which are taken in order. (None, {}) where neither holds."""
+    which are taken in order. (None, {}) where neither holds.
+
+    *general*: the prompt is that of a step's own question, whose places
+    also hold inputs of the message (`general.in_prompt`), with any number
+    of lines and a dotted name."""
+    from ..extraction import general as general_map
     names: list = []
+    groups: dict = {}
     pattern: list = []
     at = 0
-    for hit in prompt_files._PLACEHOLDER.finditer(text):
+    finder = general_map._PLACE if general else prompt_files._PLACEHOLDER
+    for hit in finder.finditer(text):
         pattern.append(re.escape(text[at:hit.start()]))
         name = hit.group(1)
-        if name in names:
-            pattern.append(f"(?P={name})")
+        if name in groups:
+            pattern.append(f"(?P={groups[name]})")
         else:
+            groups[name] = f"p{len(groups)}"
             names.append(name)
-            pattern.append(f"(?P<{name}>[^\\n]*?)")
+            wide = general and name not in general_map.EXAMPLES
+            pattern.append(f"(?P<{groups[name]}>"
+                           + ("(?s:.*?)" if wide else "[^\n]*?") + ")")
         at = hit.end()
     pattern.append(re.escape(text[at:]))
     match = re.fullmatch("".join(pattern), recorded)
     if match:
-        return "record", match.groupdict()
+        return "record", {name: match.group(groups[name]) for name in names}
     lines = [line for line in recorded.split("\n") if _compact(line)]
-    if names and len(lines) == len(names):
+    if names and len(lines) == len(names) and (
+            not general or all(name in general_map.EXAMPLES
+                               for name in names)):
         return "lines", dict(zip(names, lines))
     return None, {}
 
@@ -497,6 +613,27 @@ def _template(prompt, kind: str, payload: dict, shape=None):
     if kind in WHOLE:
         return prompt
     return runner.request_prompt(thread.cut(prompt), payload, shape)
+
+
+def _fill(template, filled: dict):
+    """*template* with the places of a step's own question written in as the
+    run wrote them (`general.in_prompt`): what the recorded instruction has
+    there. Refused where the text names a place that request did not fill."""
+    from ..extraction import general
+    if not general.placed(template.text):
+        return template
+
+    def put(match):
+        name = match.group(1)
+        if name in general.EXAMPLES:
+            return match.group(0)
+        if name not in filled:
+            raise Refused(f"the text names {{{{{name}}}}}, which this "
+                          f"request did not fill: the record shows no "
+                          f"words for it")
+        return filled[name]
+    return dataclasses.replace(
+        template, text=general._PLACE.sub(put, template.text))
 
 
 def _system(template, kind: str, filled: dict) -> str:
@@ -570,12 +707,65 @@ def _prompt(profile, prompt_id: str, edits: dict, read: Callable) -> tuple:
                       target_of(profile, prompt_id), raw)
 
 
+def built_as(kind: Optional[str]) -> str:
+    """How the run makes the instruction of a request of *kind*: "whole"
+    (the prompt as it is), "cut" (cut at its markers by the fields the
+    message carries, an example reply written in), "plain" (the text the
+    loader makes), "follows" (cut, with the words of its follow-ups) or
+    "own" (a step's own question: cut, with the inputs it holds written
+    in)."""
+    if kind in WHOLE:
+        return "whole"
+    if kind in CUT:
+        return "cut"
+    if kind in PLAIN:
+        return "plain"
+    if kind == CUT_WITH_FOLLOWS:
+        return "follows"
+    return "own"
+
+
+def _instructions(profile, prompt_id: str, edits: dict, read: Callable,
+                  request: dict, sent: dict, payload, recorded) -> tuple:
+    """(the instruction the files on disk give, the one the edits give, how
+    the example reply was found, the prompt of the edit) of a request."""
+    kind = _kind_of(request)
+    how = built_as(kind)
+    old, new = _prompt(profile, prompt_id, edits, read)
+    if how == "plain":
+        return old.text, new.text, None, new
+    if how == "follows":
+        from ..extraction import compute, thread
+        return (thread.cut(old, follows=compute.FOLLOWS).system(payload)
+                .text, thread.cut(new, follows=compute.FOLLOWS)
+                .system(payload).text, None, new)
+    shape = sent.get("response_format")
+    own = how == "own"
+    before = _template(old, kind, payload, shape)
+    found, filled = _places(before.text, recorded, general=own)
+    from ..extraction import general
+    if found is None and (
+            before.placeholders or (own and general.placed(before.text))):
+        raise Refused(
+            "the example reply of this request cannot be read from its "
+            "record: the prompt was worded differently when it was "
+            "sent, and the record does not show as many example "
+            "replies as the prompt has places for")
+    file_system = _system(_fill(before, filled) if own else before, kind,
+                          filled)
+    after = _template(new, kind, payload, shape)
+    edit_system = _system(_fill(after, filled) if own else after, kind,
+                          filled)
+    return file_system, edit_system, found, new
+
+
 def preview(profile, request: dict, sent: dict, edits: dict,
-            read: Callable) -> dict:
+            read: Callable, owners: Optional[Owners] = None) -> dict:
     """What a recorded request would be sent with: the instruction, and for
     a request asked again its message, as the files on disk make them
     (`file`) and as the texts in *edits* ({prompt id: text}) make them
-    (`edit`).
+    (`edit`). *owners* (`owners_of`) say which prompt the step that asked
+    the request asks with; they are read from *profile* where not given.
 
     `same_as_recorded` says whether the files on disk give the record
     character for character, `changed` whether the edit changes this
@@ -583,7 +773,9 @@ def preview(profile, request: dict, sent: dict, edits: dict,
     with the changed ones marked. Where the request cannot be put together
     again, `why` says so and the rest is None."""
     from ..extraction import addressed
-    out = {"prompt": prompt_of(request), "why": None, "file": None,
+    if owners is None and prompt_of(request) is None:
+        owners = owners_of(profile)
+    out = {"prompt": prompt_of(request, owners), "why": None, "file": None,
            "edit": None, "changed": False, "lines": None, "gone": [],
            "example": None, "same_as_recorded": None, "meta": None}
     if out["prompt"] is None:
@@ -591,32 +783,19 @@ def preview(profile, request: dict, sent: dict, edits: dict,
                       f"request is not put together from one prompt file, "
                       f"so it is shown as it was sent")
         return out
-    kind = request.get("asked") if request["kind"] == FOLLOW \
-        else request["kind"]
+    kind = _kind_of(request)
     payload, end, content = payload_of(sent)
     recorded = next((message.get("content") for message
                      in sent.get("messages") or ()
                      if message.get("role") == "system"), None)
-    if payload is None or not isinstance(recorded, str):
+    if not isinstance(recorded, str) or (
+            payload is None and built_as(kind) not in ("plain",)):
         out["why"] = "the record of this request holds no payload to read"
         return out
-    shape = sent.get("response_format")
     try:
-        old, new = _prompt(profile, out["prompt"], edits, read)
-        how, filled = _places(_template(old, kind, payload, shape).text,
-                              recorded)
-        if how is None and _template(old, kind, payload,
-                                     shape).placeholders:
-            out["why"] = (
-                "the example reply of this request cannot be read from its "
-                "record: the prompt was worded differently when it was "
-                "sent, and the record does not show as many example "
-                "replies as the prompt has places for")
-            return out
-        file_system = _system(_template(old, kind, payload, shape), kind,
-                              filled)
-        edit_system = _system(_template(new, kind, payload, shape), kind,
-                              filled)
+        file_system, edit_system, how, new = _instructions(
+            profile, out["prompt"], edits, read, request, sent, payload,
+            recorded)
         file_user = edit_user = content
         if request["kind"] == FOLLOW:
             follow = addressed.PROMPT_IDS[FOLLOW]

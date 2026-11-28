@@ -101,7 +101,6 @@ PROFILE = Profile(
     extends="{source}",
     title="{title}",
     document_noun="{noun}",
-    column_layout="{layout}",
     documents_shareable={shareable},
     facets=({facets}),
 )
@@ -183,7 +182,7 @@ def _copy_py(name: str, source) -> str:
     return COPY_PY.format(
         name=name, source=source.name,
         title=f"{source.display_title} ({name})",
-        noun=source.document_noun, layout=source.column_layout,
+        noun=source.document_noun,
         shareable=bool(source.documents_shareable),
         facets=facets + ("\n    " if facets else ""))
 

@@ -282,6 +282,23 @@ WORDS = _s("words", SWITCH, "search the words too", True,
            "On: the words of the question and the search sentence are "
            "searched in the word index as well, and the two rankings are "
            "merged. Off: the search is by meaning alone.")
+# The defaults of the three are `hybrid.RRF_K`, `OVERFETCH`, `MAX_FETCH`
+# (hybrid imports faiss, which the page does not load; a test holds them).
+FUSE_K = _s("fuse_k", NUMBER, "weight of the rank fusion", 60,
+            "How the two searches are mixed: a passage scores 1 / (this "
+            "number + its rank) in each search that found it. A smaller "
+            "number lets the best ranks of either search count for much "
+            "more; a larger one evens the ranks out.")
+OVERFETCH_S = _s("overfetch", NUMBER, "how much more is fetched", 8,
+                 "The search asks the index for this many times the hits "
+                 "wanted, because several vectors belong to one passage "
+                 "and what was read before is taken out afterwards. A "
+                 "larger number finds more tables and figures among many "
+                 "vectors and costs more time.")
+MAX_FETCH_S = _s("max_fetch", NUMBER, "most vectors fetched", 4096,
+                 "The most vectors one search asks the index for, however "
+                 "many hits are wanted. A larger number reaches deeper "
+                 "into a plan with very many vectors.")
 SKIP = _s("skip_examined", SWITCH, "skip what was read before", True,
           "On: a question that asks to look again skips the sources the "
           "turns before read, back to the question it repeats.")
@@ -361,6 +378,16 @@ HOW = _s("how", CHOICE, "how the harvest is asked", "auto",
          "by questions.", ("auto", "meaning", "questions"),
          ("by meaning where there are vectors, else by questions",
           "by meaning", "by questions"))
+AXES_S = _s("axes", TEXT, "dimensions that make a question answerable",
+            "quantity, scenario, year",
+            "The dimensions of which the question must name at least one "
+            "for the graph to answer it, separated by commas. A carrier "
+            "alone is not one: it names every figure of every year. "
+            "Empty: any dimension named is enough.")
+VALUES_MOST = _s("limit", NUMBER, "values, at most", None,
+                 "How many values the closed questions give one answer "
+                 "before it says how many more there are. Empty: the "
+                 "setting INFERENCE_VALUES_LIMIT of the installation (20).")
 ALONE = _s("alone", SWITCH, "say why there is nothing", False,
            "On: where the harvest holds nothing for the question, the turn "
            "says why (nothing configured, no field named, no values). Off: "
@@ -417,7 +444,7 @@ LABEL = _s("label", TEXT, "what the spinner says", "",
            "page's word for preparing.")
 
 CHECKS = ("the quote stands in the source it names",
-          "a quote is long enough to point to one place (12 characters)")
+          "a quote is long enough to point to one place (quote_min_chars)")
 
 
 def _box(type_, label, group, says, code, inputs=(), outputs=(),
@@ -459,7 +486,7 @@ LIBRARY = {box.type: box for box in (
          "values_route.answer_from_index, values_route.answer_from_values",
          inputs=("question", "document", "history", "image_only"),
          outputs=("values_found", "harvest", "harvest_reason",
-                  "harvest_alone"), settings=(HOW, ALONE),
+                  "harvest_alone"), settings=(HOW, ALONE, VALUES_MOST),
          asks="pick_values"),
     _box("graph_plan", "Find the plan in the graph", "routes",
          "The node of the document asked in the graph; where the graph does "
@@ -472,7 +499,8 @@ LIBRARY = {box.type: box for box in (
          "dimensions it names; where it names no quantity, scenario or "
          "year, the answer of the graph says so.",
          "docpipe/inference/kg_route.py (to_coordinates)",
-         inputs=("question",), outputs=("coordinates", "graph"), asks=None),
+         inputs=("question",), outputs=("coordinates", "graph"), asks=None,
+         settings=(AXES_S,)),
     _box("graph_build", "Build the query", "routes",
          "The profile's query over the graph with the field and the "
          "dimensions read as its values, and the plan.",
@@ -532,7 +560,7 @@ LIBRARY = {box.type: box for box in (
          "docpipe/inference/answer.py (search_hits)",
          inputs=("vector", "question", "phrase", "document", "scopes",
                  "history", "recheck"), outputs=("hits",),
-         settings=(TOP_K, WORDS, SKIP)),
+         settings=(TOP_K, WORDS, SKIP, FUSE_K, OVERFETCH_S, MAX_FETCH_S)),
     _box("rerank", "Order the hits by a text", "search",
          "The reranker orders the hits again by the search sentence.",
          "docpipe/inference/rerank.py (Reranker)",
@@ -706,18 +734,83 @@ def is_tool(node: dict) -> bool:
                             and setting(node, "runs") == "asked")
 
 
-TEMPLATES = DEFAULT.parent / "chat_templates.json"
+TEMPLATES_FILE = "chat_templates.json"
+TEMPLATES = DEFAULT.parent / TEMPLATES_FILE
 
 
-def templates() -> list:
-    """The templates of the chat's library (`chat_templates.json` beside
-    the package's drawing): each a name, a label, what it does, its group
-    and the steps one click puts into the drawing. The coarse steps the
-    chat had before are templates of the fine ones."""
-    return json.loads(TEMPLATES.read_text(encoding="utf-8"))["templates"]
+def templates_path(profile) -> Path:
+    """Where *profile* keeps the templates of its own."""
+    return Path(profile.package_dir) / TEMPLATES_FILE
 
 
-def catalogue() -> dict:
+def templates_line(profile) -> list:
+    """[(profile name, path)] of the files the templates of a profile stand
+    in, nearest first, the package's own last."""
+    return [(name, path.with_name(TEMPLATES_FILE))
+            for name, path in line(profile)]
+
+
+def read_templates(raw, where: str = TEMPLATES_FILE) -> list:
+    """The templates of the text *raw* of a templates file; ChatFlowError
+    where it is none."""
+    try:
+        data = json.loads(raw.decode("utf-8") if isinstance(raw, bytes)
+                          else raw)
+    except ValueError as exc:
+        raise ChatFlowError(f"{where} is no JSON: {exc}") from None
+    found = data.get("templates") if isinstance(data, dict) else None
+    if not isinstance(found, list) or not all(
+            isinstance(one, dict) and isinstance(one.get("name"), str)
+            for one in found):
+        raise ChatFlowError(f"{where} is an object with the templates, "
+                            "each with a name, under \"templates\"")
+    return found
+
+
+def templates(profile=None) -> list:
+    """The templates of the chat's library: each a name, a label, what it
+    does, its group and the steps one click puts into the drawing, and
+    `owner`, the profile whose file holds it. The package's file
+    (`chat_templates.json` beside its drawing) and the file of each profile
+    of the line are laid together, the profile's over what it extends: a
+    template of the same name replaces the one below it. The coarse steps
+    the chat had before are templates of the fine ones."""
+    merged: dict = {}
+    for name, path in reversed(templates_line(profile)):
+        if path.is_file():
+            for one in read_templates(path.read_bytes(), str(path)):
+                merged[one["name"]] = {**one, "owner": name}
+    return list(merged.values())
+
+
+def template_problems(one) -> list:
+    """Why *one* is no template a library can hold, as sentences; [] where
+    it is one: a name of letters, digits and _, a label and a sentence, and
+    steps with ids of their own."""
+    if not isinstance(one, dict):
+        return ["a template is an object"]
+    out = []
+    if not isinstance(one.get("name"), str) or not NAME.match(one["name"]):
+        out.append("a template has a name of letters, digits and _")
+    for key in ("label", "says"):
+        if not isinstance(one.get(key), str) or not one[key].strip():
+            out.append(f"a template has a {key}")
+    steps = one.get("steps")
+    if not isinstance(steps, list) or not steps:
+        return out + ["a template has steps"]
+    seen: set = set()
+    for node in walk(steps):
+        ident = node.get("id") if isinstance(node, dict) else None
+        if not isinstance(ident, str) or not NAME.match(ident):
+            out.append("a step has an id of letters, digits and _")
+        elif ident in seen:
+            out.append(f"two steps are called {ident}")
+        else:
+            seen.add(ident)
+    return out
+
+
+def catalogue(profile=None) -> dict:
     """The library of the chat as the page shows it: its boxes in the
     form of the flow's (`blocks._box_entry`), its frames, how a loop can
     run, its templates, its variables and what a condition can be about
@@ -727,7 +820,7 @@ def catalogue() -> dict:
             "start": list(START), "checks": list(CHECKS),
             "runs": [{"value": value, "label": words}
                      for value, words in zip(RUNS, RUN_WORDS)],
-            "part": PART, "templates": templates()}
+            "part": PART, "templates": templates(profile)}
 
 
 def conditions_catalogue() -> list:
@@ -885,6 +978,21 @@ def setting(node: dict, key: str):
     return None
 
 
+def prompt_id_of(node: dict) -> Optional[str]:
+    """The prompt file a step of the chat asks with: the one its setting
+    "prompt" names (its own, else the library's default), else the prompt
+    of its kind of request; None for a step that asks nothing or asks with
+    a text of its own (`extraction.blocks.prompt_id_of` for the harvest)."""
+    box = LIBRARY.get(node.get("box")) if isinstance(node, dict) else None
+    if box is None:
+        return None
+    if any(one.key == "prompt" for one in box.settings):
+        named = setting(node, "prompt")
+        return named if isinstance(named, str) \
+            and PROMPT_ID.fullmatch(named) else None
+    return f"inference/{box.asks}" if box.asks else None
+
+
 def gives(node: dict) -> set:
     """The variables a box gives, its settings for a name included; a tool
     gives nothing where it stands."""
@@ -987,9 +1095,17 @@ def available_by_id(tree) -> dict:
     return seen
 
 
-def _form_problems(tree, profile=None) -> list:
+def form_problems(tree, profile=None) -> list:
+    """The form of each step of *tree* and its settings, as `problems`
+    judges them before the inputs; for steps that are not a whole drawing
+    (a template)."""
+    return _form_problems(tree, profile, whole=False)
+
+
+def _form_problems(tree, profile=None, whole: bool = True) -> list:
     """What `problems` says before the inputs: the form of each step, its
-    settings, the question at the top, a step that shows."""
+    settings, the question at the top, a step that shows (*whole*; the steps
+    of a template are no whole drawing)."""
     out: list = []
 
     def say(node, message):
@@ -1141,6 +1257,13 @@ def _form_problems(tree, profile=None) -> list:
             ways = node.get("together")
             if not isinstance(ways, list) or len(ways) < 2:
                 say(node, "side by side runs two ways at least")
+    if not whole:
+        # steps of a template: the question is the drawing's, and the
+        # answer is shown by whatever drawing they are put into
+        for extra in (n for n in walk(tree) if isinstance(n, dict)
+                      and n.get("box") == "question"):
+            say(extra, "the question stands once, at the top")
+        return out
     first = tree[0] if isinstance(tree[0], dict) else {}
     if first.get("box") != "question":
         out.append({"id": first.get("id"), "message": "a turn starts with "
@@ -1284,7 +1407,8 @@ class Services:
         raise NotImplementedError("this place has no corpus")
 
     def values_outcome(self, task: str, document_id, history,
-                       how: str = "auto") -> Optional[dict]:
+                       how: str = "auto",
+                       limit: Optional[int] = None) -> Optional[dict]:
         """The values the harvest holds for *task* (`app.values_outcome`),
         None where there is no harvest."""
         return None
@@ -1740,6 +1864,17 @@ def _embed(node, turn):
     turn.result["cache_hit"] = cache_hit
 
 
+def mixed(corpus, fuse_k, overfetch, max_fetch):
+    """*corpus* searched with the mix of the step: how the two rankings are
+    fused and how much more than top_k is fetched (`hybrid.retrieve`)."""
+    from dataclasses import replace
+    from functools import partial
+    from . import hybrid
+    return replace(corpus, retrieve=partial(
+        corpus.retrieve or hybrid.retrieve, fuse_k=fuse_k,
+        overfetch=overfetch, max_fetch=max_fetch))
+
+
 def _search(node, turn):
     from . import answer
     exclude = (answer.examined_before(turn.vars.get("history"))
@@ -1748,6 +1883,8 @@ def _search(node, turn):
     turn.result["n_excluded"] = len(exclude)
     mode = turn.mode
     corpus = turn.corpus()
+    corpus = mixed(corpus, setting(node, "fuse_k"), setting(node, "overfetch"),
+                   setting(node, "max_fetch"))
     with turn.silent("📚 Retrieval"):
         hits = answer.search_hits(
             turn.question, turn.vars.get("phrase"), turn.vars.get("vector"),
@@ -2232,9 +2369,10 @@ def _values_pick(node, turn):
     if alone and image_only:
         got = None
     else:
+        limit = setting(node, "limit")
         got = turn.services.values_outcome(
             turn.question, turn.document_id, turn.vars.get("history") or [],
-            setting(node, "how"))
+            setting(node, "how"), **({"limit": int(limit)} if limit else {}))
     turn.put("values_found", got)
     if alone:
         turn.put("harvest_alone", True)
@@ -2331,7 +2469,7 @@ def _graph_coordinates(node, turn):
         coordinates = kg_route.to_coordinates(turn.question, hooks.spec,
                                               hooks.axes, ask)
     turn.put("coordinates", coordinates)
-    if not any(axis in coordinates for axis in kg_route.DECIDING_AXES):
+    if not kg_route.answerable(coordinates, setting(node, "axes")):
         turn.put("graph", kg_route._fallback("no_coordinates", coordinates))
 
 

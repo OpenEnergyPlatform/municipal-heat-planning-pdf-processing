@@ -7,8 +7,7 @@ is everything a project contributes to the generic pipeline, where its
 documents come from, what extra tables it needs, which prompts it
 overrides, and which filters its app offers (`docpipe/profile.py:2-4`). In
 code that is one frozen dataclass, `Profile` (`docpipe/profile.py:169-186`):
-`name` (required, and may hold neither `/` nor `\`), `column_layout` (one of
-`"auto"`, `"single"`, `"double"`, default `"auto"`), `data_root` and `home`
+`name` (required, and may hold neither `/` nor `\`), `data_root` and `home`
 (both optional path overrides), `facets` (a tuple of `Facet(field, label,
 widget)` entries the answer app turns into filters), `title`,
 `document_noun` (default `"document"`; a profile words it in its own language),
@@ -16,7 +15,7 @@ widget)` entries the answer app turns into filters), `title`,
 one does not provide, see Extending a profile) and `documents_shareable`
 (whether the text of the documents may be passed on; a recorded run is refused
 without it, see [the provider layer](stages/providers.md)). `__post_init__`
-checks the name, the column layout and that a profile does not extend itself,
+checks the name and that a profile does not extend itself,
 and raises `ValueError` on any of them. A profile has no field for a language:
 the language of a request and of an answer is the language of the profile's
 prompts and sentence files.
@@ -42,8 +41,8 @@ filters by subfolder, and has no extraction spec. `kwp` and `scenarios` both
 extend it and write every part of their prompts themselves.
 
 `kwp` covers German municipal heat plans, a corpus of
-801 documents at the point its `column_layout` comment was written
-(`profiles/kwp/profile.py:15`), and answers in German; its accepted
+801 documents at the point its page-layout comment was written
+(`profiles/kwp/profile.py`), and answers in German; its accepted
 values go into MHPKG on the Open Energy Platform. `scenarios` covers
 publications on climate and energy scenarios
 (`profiles/scenarios/profile.py`), a 164-document harvest,
@@ -399,7 +398,7 @@ word" (see [Running the pipeline](running.md)).
 | Corpus | German municipal heat plans, 801 documents (`profiles/kwp/profile.py:15`) | publications on climate and energy scenarios, a 164-document harvest |
 | Target graph | MHPKG, Open Energy Platform | OEKG, Open Energy Platform |
 | `document_noun` | "Wärmeplan" | "Publikation" |
-| `column_layout` | `"auto"`; 184 of 801 documents carry multi-column pages, 44 throughout (`profiles/kwp/profile.py:15-17`) | `"auto"`; journal and agency layouts run two columns more often still |
+| rule `column_layout` (`rules.json`) | `"auto"`; 184 of 801 documents carry multi-column pages, 44 throughout (comment in `profiles/kwp/profile.py`) | `"auto"`; journal and agency layouts run two columns more often still |
 | Facets in the answer app | `gemeinde`, `bundesland_lang`, `jahr` | `year`, `venue` |
 | `catalog.CATALOG` | `KwpCatalog` | `ScenarioCatalog` |
 | `--backfill-meta` | provided, refreshes `MunicipalityMeta` from a re-read KWW sheet | not provided |

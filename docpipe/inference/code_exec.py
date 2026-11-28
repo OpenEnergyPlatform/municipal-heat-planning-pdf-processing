@@ -37,9 +37,11 @@ def run_code(code: str, context: Optional[dict] = None,
     """
     Execute `code` in the sandbox with `context` injected as variables.
 
-    The waiting time is *timeout*, else the rule `code_timeout_s`; a run
-    that failed is sent again as often as the rule `code_resend` says, each
-    time for the same time.
+    The time limit is *timeout*, else the rule `code_timeout_s`: it is sent
+    with the code, and the client waits that long and the rule
+    `code_answer_wait_s` more for the answer (the sandbox answers after the
+    code ran and it was cleared); a run that failed is sent again as often
+    as the rule `code_resend` says, each time for the same time.
 
     Returns {"ok": bool, "stdout": str, "stderr": str, "exit_code": int|None,
     "error": str|None}. Never raises: a disabled sandbox or any transport/HTTP
@@ -58,17 +60,32 @@ def run_code(code: str, context: Optional[dict] = None,
     return out
 
 
+def _note_lowered(asked: float, applied) -> None:
+    """One line where the service ran with a smaller limit than the rule
+    `code_timeout_s` asked for (its own maximum)."""
+    if isinstance(applied, (int, float)) and not isinstance(applied, bool) \
+            and applied < int(asked):
+        log.warning("code-exec: the service ran this calculation for at most "
+                    "%s s, not the %s s of the rule code_timeout_s (its own "
+                    "maximum)", applied, asked)
+
+
 def _send(code: str, context: Optional[dict], timeout: float) -> dict:
     """One attempt: the code posted to the sandbox, its answer or why it
     gave none."""
-    body = json.dumps({"code": code, "context": context or {}}).encode("utf-8")
+    # The limit goes with the code: the service runs for as long as this
+    # says, up to its own maximum, so the limit the page shows holds where
+    # the code runs.
+    body = json.dumps({"code": code, "context": context or {},
+                       "timeout": timeout}).encode("utf-8")
     headers = {"Content-Type": "application/json"}
     if config.CODE_EXEC_TOKEN:
         headers["Authorization"] = f"Bearer {config.CODE_EXEC_TOKEN}"
     req = urllib.request.Request(config.CODE_EXEC_URL, data=body, method="POST",
                                  headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        waits = timeout + float(rules.get("code_answer_wait_s"))
+        with urllib.request.urlopen(req, timeout=waits) as resp:
             out = json.loads(resp.read() or b"{}")
         if not isinstance(out, dict):
             return {"ok": False, "stdout": "", "stderr": "", "exit_code": None,
@@ -76,6 +93,7 @@ def _send(code: str, context: Optional[dict], timeout: float) -> dict:
         out.setdefault("ok", False)
         out.setdefault("stdout", "")
         out.setdefault("stderr", "")
+        _note_lowered(timeout, out.get("timeout_s"))
         return out
     except urllib.error.HTTPError as e:
         log.warning("code-exec HTTP %s", e.code)

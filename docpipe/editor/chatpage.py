@@ -46,6 +46,8 @@ STAGE = "inference"
 TRY_SCOPES = (config.SCOPE_HEADINGS, config.SCOPE_TEXT,
               config.SCOPE_TABLES_TEXT, config.SCOPE_FIGURES_TEXT)
 ROUTES = ("auto", "harvest", "graph", "documents")
+# The group a template saved from the page stands in: none of the boxes'.
+OWN_GROUP = "own"
 
 
 class Refused(ValueError):
@@ -54,13 +56,22 @@ class Refused(ValueError):
 
 # -- the drawing ------------------------------------------------------------------
 
-def library() -> dict:
+def library(profile=None, templates_raw: Optional[bytes] = None,
+            shown: Optional[Callable] = None) -> dict:
     """The chat's library in the form of the flow's: its boxes, its loop
     (each entry of a list) and how it runs, what a part does, its
-    templates and its variables; no presets, forms or targets."""
+    templates (the package's and the profile's own) and its variables; no
+    presets, forms or targets. *templates_raw* are the bytes of the
+    profile's own file of templates, None where it has none; with *profile*
+    the library says where that file is and what it was when read (`base`,
+    for `save_template`)."""
     from ..extraction import blocks
-    whole = chatflow.catalogue()
-    return {"flow": chatflow.FLOW, "boxes": whole["boxes"],
+    whole = chatflow.catalogue(profile)
+    own = {} if profile is None else {
+        "templates_file": (shown or str)(chatflow.templates_path(profile)),
+        "templates_base": sha256(templates_raw)
+        if templates_raw is not None else None}
+    return {**own, "flow": chatflow.FLOW, "boxes": whole["boxes"],
             "frames": whole["frames"], "runs": whole["runs"],
             "part": whole["part"], "templates": whole["templates"],
             "each": {"list": chatflow.EACH_LIST},
@@ -110,10 +121,12 @@ def prompts_asked(profile) -> dict:
     return out
 
 
-def view(profile, own_raw: Optional[bytes], shown: Callable) -> dict:
+def view(profile, own_raw: Optional[bytes], shown: Callable,
+         templates_raw: Optional[bytes] = None) -> dict:
     """The drawing of the chat as the page draws it. *own_raw* are the
     bytes of the profile's own file, None where it has none; *shown(path)*
-    a path as the user sees it."""
+    a path as the user sees it; *templates_raw* the bytes of its own file of
+    templates."""
     tree = drawn(profile, own_raw)
     inherited = below(profile)
     owner = profile.name if own_raw is not None else next(
@@ -123,7 +136,7 @@ def view(profile, own_raw: Optional[bytes], shown: Callable) -> dict:
             "exists": own_raw is not None,
             "base": sha256(own_raw) if own_raw is not None else None,
             "starts_from": owner, "tree": tree, "inherited_tree": inherited,
-            "library": library(),
+            "library": library(profile, templates_raw, shown),
             "conditions": chatflow.conditions_catalogue(),
             "problems": chatflow.problems(tree, profile),
             "available": chatflow.available_by_id(tree),
@@ -191,6 +204,57 @@ def save(profile, own_raw: Optional[bytes], base: Optional[str],
         return {**told, "base": None}, None, True
     written = text.encode("utf-8")
     return {**told, "base": sha256(written)}, written, False
+
+
+def save_template(profile, raw: Optional[bytes], base: Optional[str],
+                  shown_name: str, template) -> tuple:
+    """(what the page is told, the bytes to write or None): the template
+    *template* (name, label, says, steps) put into the profile's own file
+    of templates *raw* (None where it has none), replacing the one of the
+    same name. The file keeps its form: its other keys, its other
+    templates in their order, its indent and its line ends. Refused where
+    the template is none (`chatflow.template_problems`), where its steps
+    are not a drawing the run can do, or where the file is not as the page
+    loaded it (*base*, the sha256 of its bytes, None where it had none)."""
+    said = template if isinstance(template, dict) else {}
+    problems = chatflow.template_problems(template)
+    if not problems:
+        problems = [one["message"] for one in
+                    chatflow.form_problems(said["steps"], profile)]
+    found: list = []
+    if not problems and raw is not None:
+        try:
+            found = chatflow.read_templates(raw)
+        except chatflow.ChatFlowError as exc:
+            problems = [str(exc)]
+    if problems:
+        # one sentence: the page translates a whole message, not a joined one
+        return {"saved": False, "reason": "invalid",
+                "message": problems[0]}, None
+    if base != (sha256(raw) if raw is not None else None):
+        return {"saved": False, "reason": "moved",
+                "message": "the file of templates changed on disk since the "
+                           "page loaded it; reload it before saving"}, None
+    stored = {"name": said["name"], "label": said["label"].strip(),
+              "says": said["says"].strip(),
+              "group": said.get("group") or OWN_GROUP,
+              "steps": said["steps"]}
+    data = json.loads(raw.decode("utf-8")) if raw is not None else {}
+    at = next((i for i, one in enumerate(found)
+               if one["name"] == stored["name"]), None)
+    if at is None:
+        found.append(stored)
+    else:
+        found[at] = stored
+    data["templates"] = found
+    newline = (CR + LF if raw is not None and (CR + LF).encode() in raw
+               else LF)
+    text = json.dumps(data, indent=2, ensure_ascii=False) + LF
+    written = text.replace(LF, newline).encode("utf-8")
+    return {"saved": True, "file": shown_name,
+            "writes": "created" if raw is None else "changed",
+            "base": sha256(written),
+            "template": {**stored, "owner": profile.name}}, written
 
 
 # -- the try ----------------------------------------------------------------------
@@ -330,7 +394,7 @@ class TryServices(chatflow.Services):
 
         def retrieve(conn, index, id_to_pos, document_id, embedding_types,
                      query_vec, top_k, text=None, lexical_index=None,
-                     exclude=frozenset()):
+                     exclude=frozenset(), **_mix):
             self.searched.append({"top_k": top_k, "words": text,
                                   "skipped": len(exclude)})
             found = [dict(one) for one in self.hits
@@ -344,7 +408,8 @@ class TryServices(chatflow.Services):
                              document_label=lambda i: self.label,
                              retrieve=retrieve)
 
-    def values_outcome(self, task, document_id, history, how="auto"):
+    def values_outcome(self, task, document_id, history, how="auto",
+                       limit=None):
         return None
 
     def values_reason(self, reason):

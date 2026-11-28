@@ -14,9 +14,12 @@ token; it must not be exposed directly.
 
     POST /run   Authorization: Bearer <KWP_SANDBOX_TOKEN>
        body: {"code": "<python>", "context": {"var": <json-value>, ...},
-              "timeout": <int>}
+              "timeout": <seconds>}
        ->   {"ok": bool, "stdout": str, "stderr": str,
-             "exit_code": int|null, "error": str|null}
+             "exit_code": int|null, "error": str|null,
+             "timeout_s": <seconds the run got>}
+       The run gets the `timeout` asked for, else KWP_SANDBOX_TIMEOUT, and
+       never more than KWP_SANDBOX_MAX_TIMEOUT.
     GET  /health -> {"ok": true}    (no auth; readiness probe)
 
 `context` entries are injected as pre-defined variables (JSON-decoded)
@@ -53,11 +56,23 @@ def log_message(self, *args)
 
 ## Functions
 
+### applied_timeout
+
+```python
+def applied_timeout(asked) -> int
+```
+
+The seconds a run gets: what the client asked for (its rule
+`code_timeout_s`), else this service's default, and never more than its
+own maximum, which stays the operator's.
+
 ### run_code
 
 ```python
 def run_code(code: str, context: dict | None, timeout: int) -> dict
 ```
+
+The run, with the limit it was given (`timeout_s`) in the answer.
 
 ### open_pool
 

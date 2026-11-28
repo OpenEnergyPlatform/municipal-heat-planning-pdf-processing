@@ -372,7 +372,10 @@ split section back together, and it rewrites a literature list as BibTeX,
 which names every field and makes the list about half as long again. So
 `_hold_to_limit` holds every refined section to `section_max_words` once more,
 with no model (`split.cut_to_limit`): a literature list after whole entries,
-other text where a line ends, else where a sentence ends, else after a run of
+other text where a line ends, else where a sentence ends (`sentences.ends`, as
+the harvest's numbered lines: the rules `sentence_marks`, `sentence_closers`,
+`sentence_openers`, `sentence_starts` and `abbreviations` decide, so a cut stands
+only before a sentence start and never after an abbreviation), else after a run of
 words, so that no word is changed or lost, aiming at half the limit as
 `_enforce_max` does. Each part keeps the title and the tables and figures its
 text marks. Its segments follow its text in order and at its share of the way

@@ -227,7 +227,7 @@ There is no `found`: a batch said something if `statements` is not empty.
 `fault` is None when a reply was read. A request that stays unreadable
 leaves `statements` empty and names the cause (and is noted in the turn's
 fault list); it is a hole, never "nothing found". A reply cut off at its
-token limit halves the batch (up to SPLIT_DEPTH times) and joins what the
+token limit halves the batch (up to `chat_split_depth` times) and joins what the
 halves say; a single excerpt gets more room once, then it is a hole.
 
 `images` maps an item index to a local crop path; those crops are attached

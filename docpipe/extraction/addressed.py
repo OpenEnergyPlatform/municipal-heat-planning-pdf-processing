@@ -88,8 +88,8 @@ from .reading import (CUT, GETS, NO_ANSWER, TOO_LONG, Read, link_ranges,
 from .units import (Chunk, Cut, Line, cut_pieces, letter_headings,
                     letter_settings, letter_title_page,
                     Passage, Shown, address_of, chunks_of, own_lines,
-                    passage_lines, passage_of, pieces_for, short_quote,
-                    title_page_of)
+                    passage_lines, passage_of, pieces_for, sentences_of,
+                    short_quote, title_page_of)
 from .verify import (canonical_number, flat, left_out, min_quote_chars,
                      numbers_in)
 from .spec import group_taken
@@ -784,10 +784,6 @@ def said_none(reply) -> bool:
     return any(not isinstance(pick, bool) and str(pick).strip() == "0"
                for pick in (given if isinstance(given, list) else [given]))
 
-
-# Where a sentence of a list entry's meaning ends, for splitting one that
-# does not fit a request.
-SENTENCE_END = regex.compile(r"(?<=[.!?])\s+")
 
 # A find's entry that is no number of its request's list (`not_an_option`,
 # owner decision 2026-09-11).
@@ -2065,10 +2061,22 @@ class Reader:
                 or not noted.get("value") or not noted.get("coordinate"):
             return None
         key = (document_id, noted.get("parameter"), noted["value"])
+        kept = int(rules.get("conversation_kept_values"))
         with self._talk_lock:
-            if len(self._talks) > 20000:
+            cleared = (len(self._talks)
+                       if kept and len(self._talks) > kept else 0)
+            if cleared:
                 self._talks.clear()
-            return self._talks.setdefault(key, [])
+            talk = self._talks.setdefault(key, [])
+        if cleared:
+            # Every value in progress restarts with an empty conversation:
+            # said in the log and counted in the run's statistics.
+            log.warning("conversations of %d values cleared: more than %d "
+                        "(rule conversation_kept_values) are kept",
+                        cleared, kept)
+            self._traced("conversations_cleared", document_id,
+                         values=cleared)
+        return talk
 
     @staticmethod
     def _ways(kind: str, noted: dict, talk) -> dict:
@@ -2499,8 +2507,7 @@ class Reader:
         try:
             parts = windowing.split(
                 numbers, render, lambda n: listed[n - 1], room.fits,
-                lambda line: [one for one in SENTENCE_END.split(line)
-                              if one.strip()], name="a list")
+                sentences_of, name="a list")
         except windowing.TooLong as exc:
             # Never cut: the question of this wording ends as a request
             # that does not fit ends, and the run goes on.

@@ -1258,6 +1258,21 @@ def library(data: dict) -> dict:
             "reading": reading}
 
 
+# A plain name for each choice of a choice field of the form, shown with the
+# key small beside it (owner request 2026-11-27, point 9: every choice has a
+# name). The texts are English; the page finds their German in its catalogue.
+CHOICE_NAMES = {
+    ("plan_field", "kind"): {"settings": "Settings of the document",
+                             "year": "A year of the document"},
+    ("value_type", "answer"): {"number": "A number",
+                               "entry": "An entry of the list",
+                               "words": "The words of the document"},
+    ("value_type", "in_quote"): {"number": "As a printed number",
+                                 "words": "In the words it is printed with",
+                                 "entry": "By its name or a spelling"},
+}
+
+
 def form(profile=None) -> dict:
     """The form of each kind of node, {kind: [{"key", "widget", "help",
     ...}]}: the keys `spec.py` reads, each with what the page says of it
@@ -1271,6 +1286,8 @@ def form(profile=None) -> dict:
             if "default_rule" in extras:
                 # The default a run takes is a rule's, as the rules say it.
                 extras["default"] = rules.get(extras.pop("default_rule"))
+            if (kind, key) in CHOICE_NAMES:
+                extras["words"] = dict(CHOICE_NAMES[(kind, key)])
             out[kind].append({"key": key, "widget": widget,
                               "title": TITLES.get((kind, key), ""),
                               "help": HELP.get((kind, key), ""), **extras})

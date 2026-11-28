@@ -4823,7 +4823,7 @@ The parameter/, value/, axis/ and slot/ keys, and the sha256 in `document`, make
 
 One event per line; `t` names it and `doc` the document. An event that reports a model request carries it as sent (`input`) and what came back (`output`); a text the requests repeat is a `piece` they refer to. Read by scripts/trace_report.py.
 
-55 record kinds, told apart by `t`:
+56 record kinds, told apart by `t`:
 
 - `plan`: `chars`, `doc`, `image`, `kind`, `origin`, `owner`, `rank`
 - `anchor`: `doc`, `parameter`, `text`
@@ -4865,6 +4865,7 @@ One event per line; `t` names it and `doc` the document. An event that reports a
 - `assigned`: `asked`, `doc`, `named`, `none`, `scope`
 - `second_way`: `added`, `doc`, `finds`, `parameter`, `requests`, `rule`, `way`, `work`
 - `transcribed_again`: `doc`, `figures`, `lines`, `numbers_changed`, `requests`, `times`
+- `conversations_cleared`: `doc`, `values`
 - `seek_probe`: `doc`, `parameter`, `per`, `text`
 - `completion`: `added`, `detail`, `doc`, `filled`, `first`, `id`, `key`, `matched`, `open`, `outcome`
 - `piece`: `doc`, `id`, `text`

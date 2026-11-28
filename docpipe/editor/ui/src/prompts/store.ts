@@ -1,23 +1,27 @@
 /* The state of the Prompts tab and everything that changes it. The state lives here, not in a component: unsaved text
    is kept per prompt id and per module for as long as
    the page is open, and the tab keeps working when another tab is shown. Components read it after `useStore(tick)`. */
-import { api, apiR } from '../lib/api';
+import { api, apiR, isNetworkError } from '../lib/api';
 import { askConfirm, showError } from '../lib/dialogs';
 import { t } from '../lib/i18n';
 import { clone } from '../lib/util';
 import { loadState, Store } from '../lib/nav';
 import { type Ed, type Ph, type X, type ShownCell, type Cut, bodyFromCut, edDirty, isDirty, makeEd, makePh, phDirty, rawOf, stampOf } from './logic';
+import { pickedAfter, type StepRow } from './pure';
 
 export type Sel = { t: 'prompt'; id: string } | { t: 'phrases'; module: string };
 export interface Req {
-  prompt: string; trace: string; kind: string; field: string; carries: string; text: string; offset: number;
-  listing: any; listErr: string | null; listLoading: boolean; opts: { kinds: string[]; fields: string[]; carried: string[] } | null;
+  prompt: string; trace: string; kind: string; step: string; field: string; carries: string; text: string; offset: number;
+  /* the requests the person chose for a try, in the order chosen */
+  picked: number[];
+  listing: any; listErr: string | null; listLoading: boolean;
+  opts: { kinds: string[]; steps: StepRow[]; fields: string[]; fieldNames: Record<string, string>; carried: string[] } | null;
   sel: number | null; pv: any; pvErr: string | null; pvLoading: boolean; pvEdited: boolean; showSent: boolean; sysOpen: boolean;
 }
-export interface TryCell { running?: boolean; n: number; res?: any; err?: string }
+export interface TryCell { running?: boolean; n: number; res?: any; err?: string; run?: string; stopping?: boolean }
 
 export const P = {
-  loaded: false, loading: false, loadErr: null as string | null, list: null as any, sel: null as Sel | null, selErr: null as string | null,
+  loaded: false, loading: false, loadErr: null as string | null, net: false, list: null as any, sel: null as Sel | null, selErr: null as string | null,
   /* trace: the chosen request log of the harvest; stageTrace: the chosen one of each stage before the harvest (owner request
      2026-11-19, A3), whose prompts are shown with the request logs of their own stage */
   filter: '', eds: new Map<string, Ed>(), phs: new Map<string, Ph>(), trace: null as string | null, stageTrace: {} as Record<string, string>,
@@ -44,6 +48,11 @@ export function currentX(): X | null {
   return P.sel.t === 'prompt' ? P.eds.get(P.sel.id) || null : P.phs.get(P.sel.module) || null;
 }
 export function kindsOf(id: string): string[] { const p = ((P.list && P.list.prompts) || []).find((x: any) => x.id === id); return p ? (p.kinds || []) : []; }
+/* whether the request log can show requests of a prompt: those of its kind, or those of the steps that ask with it (a
+   request belongs to the prompt of the step that asked it) */
+export function hasRequests(id: string): boolean {
+  return kindsOf(id).length > 0 || (((P.list && P.list.steps) || {})[id] || []).some((s: any) => s.flow !== '#chat');
+}
 /* the stage before the harvest a prompt belongs to ("visuals/table_user" -> "visuals"), null for the harvest's and for a text block */
 export function stageOf(id: string | null): string | null {
   const stage = id ? id.split('/')[0] : '';
@@ -65,19 +74,44 @@ export function currentTrace(): string | null {
 
 /* ---------- load and select ---------- */
 
-export async function loadPrompts() {
-  if (P.loading || P.loaded) return;
+/* the tab's own save tells the revision sync that its data is current (set by the tab; see lib/nav useRevisionSync) */
+export const sync = { loaded: () => {} };
+
+/* Read the list; force: read it again with whatever is open (a save elsewhere, a file put back): each open editor takes the
+   file as it is now, the selection stays where it still exists. onLoaded: the data is the server's current. */
+export async function loadPrompts(force = false, onLoaded?: () => void) {
+  if (P.loading || (P.loaded && !force)) return;
   P.loading = true; P.loadErr = null; bump();
   try {
     P.list = await api('GET', '/api/prompts');
-    P.loaded = true;
+    P.loaded = true; P.net = false;
+    onLoaded?.();
     const logs = logsFor(null);
     if (!P.trace || !logs.some((l: any) => l.name === P.trace)) P.trace = logs.length ? logs[0].name : null;
+    if (force) await refreshOpen();
   } catch (e) {
-    P.loadErr = (e as Error).message;
+    if (P.loaded) showError(e); else { P.loadErr = (e as Error).message; P.net = isNetworkError(e); }
   }
   P.loading = false;
   bump();
+}
+/* every editor that was opened takes the file of the server; one whose file is gone is dropped */
+async function refreshOpen() {
+  await Promise.all([
+    ...[...P.eds].map(async ([id, E]) => {
+      try { adoptPrompt(E, await api('GET', '/api/prompt?id=' + encodeURIComponent(id)), null); E.rep = null; E.review = null; }
+      catch { P.eds.delete(id); }
+    }),
+    ...[...P.phs].map(async ([m, X]) => {
+      try { adoptPhrases(X, await api('GET', '/api/phrases?module=' + encodeURIComponent(m)), null); X.rep = null; X.review = null; }
+      catch { P.phs.delete(m); }
+    }),
+  ]);
+  const L = P.list || {};
+  const sel = P.sel;
+  if (sel && (sel.t === 'prompt' ? !(L.prompts || []).some((p: any) => p.id === sel.id) : !(L.modules || []).includes(sel.module))) P.sel = null;
+  resetRequests(); bump();
+  if (P.sel) { startRequests(); if (P.sel.t === 'prompt') schedulePreview(); }
 }
 
 export async function selectPrompt(id: string) {
@@ -144,7 +178,8 @@ export async function actCheck(x: X | null) {
   x.busy = false; bump();
 }
 export async function actSave(x: X | null, confirm = false) {
-  if (!x || x.busy) return;
+  /* nothing new in the editor: nothing to write, as in the Spec and Sources tabs */
+  if (!x || x.busy || !isDirty(x)) return;
   const stamp = stampOf(x);
   const body = Object.assign(bodyOf(x), { base: x.detail.sha256 == null ? null : x.detail.sha256 });
   if (x.kind === 'phrases') body.confirm = !!confirm;
@@ -153,7 +188,7 @@ export async function actSave(x: X | null, confirm = false) {
   try {
     const r = await apiR(urlOf(x) + 'save', body);
     x.rep = { source: 'save', r, stamp };
-    if (r.saved) { saved = true; await afterSaved(x, stamp); }
+    if (r.saved) { sync.loaded(); saved = true; await afterSaved(x, stamp); }
   } catch (e) { x.rep = { source: 'save', error: (e as Error).message, stamp }; }
   x.busy = false; bump();
   if (saved) { loadState().catch(showError); runReview(x); }
@@ -230,8 +265,8 @@ export function resetRequests() {
   P.pvSeq++; P.rqSeq++;
   P.req = null; P.tryRes = null;
   const trace = currentTrace();
-  if (P.sel && P.sel.t === 'prompt' && trace && kindsOf(P.sel.id).length) {
-    P.req = { prompt: P.sel.id, trace, kind: '', field: '', carries: '', text: '', offset: 0, listing: null, listErr: null, listLoading: false,
+  if (P.sel && P.sel.t === 'prompt' && trace && hasRequests(P.sel.id)) {
+    P.req = { prompt: P.sel.id, trace, kind: '', step: '', field: '', carries: '', text: '', offset: 0, picked: [], listing: null, listErr: null, listLoading: false,
       opts: null, sel: null, pv: null, pvErr: null, pvLoading: false, pvEdited: false, showSent: false, sysOpen: false };
   }
 }
@@ -242,12 +277,12 @@ export async function fetchRequests() {
   if (!R) return;
   const my = ++P.rqSeq;
   R.listLoading = true; R.listErr = null; bump();
-  const q = new URLSearchParams({ trace: R.trace, prompt: R.prompt, kind: R.kind, field: R.field, carries: R.carries, text: R.text, offset: String(R.offset), limit: '100' });
+  const q = new URLSearchParams({ trace: R.trace, prompt: R.prompt, kind: R.kind, step: R.step, field: R.field, carries: R.carries, text: R.text, offset: String(R.offset), limit: '100' });
   try {
     const a = await api('GET', '/api/requests?' + q.toString());
     if (my !== P.rqSeq || P.req !== R) return;
     R.listing = a;
-    R.opts = { kinds: a.kinds || [], fields: a.fields || [], carried: a.carried || [] };
+    R.opts = { kinds: a.kinds || [], steps: a.steps || [], fields: a.fields || [], fieldNames: a.field_names || {}, carried: a.carried || [] };
     R.listLoading = false;
   } catch (e) {
     if (my !== P.rqSeq || P.req !== R) return;
@@ -255,7 +290,7 @@ export async function fetchRequests() {
   }
   bump();
 }
-export function setFilter(k: 'kind' | 'field' | 'carries', v: string) {
+export function setFilter(k: 'kind' | 'step' | 'field' | 'carries', v: string) {
   const R = P.req; if (!R) return;
   R[k] = v; R.offset = 0; fetchRequests();
 }
@@ -297,16 +332,41 @@ async function doPreview() {
   bump();
 }
 
-/* Try: the only place that sends anything to a model, one click each */
+/* how many requests one click on Try sends at most: the rule of the profile, as the request log last said it */
+export function tryLimit(): number {
+  const R = P.req;
+  const said = R && R.listing ? R.listing.try_limit : undefined;
+  const T = (P.list && P.list.try) || {};
+  return typeof said === 'number' ? said : (typeof T.limit === 'number' ? T.limit : 3);
+}
+/* choose or let go a request for a try, within the limit */
+export function togglePick(index: number) {
+  const R = P.req; if (!R) return;
+  R.picked = pickedAfter(R.picked, index, tryLimit());
+  bump();
+}
+
+/* Try: the only place that sends anything to a model, one click each; the server sends the requests one after the other and
+   stops after the one it is sending when the page says so (stopTry) */
+let tries = 0;
 export async function doTry(indexes: number[]) {
   const R = P.req;
   if (!R || !indexes.length) return;
   const T = (P.list && P.list.try) || {};
   if (!T.configured || (P.tryRes && P.tryRes.running)) return;
-  const cell: TryCell = { running: true, n: indexes.length };
+  const run = 'try-' + Date.now() + '-' + (++tries);
+  const cell: TryCell = { running: true, n: indexes.length, run };
   P.tryRes = cell; bump();
-  try { cell.res = await apiR('/api/request/try', { trace: R.trace, indexes, edits: editsMap() }); }
+  try { cell.res = await apiR('/api/request/try', { trace: R.trace, indexes, edits: editsMap(), run }); }
   catch (e) { cell.err = (e as Error).message; }
   cell.running = false;
   if (P.tryRes === cell && P.req === R) bump();
+}
+export async function stopTry() {
+  const cell = P.tryRes;
+  if (!cell || !cell.running || !cell.run || cell.stopping) return;
+  cell.stopping = true; bump();
+  try { await apiR('/api/request/try/stop', { run: cell.run }); }
+  catch (e) { cell.err = (e as Error).message; }
+  bump();
 }

@@ -22070,6 +22070,26 @@
      "doc": {
       "type": "integer"
      },
+     "t": {
+      "const": "conversations_cleared"
+     },
+     "values": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "t",
+     "doc",
+     "values"
+    ],
+    "type": "object"
+   },
+   {
+    "additionalProperties": false,
+    "properties": {
+     "doc": {
+      "type": "integer"
+     },
      "parameter": {
       "type": "string"
      },

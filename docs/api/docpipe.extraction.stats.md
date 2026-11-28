@@ -34,6 +34,9 @@ numbers a report and the ontology side can act on:
   and the seconds they spent with it and waiting for a place, all and per
   stage; and per stage the requests answered with the answer of the same
   request sent before, which went out once (owner decision 2026-11-07).
+- how often the conversations of the values were cleared at once because
+  more than the rule `conversation_kept_values` were held, and for how many
+  values (owner request 2026-11-27).
 
 Every count says what it counts. Read from the harvest files and the trace
 directories named; written to `<harvest dir>/stats/<pass>-<run start>.json`.

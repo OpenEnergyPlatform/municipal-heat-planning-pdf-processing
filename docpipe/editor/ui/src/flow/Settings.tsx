@@ -14,10 +14,12 @@ import { own, type Obj } from '../lib/util';
 import { rich, t, tr, trCheck, useLang } from '../lib/i18n';
 import { CondEditor } from './Conditions';
 import { StepRules } from './StepRules';
+import { StepActions } from './StepActions';
 import { OwnAt } from '../rules/OwnAt';
 import { RunSection } from './Run';
-import { defaultRow, kindOf, labelOf, partsOf, presetOf, presetPart, stepBox, type Cond, type FlowData, type LibSetting,
+import { defaultRow, kindOf, labelOf, presetOf, presetPart, promptOf, stepBox, type Cond, type FlowData, type LibSetting,
   type Step } from './model';
+import { promptName } from '../prompts/names';
 
 export interface Panel {
   data: FlowData;
@@ -38,6 +40,12 @@ export interface Panel {
   chat?: boolean;
   /* the variables there before a step (extraction/flow.py availability), as the last check said */
   availableOf(id: string): string[];
+  /* what the buttons at the top of a step do, the same as the menu of the canvas: 'up', 'down', 'duplicate', 'delete',
+     'off', 'wrap' (with its frame as the argument) */
+  act(what: string, id: string, arg?: string): void;
+  /* whether the step may be deleted (a step every run takes may not), and how many steps are chosen together */
+  canRemove(n: Step): boolean;
+  chosen: number;
 }
 
 const Field = ({ label, children, help }: { label: string; children: ReactNode; help?: string }) => (
@@ -54,8 +62,6 @@ export function StepSettings({ P, n }: { P: Panel; n: Step }) {
   const lib = P.data.library;
   const subjects = P.data.conditions;
   const b = k === 'box' ? stepBox(lib, n) : null;
-  // what a step of "Ask the model" asks: its own request, else its preset's
-  const asks = b && n.box === 'ask' ? partsOf(lib, n).request : b ? b.asks : null;
   const vars = P.availableOf(n.id);
   const out: ReactNode[] = [];
   if (b) {
@@ -64,14 +70,12 @@ export function StepSettings({ P, n }: { P: Panel; n: Step }) {
     out.push(<Text key="takes" size="xs" c="dimmed">{rich(t('takes {takes}, gives {gives} · in the code: `{code}`', { takes: io.takes.length ? io.takes.join(', ') : t('nothing'), gives: io.gives.length ? io.gives.join(', ') : t('nothing'), code: b.code }))}</Text>);
     if (b.fixed) out.push(<Alert key="fixed" color="gray" variant="light" p="xs"><Text size="sm">{t('Fixed: {fixed}', { fixed: tr(b.fixed) })}</Text></Alert>);
     if (b.marks && b.marks.length) out.push(<Group key="marks" gap={4}>{b.marks.map(m => <Badge key={m} variant="outline" color="gray" title={t('fixed checks, cannot be removed')}>{rich(tr(m))}</Badge>)}</Group>);
-    /* the prompt a step of "Ask the model" names, where its preset names one; else the prompt of its kind of request */
-    const named = n.box === 'ask' ? partsOf(lib, n).prompt : null;
-    const prompt = typeof named === 'string' && P.data.prompts[named] ? named : asks;
-    if (prompt && P.data.prompts[prompt]) {
-      const pr = P.data.prompts[prompt];
+    /* the prompt the step asks with (model.promptOf), by its name in words, its key small beside it */
+    const pr = promptOf(lib, P.data, n);
+    if (pr) {
       out.push(<Field key="prompt" label={t('prompt')}>{pr.written
-        ? <Anchor component="button" type="button" onClick={() => openPrompt(pr.id)}>{pr.id}</Anchor>
-        : <Text size="sm" c="dimmed">{t('{id} (not written)', { id: pr.id })}</Text>}</Field>);
+        ? <Anchor component="button" type="button" onClick={() => openPrompt(pr.id)}><Named title={promptName(pr.id)} k={pr.id} /></Anchor>
+        : <Group gap={6}><Named title={promptName(pr.id)} k={pr.id} /><Text size="sm" c="dimmed">{t('(not written)')}</Text></Group>}</Field>);
     }
     if (b.spec && P.data.switches[b.spec]) {
       const sw = P.data.switches[b.spec];
@@ -198,6 +202,7 @@ export function StepSettings({ P, n }: { P: Panel; n: Step }) {
         </Box>
         <Button size="xs" variant="subtle" leftSection={<IconArrowLeft size={14} />} onClick={() => P.select(null)}>{P.pass || P.chat ? t('overview') : t('numbers')}</Button>
       </Group>
+      <StepActions P={P} n={n} />
       {never && <Alert color="gray" p="xs">{t('Never taken by this profile: {reason}', { reason: tr(never) })}</Alert>}
       {bad.map((p, i) => <Alert key={i} color="red" p="xs">{rich(trCheck(p.message))}</Alert>)}
       {out}

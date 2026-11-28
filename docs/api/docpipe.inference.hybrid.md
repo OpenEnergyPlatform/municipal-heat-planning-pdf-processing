@@ -54,21 +54,26 @@ columns; any other database error raises).
 ```python
 def dense_corpus(conn: sqlite3.Connection, global_index, embedding_types,
                  query_vec, top_k: int, *, exclude: Optional[set] = None,
-                 content_fetcher: Optional[Callable] = None) -> list
+                 content_fetcher: Optional[Callable] = None,
+                 overfetch: float = OVERFETCH,
+                 max_fetch: int = MAX_FETCH) -> list
 ```
 
 The best passages of the whole corpus by meaning, as content dicts
-with their score, best first, one per passage.
+with their score, best first, one per passage. *overfetch* and
+*max_fetch* are the factor over top_k and the cap of what the index is
+asked for (settings of the chat's search step).
 
 ### fuse
 
 ```python
-def fuse(rankings: list) -> list
+def fuse(rankings: list, k: float = RRF_K) -> list
 ```
 
 [(key, score)] best first, from several rankings of keys. A key's
-score is the sum of 1 / (RRF_K + rank) over the rankings that hold it;
-equal scores keep the order of the first ranking that held them.
+score is the sum of 1 / (k + rank) over the rankings that hold it (k is
+RRF_K unless given); equal scores keep the order of the first ranking
+that held them.
 
 ### retrieve
 
@@ -78,10 +83,14 @@ def retrieve(conn: sqlite3.Connection, global_index, id_to_pos: dict,
              top_k: int, *, text: Optional[str] = None,
              lexical_index: Optional[sqlite3.Connection] = None,
              exclude: Optional[set] = None,
-             content_fetcher: Optional[Callable] = None) -> list
+             content_fetcher: Optional[Callable] = None,
+             fuse_k: float = RRF_K, overfetch: float = OVERFETCH,
+             max_fetch: int = MAX_FETCH) -> list
 ```
 
-The passages to answer from, best first.
+The passages to answer from, best first. *fuse_k*, *overfetch* and
+*max_fetch* are how the two searches are mixed and how much more than
+top_k is fetched (the settings of the chat's search step).
 
 *document_id* None searches the whole corpus. *text* is what the word
 index is asked; without it, or without *lexical_index*, the result is

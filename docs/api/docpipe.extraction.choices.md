@@ -18,7 +18,8 @@ completed (`runner.make_chooser`).
 
 What a step asks and what becomes of an answer is the profile's:
 `profiles/<name>/choices.py: QUESTIONS`, {preset: questions(report, spec)},
-each a list of `Question`. A question shows numbered things and is answered
+each a list of `Question`; a function that takes a third argument `fields`
+is given the fields its step reads (setting `fields`). A question shows numbered things and is answered
 with their numbers. Nothing here checks a row: an answer marks rows, and a
 question nobody answered leaves them as they were read. An answer that is no
 answer to its question (a number it did not show) is asked again with the
@@ -55,6 +56,42 @@ Fields:
 - `noted: dict = field(default_factory=dict)`
 
 ## Functions
+
+### fields_setting
+
+```python
+def fields_setting(default: str) -> Setting
+```
+
+The setting that names the fields of the Spec a step reads, by their
+names, several separated by commas; *default* is the profile's.
+
+### setting_of
+
+```python
+def setting_of(node: dict, key: str, default)
+```
+
+The value of the setting *key* of the step *node*, *default* where
+its preset does not declare it.
+
+### fields_of
+
+```python
+def fields_of(node: dict) -> Optional[tuple]
+```
+
+The fields the step *node* reads, None where it names none (the
+profile's own fields are read).
+
+### questions_of
+
+```python
+def questions_of(questions: Callable, report, spec, fields) -> list
+```
+
+What *questions* asks of the document, with the fields its step
+reads where it takes them (a parameter named `fields`).
 
 ### not_shown
 

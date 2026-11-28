@@ -42,6 +42,7 @@ Fields:
 - `machine: bool = False`: a value of the machine (a server's
 - `secret: bool = False`: a key: set at the start only (.env),
 - `title: str = ""`: its name in words, as the page shows
+- `words: tuple = ()`: of a choice rule: (choice, name,
 
 ## Functions
 
@@ -50,6 +51,23 @@ Fields:
 ```python
 def rule(name, tab, group, kind, help, **more) -> Rule
 ```
+
+### choice_words
+
+```python
+def choice_words(table: dict) -> tuple
+```
+
+((choice, name, sentence), ...) of {choice: (name, sentence)}.
+
+### with_words
+
+```python
+def with_words(rules: tuple, tables: dict) -> tuple
+```
+
+*rules* with the words of *tables* ({rule name: {choice: (name,
+sentence)}}) set on the rules they name.
 
 ### with_general
 

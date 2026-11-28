@@ -38,7 +38,7 @@ narrow that resumption.
 
 | | |
 |---|---|
-| **In** | A PDF file, or a directory of PDF files (`run()`, `docpipe/preprocessing/pipeline.py:483-536`). An active profile supplies the caption, hyphenation and directory word lists plus `Profile.column_layout` (see Configuration). An optional page range (`--pages START END`) narrows a single-PDF run; the optional text fallback needs a reachable vision model server, which is asked before the first page that lacks its text and not before. |
+| **In** | A PDF file, or a directory of PDF files (`run()`, `docpipe/preprocessing/pipeline.py:483-536`). An active profile supplies the caption, hyphenation and directory word lists, and the rule `column_layout` sets how page columns are read (see Configuration). An optional page range (`--pages START END`) narrows a single-PDF run; the optional text fallback needs a reachable vision model server, which is asked before the first page that lacks its text and not before. |
 | **Out** | `results/pages.json` (Stage 1+2 cache), `results/sections.json` (Stage 3 output), `results/page_transcription_report.json` (only, but then always, with `--transcribe-missing-text`; it names the pages that failed and why), one PNG crop per table or image under `images/`, and, in folder mode, `_index.json`. |
 | **Resumes on** | `results/pages.json` and `results/sections.json`. A run whose Stage 1/2 leaves any page failed does not write the pages cache, and, within that same run, deletes a pre-existing `sections.json` before the Stage 3 cache-hit check runs, and so does a run that transcribed a page with `--transcribe-missing-text` (`pipeline.py:165-181`). An unreadable cache file is treated as absent. `--rebuild-stage3` resumes only from `pages.json`, skipping the PDF and the layout model. |
 | **Needs** | A GPU for PP-DocLayoutV3 when available, else CPU. `load_model()` fetches the weights via `from_pretrained()`, needing network unless they are already cached (`layout_model.py:51-52`). Stage 1 and Stage 3 need neither model nor network. With `--transcribe-missing-text`, a vision server that serves `VLM_MODEL`, has room for a page request and takes the page reply schema, asked before the first page that lacks its text (see Optional: filling in missing page text). |
@@ -330,12 +330,12 @@ list of rectangles, to every segment kind where the geometry is known
 | `DOCPIPE_LAYOUT_RENDER_PROCS` | env var | CPUs the process may run on, less 2 | Worker processes that render Stage 2's pages at both resolutions in place of the prefetch thread (`rendering.py`), as `LAYOUT_RENDER_PROCS` (`config.py:82`); 0 keeps the thread. The model's inputs are built in the prefetch thread either way |
 | `PAGE_TRANSCRIBE_WORKERS` / `PAGE_RENDER_WORKERS` | env vars | `64` / `4` | concurrent transcription calls and page renders in the fallback, bounded separately |
 
-`Profile.column_layout` (`docpipe/profile.py:172`) is optional: it defaults
-to `"auto"`, `run()` falls back to `"auto"` even with no active profile
-(`pipeline.py:642`), and there is no dedicated `--column-layout` CLI flag.
-`Profile.__post_init__` raises
-`ValueError` only if it is set to something outside `auto`/`single`/`double`
-(`profile.py:188-194`). `auto` looks for a gutter and accepts one column as
+The page layout is the rule `column_layout` (`auto`, `single` or `double`, default
+`auto`; the Stages tab of `docpipe edit`), no longer an attribute of the
+profile. `run()` reads it with `rules.get("column_layout")` (`pipeline.py`), a
+profile's `rules.json` sets it, and there is no dedicated `--column-layout` CLI
+flag. A rule value outside the three is refused by the rules loader. A change
+applies only after stage 3 is rebuilt over the documents (`--rebuild-stage3`). `auto` looks for a gutter and accepts one column as
 the answer, `double` falls back to a centre split if none is found, and
 `single` never looks.
 

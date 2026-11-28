@@ -7,8 +7,10 @@ import { Muted, Named } from '../components/Bits';
 import { openStep } from '../lib/nav';
 import { flowWord } from '../flow/flows';
 import { clone, mb, own } from '../lib/util';
-import { t, tr, rich } from '../lib/i18n';
-import { diffSegs, inheritedOf, isDirty, settingRest, textOf, withSetting, type Ed, type Ph, type ShownCell, type X } from './logic';
+import { t, tn, tr, rich } from '../lib/i18n';
+import { diffSegs, inheritedOf, isDirty, settingRest, stampOf, textOf, withSetting, type Ed, type Ph, type ShownCell, type X } from './logic';
+import { blockName, moduleName, promptName } from './names';
+import { tableChanges } from './pure';
 import { P, actCheck, actDiscard, actSave, currentTrace, edited, fetchShown, logsFor, setTrace, stageOf } from './store';
 import { Put, Reports, settingTitle } from './Reports';
 import './prompts.css';
@@ -20,16 +22,44 @@ function Area({ value, onText, readOnly }: { value: string; onText?: (t: string)
   return <div className="pr-area"><AreaBox value={value} onText={onText!} minRows={3} maxRows={40} mono fontSize={14} /></div>;
 }
 
+/* what Save will write, said before the click: nothing where the editor holds nothing new, else the file, and for a
+   prompt the lines that change once Check has been pressed for this very text */
+function SaveEffect({ x }: { x: X }) {
+  if (!isDirty(x)) return <Muted>{t('Nothing new in the editor: Save writes nothing.')}</Muted>;
+  if (x.kind === 'prompt') {
+    const d = x.detail;
+    const r = x.rep && x.rep.source === 'check' && x.rep.stamp === stampOf(x) && x.rep.r && x.rep.r.ok ? x.rep.r : null;
+    const file = d.target || '';
+    return (
+      <Muted>
+        {rich(d.own ? t('Save writes `{file}`.', { file }) : t('Save writes a new file of this profile, `{file}`. The file of {owner} stays as it is.', { file, owner: d.owner }))}{' '}
+        {r && r.lines ? tn(r.lines.added || 0, '+{n} line', '+{n} lines') + ' ' + tn(r.lines.removed || 0, '-{n} line', '-{n} lines') : t('Press Check to see which lines change.')}
+      </Muted>
+    );
+  }
+  const c = tableChanges(x.origJson, x.table);
+  return <Muted>{rich(t('Save writes `{file}`: {added} text blocks added, {changed} changed, {removed} removed.', { file: x.detail.path || '', added: c.added.length, changed: c.changed.length, removed: c.removed.length }))}</Muted>;
+}
+
 function Actions({ x }: { x: X }) {
   const dirty = isDirty(x);
   return (
-    <Group>
-      <Button leftSection={<IconCheck size={18} />} variant="default" disabled={x.busy} onClick={() => actCheck(x)} title={t('Ctrl+Enter')}>{t('Check')}</Button>
-      <Button leftSection={<IconDeviceFloppy size={18} />} disabled={x.busy} onClick={() => actSave(x, false)} title={t('Ctrl+S')}>{t('Save')}</Button>
-      <Button leftSection={<IconArrowBackUp size={18} />} variant="default" disabled={x.busy || !dirty} onClick={() => actDiscard(x)}>{t('Discard changes')}</Button>
-      {x.busy && <Loader size="sm" />}
-    </Group>
+    <Stack gap={6}>
+      <Group>
+        <Button leftSection={<IconCheck size={18} />} variant="default" disabled={x.busy} onClick={() => actCheck(x)} title={t('Ctrl+Enter')}>{t('Check')}</Button>
+        <Button leftSection={<IconDeviceFloppy size={18} />} disabled={x.busy || !dirty} onClick={() => actSave(x, false)} title={t('Ctrl+S')}>{t('Save')}</Button>
+        <Button leftSection={<IconArrowBackUp size={18} />} variant="default" disabled={x.busy || !dirty} onClick={() => actDiscard(x)}>{t('Discard changes')}</Button>
+        {x.busy && <Loader size="sm" />}
+      </Group>
+      <SaveEffect x={x} />
+    </Stack>
   );
+}
+
+/* a name in words, its key small beside it; a key the table does not know is shown alone */
+export function Keyed({ name, k, size = 'sm' }: { name?: string; k: string; size?: string }) {
+  if (!name) return <Code>{k}</Code>;
+  return <Text span size={size} fw={600} style={{ minWidth: 0, wordBreak: 'break-word' }}>{rich(tr(name))} <Code fz={11} c="dimmed" fw={400}>{k}</Code></Text>;
 }
 
 function Setting({ E, k }: { E: Ed; k: string }) {
@@ -70,7 +100,7 @@ export function PromptEditor({ E }: { E: Ed }) {
   return (
     <Stack gap="md">
       <Group gap="sm" align="center">
-        <Title order={3}>{d.id}</Title>
+        <Title order={3}><Keyed name={promptName(d.id)} k={d.id} size="xl" /></Title>
         {d.own ? <Badge color="teal" variant="light">{t('own file')}</Badge> : <Badge color="gray" variant="light">{t('default from profile {name}', { name: d.owner })}</Badge>}
         {isDirty(E) && <Badge color="orange" variant="light">{t('unsaved changes')}</Badge>}
       </Group>
@@ -175,7 +205,7 @@ function SentenceRow({ X, s, redraw }: { X: Ph; s: any; redraw: () => void }) {
       <Stack gap="xs">
         {s.note && <Muted>{rich(tr(s.note))}</Muted>}
         <Group gap="xs">
-          <Code>{key}</Code>
+          <Keyed name={blockName(X.module, key)} k={key} />
           {s.required && <Badge variant="light" color="gray">{t('required')}</Badge>}
           {mine ? <Badge variant="light" color="teal">{t('this profile')}</Badge> : <Badge variant="light" color="gray">{t('from {source}', { source: s.from || t('default') })}</Badge>}
         </Group>
@@ -211,7 +241,7 @@ export function PhrasesEditor({ X, redraw }: { X: Ph; redraw: () => void }) {
   return (
     <Stack gap="md">
       <Group gap="sm">
-        <Title order={3}>{t('Text blocks of {module}', { module: X.module })}</Title>
+        <Title order={3}>{moduleName(X.module) ? <Keyed name={moduleName(X.module)} k={X.module} size="xl" /> : t('Text blocks of {module}', { module: X.module })}</Title>
         {isDirty(X) && <Badge color="orange" variant="light">{t('unsaved changes')}</Badge>}
       </Group>
       <Muted>{rich(t('File: `{path}`', { path: d.path || '' }))}</Muted>

@@ -1,0 +1,17 @@
+{
+ "energiekonzept": {
+  "why": "Plan type in front of the lead municipality"
+ },
+ "kwp": {
+  "why": "Abbreviation of the plan type"
+ },
+ "waermepaln": {
+  "why": "Misspelling of waermeplan in some file names"
+ },
+ "waermeplan": {
+  "why": "Plan type in front of the lead municipality"
+ },
+ "wärmeplan": {
+  "why": "Plan type in front of the lead municipality"
+ }
+}

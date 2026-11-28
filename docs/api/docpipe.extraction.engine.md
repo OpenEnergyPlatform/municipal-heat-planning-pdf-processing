@@ -981,8 +981,10 @@ that is no finding about the document (`holes`, owner request
 def language_of(texts) -> str
 ```
 
-"de", "en" or "other": which of two languages the *texts* are
-written in, by the words each has more of.
+The short name of the language the *texts* are written in, or
+"other": the language of the rule `language_words` whose words they
+have most of; "other" where two languages have as many, or none has
+any.
 
 ### refusal_of
 

@@ -99,7 +99,12 @@ numbers asked about:
 - "read": {attempt: replies read at it}, "unreadable": {cause: replies
   that could not be read};
 - "follow": {kind of request: answers asked again};
-- "lists": the lengths of the lists that requests for an entry showed.
+- "lists": the lengths of the lists that requests for an entry showed;
+- "replied": the requests that came back with a reason why the reply
+  ended, and "cut_off" those that ended at their limit (finish
+  "length"); "tokens": {"completion": the answer tokens of each request
+  that reports them, "together": most prompt plus answer tokens of one
+  request}.
 
 ### joined
 
@@ -127,5 +132,16 @@ def notes(found: dict) -> list
 ```
 
 What has to be said about how the traces were counted.
+
+### rules_say
+
+```python
+def rules_say(found: dict, numbers: Optional[dict] = None) -> dict
+```
+
+{rule: [sentences]} of what the requests of *found* say about the
+rules that have a counter (`RULE_COUNTERS`); *numbers* holds the value
+of each rule a count is made against (`COUNTED_AGAINST`). A rule the
+request log says nothing about has no entry.
 
 [Back to the index](../README.md)

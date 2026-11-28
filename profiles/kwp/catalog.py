@@ -17,10 +17,7 @@ from typing import Optional
 from docpipe.inference.catalog import Catalog, format_published
 
 from .config import PDF_OVERRIDES, SHARED_FILE_OWNERS, link_filename
-
-# Filename prefixes that are not a place name (convoy plans are named after
-# their lead municipality, behind one of these).
-_KONVOI_DROP_PREFIX = {"waermeplan", "waermepaln", "wärmeplan", "energiekonzept", "kwp"}
+from .wordlists import KONVOI_DROP_PREFIX as _KONVOI_DROP_PREFIX
 
 
 class KwpCatalog(Catalog):

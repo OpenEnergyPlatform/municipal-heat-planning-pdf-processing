@@ -31,6 +31,9 @@ numbers a report and the ontology side can act on:
   and the seconds they spent with it and waiting for a place, all and per
   stage; and per stage the requests answered with the answer of the same
   request sent before, which went out once (owner decision 2026-11-07).
+- how often the conversations of the values were cleared at once because
+  more than the rule `conversation_kept_values` were held, and for how many
+  values (owner request 2026-11-27).
 
 Every count says what it counts. Read from the harvest files and the trace
 directories named; written to `<harvest dir>/stats/<pass>-<run start>.json`.
@@ -218,6 +221,7 @@ def from_traces(trace_dirs: Iterable[Path],
     untaken: dict = defaultdict(Counter)
     assigned: Counter = Counter()
     again: Counter = Counter()
+    cleared: Counter = Counter()
     untaken_by_document: list = []
     timed: list = []
     for directory in trace_dirs:
@@ -305,6 +309,9 @@ def from_traces(trace_dirs: Iterable[Path],
                     assigned["documents"] += 1
                     for key in ("asked", "named", "none"):
                         assigned[key] += _int(event, key)
+                elif kind == "conversations_cleared":
+                    cleared["clearings"] += 1
+                    cleared["values"] += _int(event, "values")
                 elif kind == "transcribed_again":
                     again["documents"] += 1
                     for key in ("figures", "requests", "lines",
@@ -415,6 +422,11 @@ def from_traces(trace_dirs: Iterable[Path],
         # differ from the first transcription's.
         "figures_transcribed_again": {key: again[key] for key in (
             "documents", "figures", "requests", "lines", "numbers_changed")},
+        # The times the conversations of the values were cleared because
+        # more than the rule `conversation_kept_values` were held, and the
+        # values whose conversations they were (owner request 2026-11-27).
+        "conversations_cleared": {"clearings": cleared["clearings"],
+                                  "values": cleared["values"]},
         "numbers_assigned": {key: assigned[key] for key in (
             "documents", "asked", "named", "none")},
         "numbers_untaken": {

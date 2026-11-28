@@ -1,0 +1,19 @@
+{
+ "out:avoided": "avoided amount",
+ "out:captured": "captured amount",
+ "out:cumulative": "cumulative amount",
+ "out:electric": "electrical power",
+ "out:factor": "emission factor",
+ "out:generation": "generation/supply",
+ "out:other": "other",
+ "out:saving": "saving",
+ "out:seasonal": "seasonal power",
+ "out:share": "share",
+ "out:specific": "specific value (per area, head or building)",
+ "out:total": "sum",
+ "out:useful_energy": "useful energy",
+ "out:variant": "variant",
+ "status_quo": "baseline inventory",
+ "target": "target scenario",
+ "trend": "trend scenario"
+}

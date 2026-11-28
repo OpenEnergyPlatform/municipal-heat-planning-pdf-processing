@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import Callable, Optional
 
-from docpipe import reading
+from docpipe import reading, rules
 from docpipe.artifacts import document_dirs, refuse_same_names
 from docpipe.llm_preflight import PreflightError
 from docpipe.profile import add_profile_argument, program, resolve_profile
@@ -643,7 +643,7 @@ def main() -> None:
             page_range=page_range,
             glob=args.glob,
             rebuild_stage3=args.rebuild_stage3,
-            column_layout=(profile.column_layout if profile else "auto"),
+            column_layout=rules.get("column_layout"),
             transcribe_missing_text=args.transcribe_missing_text,
             profile=profile,
             holes=holes,

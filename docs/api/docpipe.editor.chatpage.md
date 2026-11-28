@@ -72,22 +72,29 @@ def create(self, **kw)
 ### library
 
 ```python
-def library() -> dict
+def library(profile=None, templates_raw: Optional[bytes] = None,
+            shown: Optional[Callable] = None) -> dict
 ```
 
 The chat's library in the form of the flow's: its boxes, its loop
 (each entry of a list) and how it runs, what a part does, its
-templates and its variables; no presets, forms or targets.
+templates (the package's and the profile's own) and its variables; no
+presets, forms or targets. *templates_raw* are the bytes of the
+profile's own file of templates, None where it has none; with *profile*
+the library says where that file is and what it was when read (`base`,
+for `save_template`).
 
 ### view
 
 ```python
-def view(profile, own_raw: Optional[bytes], shown: Callable) -> dict
+def view(profile, own_raw: Optional[bytes], shown: Callable,
+         templates_raw: Optional[bytes] = None) -> dict
 ```
 
 The drawing of the chat as the page draws it. *own_raw* are the
 bytes of the profile's own file, None where it has none; *shown(path)*
-a path as the user sees it.
+a path as the user sees it; *templates_raw* the bytes of its own file of
+templates.
 
 ### judge
 

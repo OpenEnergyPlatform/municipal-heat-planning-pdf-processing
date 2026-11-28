@@ -386,3 +386,29 @@ def test_a_new_entry_is_found_by_the_words_of_its_term_in_any_order():
     assert specs.terms(snapshot, "")["total"] == 2
     # the failure by construction: a word no term has finds none
     assert specs.terms(snapshot, "final heat")["total"] == 0
+
+
+def _unnamed_choices(shown: dict) -> list:
+    """(kind, key) of every choice field of the form *shown* that lacks a
+    plain name for one of its choices."""
+    return [(kind, field["key"]) for kind, fields in shown.items()
+            for field in fields if field["widget"] == "choice"
+            and (set(field.get("words") or {}) != set(field["choices"])
+                 or not all(str(name).strip()
+                            for name in (field.get("words") or {}).values()))]
+
+
+def test_every_choice_of_the_spec_form_has_a_name(monkeypatch):
+    # Every choice the form of the spec offers has a plain name, sent with
+    # it (owner request 2026-11-27, point 9); the key stands beside it.
+    from docpipe.editor import specs as page
+    shown = page.form()
+    choices = [(kind, f["key"]) for kind, fields in shown.items()
+               for f in fields if f["widget"] == "choice"]
+    assert len(choices) >= 3 and _unnamed_choices(shown) == []
+    # broken by construction: a field without its names is found
+    names = dict(page.CHOICE_NAMES)
+    names.pop(("value_type", "answer"))
+    monkeypatch.setattr(page, "CHOICE_NAMES", names)
+    assert _unnamed_choices(page.form()) == [("value_type", "answer")]
+

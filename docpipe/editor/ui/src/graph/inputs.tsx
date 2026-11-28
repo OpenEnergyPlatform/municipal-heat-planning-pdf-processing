@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Box, Button, Code, Group, MultiSelect, NumberInput, Select, Stack, Switch, TagsInput, Text, ActionIcon, Tooltip } from '@mantine/core';
 import { IconPlus, IconX } from '@tabler/icons-react';
 import { TextBox } from '../components/Inputs';
-import { Help, Named } from '../components/Bits';
+import { Help, Named, namedText } from '../components/Bits';
 import { rich, t, tr } from '../lib/i18n';
 import type { BrickInfo, Cur, GraphData, Obj } from './model';
 import { BlockEditor, PresetSelect } from './blocks';
@@ -126,8 +126,10 @@ function SettingInput({ k, kind, label, help, value, onChange }: {
     case 'fields':
       return <FieldsSelect k={k} label={label} description={tr(help)} value={Array.isArray(value) ? value : []} onChange={v => onChange(v)} />;
     case 'rule': {
-      const names = k.d.rules.map(r => r.name);
-      return <Select label={label} description={tr(help)} searchable clearable data={value && !names.includes(value) ? [...names, value] : names} value={value || null}
+      // each rule by its title in words, its key beside (owner decision 2026-11-27, point 9)
+      const data = k.d.rules.map(r => ({ value: String(r.name), label: namedText(r.title ? tr(String(r.title)) : '', String(r.name)) }));
+      if (value && !data.some(o => o.value === value)) data.push({ value, label: value });
+      return <Select label={label} description={tr(help)} searchable clearable data={data} value={value || null}
         onChange={v => onChange(v)} />;
     }
     case 'class':
