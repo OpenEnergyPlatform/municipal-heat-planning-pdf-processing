@@ -2,6 +2,7 @@
    difference of two wordings, the line numbers an answer names. */
 import { clone } from '../lib/util';
 import { t } from '../lib/i18n';
+import { requestHead } from './pure';
 
 export interface Part { mark: string; kind: string; keys: string[]; text: string }
 export interface Cut { front: string; common: string; parts: Part[] }
@@ -74,7 +75,12 @@ export function diffSegs(a: unknown, b: unknown) {
   };
 }
 
-export const reqLabel = (r: any) => [r.kind, r.parameter, r.coordinate].filter(Boolean).join(' · ') + (r.asked ? ' ' + t('(asks again: {asked})', { asked: r.asked }) : '');
+/* what names a request: the step that asked it, the field and the dimension in words where *names* know them */
+export interface ReqNames { steps: Record<string, string>; fields: Record<string, string>; coord: (k: string) => string }
+const plain: ReqNames = { steps: {}, fields: {}, coord: k => k };
+export const reqLabel = (r: any, names: ReqNames = plain) => requestHead(r, names.steps, names.fields, names.coord).name + (r.asked ? ' ' + t('(asks again: {asked})', { asked: r.asked }) : '');
+/* the kind of a request, as the code to put small beside its name, '' where the name is the kind */
+export const reqCode = (r: any, names: ReqNames = plain) => requestHead(r, names.steps, names.fields, names.coord).code;
 export function reqSub(r: any): string {
   const a: string[] = [];
   /* where the request reads: the page and heading of its piece (owner request 2026-11-19, A7), else, in a log written

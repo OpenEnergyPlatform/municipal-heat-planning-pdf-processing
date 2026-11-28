@@ -7,11 +7,33 @@
 .pr-right { width: 520px; flex: none; border-left: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4)); }
 @media (max-width: 1500px) { .pr-right { width: 420px; } }
 
+/* a side column folds to its bar; the bar holds the button and, folded, the column's name */
+.pr-foldbar { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.pr-left .pr-foldbar { justify-content: flex-end; }
+.pr-col.folded { width: 40px; padding: 12px 4px; overflow: hidden; }
+.pr-col.folded .pr-foldbar { flex-direction: column; justify-content: flex-start; }
+.pr-foldlabel { writing-mode: vertical-rl; white-space: nowrap; }
+
+/* in a narrow window the three columns stand one under the other, each as wide as the window */
+@media (max-width: 1100px) {
+  .pr-cols { flex-direction: column; overflow: auto; }
+  .pr-col { overflow: visible; }
+  .pr-left, .pr-right, .pr-main, .pr-col.folded { width: auto; flex: none; border: 0; border-bottom: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4)); }
+  .pr-col.folded { padding: 6px 12px; }
+  .pr-col.folded .pr-foldbar { flex-direction: row; }
+  .pr-foldlabel { writing-mode: horizontal-tb; }
+  .pr-left .pr-foldbar { justify-content: flex-start; }
+}
+
+.pr-stage .pr-keysmall { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 11px; font-family: var(--mantine-font-family-monospace); }
 .pr-stage { text-transform: uppercase; letter-spacing: 0.04em; font-size: 12px; font-weight: 700; color: var(--mantine-color-dimmed); padding: 10px 4px 2px; }
 
 .pr-area textarea { font-family: var(--mantine-font-family-monospace); font-size: 14px; line-height: 1.45; }
 
 .pr-reqlist { max-height: 280px; overflow: auto; border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4)); border-radius: var(--mantine-radius-md); }
+.pr-reqrow { display: flex; align-items: center; gap: 6px; padding-left: 8px; border-bottom: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5)); }
+.pr-reqrow.sel { background: light-dark(var(--mantine-color-blue-0), rgba(34, 139, 230, 0.2)); }
+.pr-reqrow .pr-req { flex: 1; min-width: 0; border-bottom: 0; background: transparent; }
 .pr-req { display: block; width: 100%; text-align: left; padding: 6px 10px; border: 0; border-bottom: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5)); background: transparent; color: inherit; cursor: pointer; font: inherit; }
 .pr-req:hover { background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6)); }
 .pr-req.sel { background: light-dark(var(--mantine-color-blue-0), rgba(34, 139, 230, 0.2)); }

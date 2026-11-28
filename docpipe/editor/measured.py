@@ -88,6 +88,16 @@ def names_place(answer) -> bool:
     return place(answer.get("at"))
 
 
+# The finish reason of a reply that ended at its limit.
+CUT_OFF = "length"
+
+
+def _whole(value) -> Optional[int]:
+    """*value* where it is a whole number (a token count), else None."""
+    return value if isinstance(value, int) and not isinstance(value, bool) \
+        else None
+
+
 def _shown(request: dict) -> int:
     try:
         return int(request.get("chunks") or 0)
@@ -141,6 +151,8 @@ def light(events) -> list:
         request = {key: value for key, value in event.items()
                    if key not in ("input", "output", "t", "kind")}
         request.update(kind=kind[:-4], answer=answer, check="",
+                       finish=output.get("finish")
+                       if isinstance(output, dict) else None,
                        answer_json=parsed if isinstance(parsed, (dict, list))
                        else None,
                        list_length=_list_in(event, pieces), _event=event)
@@ -208,7 +220,12 @@ def facts(requests: list) -> dict:
     - "read": {attempt: replies read at it}, "unreadable": {cause: replies
       that could not be read};
     - "follow": {kind of request: answers asked again};
-    - "lists": the lengths of the lists that requests for an entry showed.
+    - "lists": the lengths of the lists that requests for an entry showed;
+    - "replied": the requests that came back with a reason why the reply
+      ended, and "cut_off" those that ended at their limit (finish
+      "length"); "tokens": {"completion": the answer tokens of each request
+      that reports them, "together": most prompt plus answer tokens of one
+      request}.
     """
     steps: collections.Counter = collections.Counter()
     by_search: dict = {}
@@ -218,6 +235,8 @@ def facts(requests: list) -> dict:
     unreadable: collections.Counter = collections.Counter()
     follow: collections.Counter = collections.Counter()
     lists: list = []
+    replied = cut_off = together = 0
+    completion: list = []
     for request in requests:
         # Since 2026-11-11 a request names the box of the flow that asked it
         # (`box`); an older one is counted at the box of the default
@@ -230,6 +249,15 @@ def facts(requests: list) -> dict:
             steps[step] += 1
         kind = request.get("kind")
         check = request.get("check") or ""
+        if request.get("finish") is not None:
+            replied += 1
+            cut_off += request["finish"] == CUT_OFF
+        spent = _whole(request.get("completion_tokens"))
+        prompt = _whole(request.get("prompt_tokens"))
+        if spent is not None:
+            completion.append(spent)
+            if prompt is not None:
+                together = max(together, prompt + spent)
         if check.startswith("unreadable"):
             unreadable[check.partition(": ")[2] or "unknown"] += 1
         elif request.get("answer") is not None:
@@ -264,7 +292,9 @@ def facts(requests: list) -> dict:
     return {"requests": len(requests), "steps": dict(steps),
             "searches": searches, "docfields": docfields,
             "read": dict(read), "unreadable": dict(unreadable),
-            "follow": dict(follow), "lists": lists}
+            "follow": dict(follow), "lists": lists, "replied": replied,
+            "cut_off": cut_off,
+            "tokens": {"completion": completion, "together": together}}
 
 
 def joined(many: list) -> dict:
@@ -273,11 +303,18 @@ def joined(many: list) -> dict:
            "docfields": {"plain": [], "listed": []},
            "read": collections.Counter(),
            "unreadable": collections.Counter(),
-           "follow": collections.Counter(), "lists": []}
+           "follow": collections.Counter(), "lists": [], "replied": 0,
+           "cut_off": 0, "tokens": {"completion": [], "together": 0}}
     for one in many:
         out["requests"] += one["requests"]
         out["searches"] += one["searches"]
         out["lists"] += one["lists"]
+        out["replied"] += one.get("replied", 0)
+        out["cut_off"] += one.get("cut_off", 0)
+        spent = one.get("tokens") or {}
+        out["tokens"]["completion"] += spent.get("completion", [])
+        out["tokens"]["together"] = max(out["tokens"]["together"],
+                                        spent.get("together", 0))
         for key in ("plain", "listed"):
             out["docfields"][key] += one["docfields"][key]
         for key in ("steps", "read", "unreadable", "follow"):
@@ -332,6 +369,25 @@ SAID = {
     "lost": (
         "{n} reply could not be read, by cause: {listed}.",
         "{n} replies could not be read, by cause: {listed}."),
+    # what a rule's counter says (`rules_say`)
+    "cut_off": (
+        "{n} reply of {total} ended cut off at its limit.",
+        "{n} replies of {total} ended cut off at their limit."),
+    "cut_off_none": (
+        "The reply did not end cut off at its limit.",
+        "None of the {n} replies ended cut off at its limit."),
+    "longer": (
+        "Of {n} reply, {late} had more than {limit} tokens; the longest "
+        "had {longest} tokens.",
+        "Of {n} replies, {late} had more than {limit} tokens; the longest "
+        "had {longest} tokens."),
+    "together": "The largest request used {together} tokens, prompt and "
+                "reply together.",
+    "attempts": (
+        "{n} reply was read; {again} needed more than one attempt. Attempt "
+        "\u2192 replies read: {by_attempt}.",
+        "{n} replies were read; {again} needed more than one attempt. "
+        "Attempt \u2192 replies read: {by_attempt}."),
 }
 # What `notes` says of traces written before a search noted its budget.
 NOT_NOTED = (
@@ -427,3 +483,73 @@ def notes(found: dict) -> list:
     if any(not search["noted"] for search in found["searches"]):
         return [NOT_NOTED]
     return []
+
+
+# What each rule's counter over the request log says: the rule -> its
+# counters, each a sentence or two about the requests of the chosen harvest
+# folder (owner request 2026-11-27, point 6). Only what a trace carries: how
+# many replies ended cut off, how long the replies were against the rule's
+# value, and at which attempt replies were read.
+RULE_COUNTERS = {
+    "least_answer_tokens": ("cut_off",),
+    "max_tokens": ("cut_off", "longer", "together"),
+    "cut_off": ("cut_off",),
+    "retry_temperature_step": ("attempts",),
+    "retry_temperature_most": ("attempts",),
+    "retry_wait_s": ("attempts",),
+    "retry_wait_most_s": ("attempts",),
+    "retry_wait_growth": ("attempts",),
+}
+# The rules whose value a counter holds the replies against (the page sends
+# their value in effect: `numbers` of `rules_say`).
+COUNTED_AGAINST = ("max_tokens",)
+
+
+def _counter(found: dict, counter: str, numbers: dict) -> list:
+    """The sentences of one counter of *found*, none where the request log
+    says nothing about it."""
+    tokens = found.get("tokens") or {}
+    if counter == "cut_off":
+        total = found.get("replied", 0)
+        if not total:
+            return []
+        cut = found.get("cut_off", 0)
+        return [_say("cut_off", cut, total=total) if cut
+                else _say("cut_off_none", total)]
+    if counter == "longer":
+        spent, limit = tokens.get("completion") or [], numbers.get(
+            "max_tokens")
+        if not spent or _whole(limit) is None:
+            return []
+        return [_say("longer", len(spent), limit=limit,
+                     late=after(spent, limit), longest=max(spent))]
+    if counter == "together":
+        most = tokens.get("together", 0)
+        return [_say("together", together=most)] if most else []
+    read = found.get("read") or {}
+    if counter == "attempts" and read:
+        by_attempt = "; ".join(f"{attempt} \u2192 {n:,}"
+                               for attempt, n in sorted(read.items()))
+        out = [_say("attempts", sum(read.values()),
+                    again=sum(n for attempt, n in read.items()
+                              if attempt > 1), by_attempt=by_attempt)]
+        lost = sum((found.get("unreadable") or {}).values())
+        if lost:
+            out.append(_say("lost", lost,
+                            listed=_listed(found["unreadable"])))
+        return out
+    return []
+
+
+def rules_say(found: dict, numbers: Optional[dict] = None) -> dict:
+    """{rule: [sentences]} of what the requests of *found* say about the
+    rules that have a counter (`RULE_COUNTERS`); *numbers* holds the value
+    of each rule a count is made against (`COUNTED_AGAINST`). A rule the
+    request log says nothing about has no entry."""
+    out = {}
+    for name, counters in RULE_COUNTERS.items():
+        said = [sentence for counter in counters
+                for sentence in _counter(found, counter, numbers or {})]
+        if said:
+            out[name] = said
+    return out

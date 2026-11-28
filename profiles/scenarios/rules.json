@@ -1,5 +1,6 @@
 {
   "rules": {
+    "column_layout": "auto",
     "context_sentence": true,
     "heading_excluded_prefixes": [
       "figure",

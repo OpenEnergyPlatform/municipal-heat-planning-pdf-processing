@@ -201,6 +201,10 @@ export async function run(fn: () => Promise<void>) {
 }
 const commitFocus = () => { const a = document.activeElement as HTMLElement | null; if (a && a !== document.body && a.blur) a.blur(); };
 
+/* the tab's revision sync (lib/nav useRevisionSync), set by the tab: told when the data is the server's current, after a
+   load and after the tab's own save, so that the tab does not take its own save for one made elsewhere */
+export const sync = { loaded: () => {} };
+
 export async function loadAll() {
   const [, spec] = await Promise.all([loadState(), get('/api/spec')]);
   S.data = spec.data; S.orig = clone(spec.data); S.base = spec.base; S.origText = JSON.stringify(spec.data);
@@ -215,6 +219,7 @@ export async function loadAll() {
   const first = (S.data.parameters || [])[0];
   if (S.view.t === 'spec' && first && first.uri) { S.view = { t: 'field', uri: first.uri }; S.sel = { t: 'param', uri: first.uri }; }
   ensureSel(); S.rev++; touch();
+  sync.loaded();
 }
 export async function reload() {
   if (S.dirty && !await askConfirm(t('Reload from disk'), t('There are unsaved edits. Reloading discards them.'), t('Discard and reload'))) return;
@@ -237,6 +242,7 @@ export async function doSave(confirm: boolean) {
     S.result = { source: 'save', r }; S.stale = false; S.generate = null;
     if (r.notes) S.notes = r.notes;
     if (r.saved) {
+      sync.loaded();
       S.base = r.base; S.orig = clone(S.data); S.origText = JSON.stringify(S.data); S.dirty = false;
       setDirty('spec', false);
       if (r.draft) S.missing = r.missing || [];

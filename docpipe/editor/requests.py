@@ -252,11 +252,13 @@ def chain_of(requests: list, index: int) -> list:
 
 
 def keep(request: dict, kinds=(), fields=(), owners=(), values=(),
-         contains=()) -> bool:
+         contains=(), steps=(), asking=None) -> bool:
     """Whether *request* passes the filter: one of *kinds* (`coord_ask` counts
     as `coord`), one of *fields*, *owners* and *values* (compared as strings),
-    and every text of *contains* (any case) somewhere in its instruction,
-    message or answer. An empty argument keeps everything."""
+    one of *steps* (the ids of the steps that asked, by `asking`, the
+    `prompts.Owners` of the profile), and every text of *contains* (any
+    case) somewhere in its instruction, message or answer. An empty argument
+    keeps everything."""
     r = request
     kinds = {k[:-4] if k.endswith("_ask") else k for k in kinds or ()}
     if kinds and r["kind"] not in kinds:
@@ -267,8 +269,40 @@ def keep(request: dict, kinds=(), fields=(), owners=(), values=(),
         return False
     if values and str(r.get("value")) not in {str(v) for v in values}:
         return False
+    if steps and (asking is None or asking.step(r) not in steps):
+        return False
     blob = "\n".join([r["system"], r["user"], r["answer"] or ""]).casefold()
     return all(s.casefold() in blob for s in contains or ())
+
+
+def steps_of(requests: list, scope, asking) -> list:
+    """[{"id", "label", "n", "kinds"}] of the steps that asked the requests
+    *scope* (indexes into *requests*): the id of the step, the name the Flow
+    tab gives it (in English, as the flow has it), how many of the requests
+    it asked and their kinds, in the order of the first request; a request
+    no step of the profile's drawings is known to have asked is left out."""
+    seen: dict = {}
+    for i in scope:
+        step = asking.step(requests[i])
+        if step is None:
+            continue
+        if step not in seen:
+            seen[step] = {"id": step, "label": asking.labels[step], "n": 0,
+                          "kinds": set()}
+        seen[step]["n"] += 1
+        seen[step]["kinds"].add(requests[i]["kind"])
+    return [{**one, "kinds": sorted(one["kinds"])} for one in seen.values()]
+
+
+def field_names(spec) -> dict:
+    """{field uri: the name the spec gives the field} of a parsed spec; a
+    field with no name is not in it."""
+    out: dict = {}
+    for one in (spec or {}).get("parameters") or ():
+        label = one.get("label") if isinstance(one, dict) else None
+        if isinstance(label, str) and label and one.get("uri"):
+            out[one["uri"]] = label
+    return out
 
 
 class Trace:

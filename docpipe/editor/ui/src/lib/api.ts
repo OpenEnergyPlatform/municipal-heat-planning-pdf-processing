@@ -2,6 +2,7 @@
    (server.py refuses a POST without them). The body is JSON.stringify of what the caller hands in, nothing added. */
 import { isObj } from './util';
 import { t } from './i18n';
+import { isSave } from './saves';
 
 const POST_HEADERS = { 'Content-Type': 'application/json', 'X-Docpipe-Edit': '1' };
 
@@ -12,6 +13,20 @@ function errText(e: unknown): string {
   return (o.message || t('error')) + (o.where ? ' (' + o.where + ')' : '');
 }
 
+/* a request that did not reach the server (it stopped, the port is wrong): the page offers to try again */
+export class NetworkError extends Error {}
+export const isNetworkError = (e: unknown): boolean => e instanceof NetworkError;
+
+/* The one place that learns of every successful save, whichever tab made it: whoever listens (lib/nav) refreshes what the
+   head shows, tells the tabs and says what the save means for a harvest. */
+type SavedListener = (url: string, answer: any) => void;
+const savedListeners = new Set<SavedListener>();
+export function onSaved(fn: SavedListener) { savedListeners.add(fn); return () => { savedListeners.delete(fn); }; }
+function afterSend(method: 'GET' | 'POST', url: string, j: unknown) {
+  if (!isSave(method, url, j)) return;
+  for (const fn of [...savedListeners]) { try { fn(url, j); } catch { /* a listener never spoils the answer */ } }
+}
+
 async function send(method: 'GET' | 'POST', url: string, body?: unknown): Promise<{ res: Response; j: any }> {
   const opts: RequestInit = { method };
   if (method === 'POST') {
@@ -20,10 +35,11 @@ async function send(method: 'GET' | 'POST', url: string, body?: unknown): Promis
   }
   let res: Response;
   try { res = await fetch(url, opts); }
-  catch (e) { throw new Error(t('The server cannot be reached: {reason}', { reason: (e as Error).message })); }
+  catch (e) { throw new NetworkError(t('The server cannot be reached: {reason}', { reason: (e as Error).message })); }
   let j: any;
   try { j = await res.json(); }
   catch { throw new Error(t('The server answered {status} without JSON.', { status: String(res.status) })); }
+  afterSend(method, url, j);
   return { res, j };
 }
 

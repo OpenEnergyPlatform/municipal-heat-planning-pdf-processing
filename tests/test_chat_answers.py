@@ -56,7 +56,7 @@ def test_a_computed_statement_needs_a_run_of_this_call_that_succeeded():
 def test_a_quote_is_grounded_only_whole_and_long_enough():
     item = {"text": "Die Fernwärme deckt  37 %  des Bedarfs."}
     assert grounded_quote('"die fernwärme deckt 37 %"', item)
-    assert grounded_quote("Fernwärme", item) is None
+    assert grounded_quote("Bedarfs", item) is None
     assert grounded_quote("Die Fernwärme deckt 40 %", item) is None
 
 

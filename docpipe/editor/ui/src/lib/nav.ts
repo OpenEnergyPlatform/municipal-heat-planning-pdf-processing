@@ -1,8 +1,10 @@
 /* What the tabs share: which tab is open, which have unsaved edits, what one tab asks another to show, and the Check and
    Save of the open tab for the keyboard. Small stores read with useSyncExternalStore, no library. */
-import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { get } from './api';
-import { t } from './i18n';
+import { useEffect, useReducer, useRef, useSyncExternalStore } from 'react';
+import { get, onSaved } from './api';
+import { showError, showInfo } from './dialogs';
+import { t, tn } from './i18n';
+import { effectOf, syncOf, type Effect, type Sync } from './saves';
 
 export type TabName = 'spec' | 'prompts' | 'flow' | 'sources' | 'graph' | 'stages';
 /* the name of a tab in the page's language (read where it is shown, so it follows a change of the language) */
@@ -38,6 +40,54 @@ export interface PageState {
 }
 export const stateStore = new Store<PageState | null>(null);
 export async function loadState() { stateStore.set(await get<PageState>('/api/state')); }
+
+/* One counter that every successful save of any tab raises (api.ts tells of it). A tab that shows data of the server compares
+   it with the one its data is from (`useRevisionSync`); the head state is read anew with every save, so "N uncommitted"
+   is right at once; and the sentence on what the save means for a harvest is shown (owner request 2026-11-27, points 8
+   and 11). */
+export const revisionStore = new Store(0);
+
+/* what a save does to a harvest that exists, in the page's language (docpipe/editor/changes.py gives the facts) */
+export function effectText(e: Effect): string {
+  const out: string[] = [];
+  if (e.harvest) {
+    out.push(e.documents
+      ? tn(e.documents, 'Applies to documents read from now on; the {n} harvested document keeps its reading.', 'Applies to documents read from now on; the {n} harvested documents keep their reading.')
+      : t('Applies to documents read from now on.'));
+  }
+  if (e.stages.length) {
+    out.push(tn(e.stages.length, 'Applies from the next rebuild of stage {stages}.', 'Applies from the next rebuild of stages {stages}.', { stages: e.stages.join(', ') }));
+  }
+  return out.join(' ');
+}
+
+onSaved((_url, answer) => {
+  revisionStore.set(revisionStore.get() + 1);
+  loadState().catch(showError);
+  const fx = effectOf(answer);
+  const said = fx ? effectText(fx) : '';
+  if (said) showInfo(said);
+});
+
+/* For a tab that reads data of the server once and keeps it: `load` reads it again. It runs by itself when a save happened
+   elsewhere and the tab has no unsaved edit; where it has, `bar` is true and the tab shows ElsewhereBar, whose button
+   calls `reload`. The tab calls `loaded()` when it has its data, its own loads included. (Flow tab: wired after the merge.) */
+export function useRevisionSync(load: () => unknown, unsavedEdits: boolean) {
+  const rev = useStore(revisionStore);
+  const seen = useRef(rev);
+  const [, touch] = useReducer((x: number) => x + 1, 0);
+  const fn = useRef(load);
+  fn.current = load;
+  const what: Sync = syncOf(rev, seen.current, unsavedEdits);
+  useEffect(() => {
+    if (syncOf(rev, seen.current, unsavedEdits) === 'reload') { seen.current = rev; void fn.current(); touch(); }
+  }, [rev, unsavedEdits]);
+  return {
+    bar: what === 'bar',
+    reload: () => { seen.current = revisionStore.get(); void fn.current(); touch(); },
+    loaded: () => { seen.current = revisionStore.get(); },
+  };
+}
 
 export const tabStore = new Store<{ tab: TabName; rules: string | null }>({ tab: 'spec', rules: null });
 export function setTab(tab: TabName) { tabStore.set({ ...tabStore.get(), tab }); }

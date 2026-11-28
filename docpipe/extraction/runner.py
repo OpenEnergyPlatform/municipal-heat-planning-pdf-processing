@@ -3679,37 +3679,42 @@ def make_node_check_asker() -> Callable:
     return check
 
 
-def make_completer(profile, db: Optional[Path] = None) -> Optional[Callable]:
+def make_completer(profile, db: Optional[Path] = None,
+                   lookups: Optional[dict] = None,
+                   tree: Optional[list] = None) -> Optional[Callable]:
     """The step that completes a document's rows from outside the document,
     after its fold and its computing (`profiles/<name>/completion.py:
     complete(report, spec, db=)`, *db* the run's database, for what the
     profile looks up there): `completed(report, spec)`, which adds what it
     found to the report and returns what it came to, traced as `completion`,
     or None where nothing was open. None where the profile has no such step
-    or the flow has its box (`catalogue`) off or not at all.
+    or the flow has its box (`catalogue`) off or not at all. *lookups* are
+    keyword arguments for `complete` (what it looks up with) and *tree* a
+    drawing to go by instead of the profile's: both for a dry run.
     """
     complete = profile.component("completion", "complete")
-    if complete is None \
-            or not flow_map.box_on(flow_map.tree_of(profile), "catalogue"):
+    if complete is None or not flow_map.box_on(
+            flow_map.tree_of(profile) if tree is None else tree, "catalogue"):
         return None
 
     def completed(report, spec) -> Optional[dict]:
-        outcome = complete(report, spec, db=db)
+        outcome = complete(report, spec, db=db, **(lookups or {}))
         if outcome:
             trace.event("completion", report.document_id, **outcome)
         return outcome
     return completed
 
 
-def choose_steps(profile) -> list:
+def choose_steps(profile, tree: Optional[list] = None) -> list:
     """[(step, questions)] of the steps of *profile*'s flow that choose
     among what a document's rows hold (`choices`), those that are on, in
     their order: each a step of "Ask the model" at the top whose preset the
-    profile asks questions for (`profiles/<name>/choices.py: QUESTIONS`)."""
+    profile asks questions for (`profiles/<name>/choices.py: QUESTIONS`).
+    *tree* is a drawing to go by instead of the profile's (a dry run)."""
     from . import choices as choices_map
     asked = profile.component("choices", "QUESTIONS") or {}
     out = []
-    for node in flow_map.tree_of(profile):
+    for node in (flow_map.tree_of(profile) if tree is None else tree):
         if not isinstance(node, dict) or "box" not in node \
                 or node.get("off") \
                 or rules.step_kind(node) != choices_map.CHOOSE:
@@ -3721,7 +3726,7 @@ def choose_steps(profile) -> list:
     return out
 
 
-def make_chooser(profile) -> Optional[Callable]:
+def make_chooser(profile, tree: Optional[list] = None) -> Optional[Callable]:
     """The steps that ask the model to choose among what a document's rows
     hold, once it is folded, worked out and completed (`choices`, owner
     decisions 2026-11-25): `choose(report, spec, reader)`, which asks the
@@ -3730,12 +3735,14 @@ def make_chooser(profile) -> Optional[Callable]:
     answer mark the rows; it returns what the steps came to, {step: {asked,
     answered}}. An answer that is none to its question is asked again with
     the reason, as often as the flow says; a question nobody answered
-    leaves its rows as they were read. None where the profile asks no such
-    question or its flow has none of these steps on.
+    leaves its rows as they were read. A step reads the fields its setting
+    `fields` names and asks its questions side by side or one after the
+    other as its setting `questions_run` says. None where the profile asks
+    no such question or its flow has none of these steps on.
     """
     from . import choices as choices_map
     from . import forms, general
-    steps = choose_steps(profile)
+    steps = choose_steps(profile, tree)
     if not steps:
         return None
 
@@ -3775,9 +3782,19 @@ def make_chooser(profile) -> Optional[Callable]:
             # temperature, its model.
             with reader.engine.step(node):
                 parts = general.parts_of(node)
-                asked = list(questions(report, spec))
-                answered = run_each(asked, lambda question: one(
-                    reader, node, parts, question, report.document_id))
+                asked = choices_map.questions_of(
+                    questions, report, spec, choices_map.fields_of(node))
+
+                def ask(question, node=node, parts=parts) -> bool:
+                    return one(reader, node, parts, question,
+                               report.document_id)
+                # Side by side or one after the other, as the step says.
+                if choices_map.setting_of(
+                        node, choices_map.ORDER,
+                        choices_map.SIDE_BY_SIDE) == choices_map.IN_ORDER:
+                    answered = [ask(question) for question in asked]
+                else:
+                    answered = run_each(asked, ask)
             came[str(node.get("id") or "")] = {
                 "asked": len(asked), "answered": sum(map(bool, answered))}
         if any(one_["asked"] for one_ in came.values()):
@@ -3806,7 +3823,9 @@ def compute_pool() -> ThreadPoolExecutor:
 
 def make_computer(profile, passages_of: Optional[Callable] = None,
                   pages_of: Optional[Callable] = None,
-                  rank: Optional[Callable] = None) -> Optional[Callable]:
+                  rank: Optional[Callable] = None,
+                  client=None, sandbox: Optional[bool] = None,
+                  tree: Optional[list] = None) -> Optional[Callable]:
     """The step that works out what a document's verified rows leave open
     (`compute.py`): `compute(answered, report, locate=, spec=, stop=)`, which
     folds what it computed into the report and says False if a stop ended it.
@@ -3828,15 +3847,19 @@ def make_computer(profile, passages_of: Optional[Callable] = None,
     passage, its title, a hit's line or title (owner decision 2026-11-05).
     *rank(document_id, probes, exclude)* is the plan ranked for a sentence,
     which "similar" lists (`make_more_sources` in a run); without it that
-    search finds nothing.
+    search finds nothing. *client* is the model's client where it is not
+    the run's own, *sandbox* whether the sandbox counts as there (None: as
+    the run's setting says) and *tree* a drawing to go by instead of the
+    profile's; a dry run gives all three and sends nothing.
     """
     from docpipe.inference import code_exec
 
     open_questions = profile.component("compute", "questions")
     if open_questions is None or code_rounds() < 1 \
-            or not flow_map.compute_on(flow_map.tree_of(profile)):
+            or not flow_map.compute_on(
+                flow_map.tree_of(profile) if tree is None else tree):
         return None
-    if not code_exec.is_enabled():
+    if not (code_exec.is_enabled() if sandbox is None else sandbox):
         # The flow computes and the run has no sandbox: said, not left out
         # quietly (owner decision 2026-11-13, point 9).
         log.warning("compute: the flow computes, but no sandbox is set "
@@ -3854,7 +3877,11 @@ def make_computer(profile, passages_of: Optional[Callable] = None,
     # A prompt that lacks the words of a follow-up stops the run here, not
     # the step quietly.
     parts = thread_map.cut(prompt, follows=computing.FOLLOWS)
-    client = _client()
+    # a client handed in (the dry run's stand-in) repeats as the run's own
+    if client is None:
+        client = _client()
+    else:
+        client = _repeating(client)
 
     def ask(question, items: dict, document_id: int, stop,
             check: Optional[Callable] = None) -> tuple:
@@ -4105,8 +4132,9 @@ def make_computer(profile, passages_of: Optional[Callable] = None,
         started = time.time()
         # Each question in the context of the compute box of the flow, so
         # that its requests name it in the trace (`addressed.ASKING`).
-        computing_box = next((node.get("id") for node in flow_map.tree_of(
-            profile) if isinstance(node, dict)
+        computing_box = next((node.get("id") for node in (
+            flow_map.tree_of(profile) if tree is None else tree)
+            if isinstance(node, dict)
             and rules.step_kind(node) == "compute"), None)
         with addressed_map.asking(addressed_map.Asking(computing_box)):
             pool = compute_pool()

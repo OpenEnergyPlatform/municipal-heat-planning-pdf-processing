@@ -26,6 +26,9 @@ from urllib.parse import urlsplit, urlunsplit
 
 from docpipe import rules as rule_files
 from docpipe import settings
+from docpipe.extraction import flow as flow_map
+
+from . import measured
 
 
 ADDRESS_WITH_USER = re.compile(r"^[a-z][a-z0-9+.-]*://[^/]*@", re.I)
@@ -94,11 +97,43 @@ def _own_names(profile) -> set:
             if owner == profile.name for one in own}
 
 
+def words_of(rule) -> dict:
+    """{choice: {"name", "sentence"}} of a choice rule: what the page shows
+    in its select and under it (`Rule.words`)."""
+    return {choice: {"name": name, "sentence": sentence}
+            for choice, name, sentence in rule.words}
+
+
+def steps_by_kind(tree: list) -> dict:
+    """{kind: [{"id", "kind"}]} of every step of the flow *tree*, by how a
+    rule names the steps that read it (`rules.step_kind`), in flow order."""
+    out: dict = {}
+    for node, _frames in flow_map.walk(tree):
+        kind = rule_files.step_kind(node)
+        out.setdefault(kind, []).append(
+            {"id": str(node.get("id") or ""), "kind": kind})
+    return out
+
+
+def read_at(one, by_kind: Optional[dict]) -> list:
+    """The steps of the saved flow whose kind reads the rule *one*, each
+    once, in flow order of their kind."""
+    seen, out = set(), []
+    for kind in one.steps:
+        for step in (by_kind or {}).get(kind, []):
+            if step["id"] not in seen:
+                seen.add(step["id"])
+                out.append(step)
+    return out
+
+
 def view(profile, tab: str, own_raw: Optional[bytes], shown,
-         own_at: Optional[dict] = None) -> dict:
+         own_at: Optional[dict] = None,
+         by_kind: Optional[dict] = None) -> dict:
     """The rules of *tab* of *profile* as the page shows them. *own_at* is
     {rule: [{"id", "kind"} of the steps of the saved flow that give it a
-    value of their own]}; a key's value is never sent."""
+    value of their own]}, *by_kind* `steps_by_kind` of the saved flow (the
+    steps that read each rule); a key's value is never sent."""
     known = rule_files.registry(profile)
     taken = rule_files.load(profile)
     files = rule_files.load(profile, environ={})
@@ -113,13 +148,17 @@ def view(profile, tab: str, own_raw: Optional[bytes], shown,
             "name": name, "title": one.title, "group": one.group,
             "kind": one.kind, "help": one.help, "least": one.least,
             "most": one.most,
-            "choices": list(one.choices), "columns": list(one.columns),
+            "choices": list(one.choices), "words": words_of(one),
+            "columns": list(one.columns),
             "of": one.of, "empty": one.empty, "decided": one.decided,
             "where": one.where, "setting": one.env,
             "value": value_shown(one, files.values[name]),
             "steps": list(one.steps), "machine": one.machine,
             "secret": hidden,
             "own_at": (own_at or {}).get(name, []),
+            "read_at": read_at(one, by_kind),
+            "counted": one.name in measured.RULE_COUNTERS,
+            "counted_against": one.name in measured.COUNTED_AGAINST,
             "inherited": (value_shown(one, below.values.get(name))
                           if below is not None
                           and name not in mine and not hidden else None),
@@ -250,6 +289,7 @@ def machine_rows(profile) -> list:
             "group": one.group, "kind": one.kind, "help": one.help,
             "least": one.least,
             "most": one.most, "choices": list(one.choices),
+            "words": words_of(one),
             "columns": list(one.columns), "of": one.of,
             "empty": one.empty, "decided": one.decided,
             "setting": one.env, "key": setting.key if setting else None,

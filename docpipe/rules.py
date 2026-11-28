@@ -59,7 +59,7 @@ DEFAULT = Path(__file__).resolve().parent / "builtin" / DEFAULT_NAME / FILE
 # while this module gathers their rules (below).
 from .ruleset.kit import (ASKING, KINDS, SHOWING, TABS,  # noqa: F401
                           TAKING, WRITING, Rule, rule, with_general,
-                          SEARCH_GROUP)
+                          with_words, SEARCH_GROUP)
 
 
 class RuleError(ValueError):
@@ -191,7 +191,7 @@ RULES = (
        "out:approximate marks every year of the span as approximate. Empty: "
        "the rows get no mark.",
        empty=True, decided="2026-11-07",
-       where="runner.py (span rows)",
+       where="addressed.py (span_marks)",
        title="Marks on span rows"),
     # -- spec: defaults where the spec says nothing ---------------------------
     _r("default_takes_group", "spec", "Defaults where the spec says nothing",
@@ -349,6 +349,16 @@ RULES = (
        "heading in front.", least=0,
        where="runner.py",
        title="Heading in front of its text"),
+    # -- prompts: trying a prompt on recorded requests -------------------------
+    _r("try_requests_most", "prompts", "Trying a prompt", "whole",
+       "How many recorded requests one click on Try in the Prompts tab sends "
+       "to the model at most. Each request is one call that costs model "
+       "time, and the page sends only the requests you chose. A larger "
+       "number tests a changed prompt on more requests at once and takes "
+       "longer. You can stop a running try between two requests.", least=1,
+       decided="2026-11-10",
+       where="editor/trying.py",
+       title="Most requests one try sends"),
     # -- flow: chunks ---------------------------------------------------------
     _r("sentence_marks", "flow", "Chunks", "chars",
        "Marks that end a sentence when a space and then a capital letter or "
@@ -356,7 +366,7 @@ RULES = (
        "text, and a chunk holds a number of them. Fewer marks make longer "
        "lines, more marks split the text finer. A number with a point, such "
        "as \"12.\", never ends a sentence.",
-       decided="2026-11-08", where="units.py",
+       decided="2026-11-08", where="sentences.py (sentence_end)",
        title="Marks that end a sentence"),
     _r("abbreviations", "flow", "Chunks", "texts",
        "Abbreviations, as the documents print them, whose full stop does not "
@@ -365,7 +375,7 @@ RULES = (
        "your documents. Empty: every full stop before a capital letter ends "
        "a sentence.",
        empty=True, decided="2026-11-08",
-       where="units.py",
+       where="sentences.py (ends_abbreviated)",
        title="Abbreviations without sentence end"),
     _r("title_page_also", "flow", "Chunks", "whole",
        "The page whose lines are the title page, all of them, when the "
@@ -478,7 +488,7 @@ RULES = (
        "it. Off: such a sentence is replaced by the field's own search "
        "sentence. A question is a sentence that ends in a question mark or "
        "starts with a question word.",
-       decided="2026-11-08", where="addressed.py",
+       decided="2026-11-08", where="targets.py (search_sentence)",
        title="Question as search sentence"),
     # -- flow: asking again and giving up -------------------------------------
     _r("retry_wait_s", "flow", "Asking again and giving up", "number",
@@ -591,6 +601,101 @@ RULES = (
        "sent.", decided="2026-11-07",
        where="scheduler.py",
        title="Send an identical request once"),
+    # -- one source for each list of characters, words and limits (owner
+    # request 2026-11-27, "Bau alles wie vorgeschlagen") --------------------
+    _r("plus_signs", "spec", "What a quote must show", "chars",
+       "These characters count as the plus sign of a number, as the "
+       "characters of the rule for minus signs count as its minus sign. A "
+       "printed sign belongs to the number: where an answer leaves words "
+       "out of its line, a sign right before a number of the answer is "
+       "printed there by the line as well. Together with the minus signs "
+       "these are the signs a number may carry. Empty: no character counts "
+       "as a plus sign.",
+       empty=True, decided="2026-11-27", steps=TAKING,
+       where="verify.py (left_out)",
+       title="Characters that mean plus"),
+    _r("sentence_closers", "flow", "Chunks", "chars",
+       "Characters that may stand between the mark that ends a sentence and "
+       "the space after it and still belong to that sentence, such as a "
+       "closing quotation mark or bracket. The text is cut after them. "
+       "Empty: nothing may stand there.",
+       empty=True, decided="2026-11-27", steps=("split",),
+       where="sentences.py",
+       title="Characters that close a sentence"),
+    _r("sentence_openers", "flow", "Chunks", "chars",
+       "Characters that may stand before the first letter or digit of the "
+       "next sentence: an opening quotation mark or bracket, or a dash. A "
+       "list mark of the rule for list marks may stand there too. Empty: "
+       "only a list mark may stand there.",
+       empty=True, decided="2026-11-27", steps=("split",),
+       where="sentences.py",
+       title="Characters that open a sentence"),
+    _r("sentence_starts", "flow", "Chunks", "chars",
+       "The characters a sentence may begin with, after the marks it may "
+       "open with. A mark that ends a sentence and a space are a sentence "
+       "end only where one of these follows, so text that goes on in lower "
+       "case is not cut there. Add the capitals of another language or "
+       "other kinds of digits.",
+       decided="2026-11-27", steps=("split",), where="sentences.py",
+       title="Characters a sentence begins with"),
+    _r("language_words", "flow", "Documents", "map",
+       "The words that tell the language of a document, for each language "
+       "under its short name (de, en, da, ...): the document is in the "
+       "language whose words its first texts have most of, and in no "
+       "language of the list where two have as many or none has any. The "
+       "condition about a document's language offers the languages of this "
+       "table and \"other\". Add a language with a list of its most common "
+       "words.",
+       of="texts", decided="2026-11-27", where="engine.py (language_of)",
+       title="Words that tell a document's language"),
+    _r("language_sample_texts", "flow", "Documents", "whole",
+       "How many of the first texts of a document are read to tell its "
+       "language. A larger number is surer for a document that starts with "
+       "a title page, a table of contents or another language, and takes "
+       "longer.", least=1, decided="2026-11-27",
+       where="engine.py (about_document)",
+       title="Texts read to tell the language"),
+    _r("column_layout", "stages", "Stage 3: sections", "choice",
+       "How stage 3 reads the page columns of a document. Auto: a page is "
+       "read in columns where its text blocks show a gap between columns, "
+       "else as one column. Single: every page is one column, whatever its "
+       "blocks show. Double: a page is read in columns where a gap is "
+       "found, and split down the middle where none is. Stage 3 has to be "
+       "rebuilt over the documents for a change to apply.",
+       choices=("auto", "single", "double"), decided="2026-11-27",
+       where="pipeline.py, columns.py (sort_page)",
+       title="Page layout of the documents"),
+    _r("conversation_kept_values", "flow", "Asking again and giving up",
+       "whole",
+       "How many values the run keeps a conversation for, where the rule "
+       "`conversation` is per value. When a value is asked while more than "
+       "this many are held, all of the conversations are cleared at once "
+       "and the values in progress restart with an empty one; the log and "
+       "the run's statistics say so. A larger number keeps more "
+       "conversations and uses more memory. 0: never cleared.",
+       least=0, decided="2026-11-27", where="addressed.py (_talk)",
+       title="Values a conversation is kept for"),
+    _r("ask_attempts", "flow", "Asking again and giving up", "whole",
+       "How many requests the proposal of examples for a draft spec sends "
+       "for one passage: the first, and the ones that say what was wrong "
+       "with the reply to the one before. A larger number tries again more "
+       "often where the model's reply is unreadable.",
+       least=1, decided="2026-11-27", where="compile/cli.py",
+       title="Requests for one passage of a draft"),
+    # -- flow: the chat's requests --------------------------------------------
+    _r("chat_split_depth", "flow", "The chat's requests", "whole",
+       "How often the chat halves the batch of sources of a request whose "
+       "reply was cut off, and asks for each half. Three halvings leave an "
+       "eighth of the batch. A larger number tries smaller batches before it "
+       "gives up; 0 never halves.", least=0,
+       decided="2026-11-27", where="llm_client.py (answer_from_sources)",
+       title="Times a cut-off request is halved"),
+    _r("chat_backoff_most_s", "flow", "The chat's requests", "number",
+       "The most seconds the chat waits before it asks again after a reply "
+       "it could not read. The wait grows by two seconds with every attempt "
+       "and stops here. A larger number lets later attempts wait longer.",
+       least=0, decided="2026-11-27", where="llm_client.py (_backoff)",
+       title="Longest wait before the chat asks again"),
 )
 # Which steps read each rule: where the proof noted a read (the smoke
 # probes of both profiles) and where the code reads it on ways the probes
@@ -666,6 +771,11 @@ RULES = RULES + _MORE
 # decision 2026-11-12, ruleset/kit.py STANDS_FOR).
 RULES = tuple(replace(one, steps=with_general(
     one.steps, one.group == SEARCH_GROUP)) for one in RULES)
+# The name and the sentence of each choice of a choice rule (owner request
+# 2026-11-27, point 9): what the page shows beside the choice's key.
+from .ruleset.choice_words import CHOICE_WORDS  # noqa: E402
+
+RULES = with_words(RULES, CHOICE_WORDS)
 BY_NAME = {one.name: one for one in RULES}
 if len(BY_NAME) != len(RULES):
     raise AssertionError("rules.RULES names a rule twice")

@@ -92,7 +92,9 @@ with the reason in its description, and a call is a 503 over HTTP and an
 error result over MCP, saying what to build. The search does not choose a
 document version, so older versions of a plan are searched too, and a
 passage's text is returned whole, so the number of
-passages is the only bound; it is held to `MAX_LIMIT`, like every answer.
+passages is the only bound; it is held to `MAX_LIMIT`, like every answer. A
+call that names no limit gets the setting `SERVE_FIND_LIMIT` (50), held to
+`MAX_LIMIT`.
 The index is not looked at again after the start: a passage that has
 vanished is reported, but one that was rewritten is not noticed.
 

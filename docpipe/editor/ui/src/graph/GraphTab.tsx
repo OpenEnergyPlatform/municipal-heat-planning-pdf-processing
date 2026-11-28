@@ -16,15 +16,17 @@ import {
   IconArrowBackUp, IconArrowForwardUp, IconArrowsShuffle, IconBox, IconCheck, IconChevronDown, IconChevronUp, IconDeviceFloppy, IconFocusCentered,
   IconPlayerPlay, IconPlus, IconSearch, IconSettings, IconX,
 } from '@tabler/icons-react';
-import { api, apiR } from '../lib/api';
+import { api, apiR, isNetworkError } from '../lib/api';
 import { askConfirm, showError, showInfo } from '../lib/dialogs';
-import { loadState, setDirty, tabStore, useRequests, useTabActions } from '../lib/nav';
+import { setDirty, stateStore, tabStore, useRequests, useRevisionSync, useTabActions } from '../lib/nav';
+import { dbKey, keptRead, keptWrite } from '../lib/kept';
 import { rich, t, tn, tr, useLang } from '../lib/i18n';
 import { wrote } from '../lib/util';
 import { shownNodes, takeMoves, type Moved } from '../lib/moved';
 import { untangle } from '../lib/untangle';
 import { useReadableView } from '../lib/view';
 import { Diff } from '../components/Bits';
+import { ElsewhereBar, LoadError } from '../components/LoadError';
 import { TextBox } from '../components/Inputs';
 import { GroupedRules } from '../rules/RuleInputs';
 import { Put } from '../prompts/Reports';
@@ -58,7 +60,7 @@ interface Preview { open: boolean; doc: string | null; strict: boolean; seq: num
 interface State {
   data: GraphData | null; cur: Cur | null; error: string | null; undo: string[]; redo: string[]; snap: string; was: string;
   lastKey: string | null; lastAt: number; sel: Sel; expanded: Set<string>; report: Report | null; busy: boolean; fit: number;
-  pv: Preview; probe: any; probing: boolean; db: string;
+  pv: Preview; probe: any; probing: boolean; probeAt: number | null; db: string; net: boolean;
   /* the order of fields and boxes "Untangle arrows" found; lives until the page is reloaded, never in a file */
   kept: Kept | null;
   /* the fields and boxes dragged elsewhere by hand (lib/moved), until the page is reloaded or the arrows are untangled */
@@ -69,12 +71,25 @@ export function GraphTab() {
   return <ReactFlowProvider><GraphInner /></ReactFlowProvider>;
 }
 
+/* the browser's storage where it lets the page in (owner request 2026-11-27, point 14: the database path is remembered per profile) */
+function browserStore() { try { return window.localStorage; } catch { return null; } }
+function setDb(G: State, v: string) { G.db = v; keptWrite(browserStore(), dbKey(stateStore.get()?.profile || ''), v); }
+
+/* the time since a start, counted up every second while it is shown */
+function Elapsed({ since }: { since: number | null }) {
+  const [, tick] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => { const id = setInterval(tick, 1000); return () => clearInterval(id); }, []);
+  if (since == null) return null;
+  const s = Math.max(0, Math.floor((Date.now() - since) / 1000));
+  return <>{t('running for {time}', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` })}</>;
+}
+
 function GraphInner() {
   const lang = useLang();
   const G = useRef<State>({
     data: null, cur: null, error: null, undo: [], redo: [], snap: '', was: '', lastKey: null, lastAt: 0, sel: { kind: null, id: null },
     expanded: new Set(), report: null, busy: false, fit: 0,
-    pv: { open: true, doc: null, strict: false, seq: 0, loading: false, result: null, error: null }, probe: null, probing: false, db: '', kept: null, moved: new Map(),
+    pv: { open: true, doc: null, strict: false, seq: 0, loading: false, result: null, error: null }, probe: null, probing: false, probeAt: null, db: keptRead(browserStore(), dbKey(stateStore.get()?.profile || '')), net: false, kept: null, moved: new Map(),
   }).current;
   const [version, touch] = useReducer((x: number) => x + 1, 0);
   const [adding, setAdding] = useState(false);
@@ -90,12 +105,15 @@ function GraphInner() {
   const load = async () => {
     try {
       const d = await api<GraphData>('GET', '/api/graph');
-      G.data = d; G.cur = curOf(d); G.error = null; G.snap = G.was = stamp(); G.undo = []; G.redo = []; G.report = null; G.fit++;
+      G.data = d; G.cur = curOf(d); G.error = null; G.net = false; G.snap = G.was = stamp(); G.undo = []; G.redo = []; G.report = null; G.fit++;
       G.sel = { kind: null, id: null };
       if (!G.pv.doc && d.documents.length) G.pv.doc = d.documents[0];
-    } catch (e) { G.error = (e as Error).message; }
+    } catch (e) { G.error = (e as Error).message; G.net = isNetworkError(e); }
+    sync.loaded();
     touch();
   };
+  /* a save elsewhere (a rule, the Sources tab) reads the drawing again; with unsaved edits the bar asks first */
+  const sync = useRevisionSync(load, dirty());
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setDirty('graph', dirty()); });
 
@@ -124,9 +142,9 @@ function GraphInner() {
     try {
       const r = await apiR('/api/graph/' + what, what === 'save' ? { data: G.cur, base: G.data.base } : { data: G.cur });
       if (what === 'save' && r.saved) {
+        sync.loaded();
         showInfo(t('Saved {file} ({writes}).', { file: r.file, writes: wrote(r.writes) }));
         G.busy = false;
-        loadState().catch(showError);
         await load();
         return;
       }
@@ -311,12 +329,20 @@ function GraphInner() {
 
   const probe = async () => {
     if (G.probing || !G.cur) return;
-    G.probing = true; touch();
-    try { G.probe = await api('POST', '/api/graph/probe', { data: G.cur, db: G.db || null }); } catch (e) { showError(e); }
-    G.probing = false; touch();
+    G.probing = true; G.probeAt = Date.now(); touch();
+    try {
+      const r = await api('POST', '/api/graph/probe', { data: G.cur, db: G.db || null });
+      if (r.cancelled) showInfo(t('The test write was cancelled; nothing in the profile changed.'));
+      else G.probe = r;
+    } catch (e) { showError(e); }
+    G.probing = false; G.probeAt = null; touch();
+  };
+  /* ends the process the server runs for the test write; the request that started it then answers "cancelled" */
+  const cancelProbe = async () => {
+    try { await api('POST', '/api/graph/probe/cancel', {}); } catch (e) { showError(e); }
   };
 
-  if (G.error) return <Alert color="red" m="md">{G.error}</Alert>;
+  if (G.error) return <LoadError message={G.error} network={G.net} onRetry={load} />;
   if (!G.data || !G.cur) return <Center h="100%"><Loader /></Center>;
   const d = G.data, cur = G.cur;
   const map = cur.map;
@@ -356,12 +382,14 @@ function GraphInner() {
             <Button variant="default" leftSection={<IconArrowsShuffle size={16} />} disabled={!(map.boxes || []).length} onClick={untangleArrows}>{t('Untangle arrows')}</Button>
             <Button variant="default" leftSection={<IconBox size={16} />} onClick={() => setAdding(true)}>{t('Add a box')}</Button>
             <Button variant="default" leftSection={<IconSettings size={16} />} onClick={() => setRulesOpen(true)}>{t('Rules')}</Button>
+            {d.harvest && G.probing && <Text size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}><Elapsed since={G.probeAt} /></Text>}
             {d.harvest && <Button variant="light" color="orange" leftSection={<IconPlayerPlay size={16} />} loading={G.probing} onClick={() => { setProbeOpen(true); }}>{t('Test write')}</Button>}
             <Button variant="default" leftSection={<IconCheck size={16} />} loading={G.busy} onClick={() => send('check')} title={t('Ctrl+Enter')}>{t('Check')}</Button>
             <Button leftSection={<IconDeviceFloppy size={16} />} disabled={G.busy || !isDirty} onClick={() => send('save')} title={t('Ctrl+S')}>{t('Save')}</Button>
             <Button variant="default" leftSection={<IconX size={16} />} disabled={G.busy || !isDirty} onClick={discard}>{t('Discard')}</Button>
           </Group>
         </Group>
+        <ElsewhereBar show={sync.bar} onReload={sync.reload} />
         <ReportStrip R={G.report} onReveal={reveal} onReload={load} />
         <Group gap={0} wrap="nowrap" style={{ flex: 1, minHeight: 0 }} align="stretch">
           <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
@@ -400,7 +428,7 @@ function GraphInner() {
           <GroupedRules rules={d.rules} epoch={G.fit} curOf={n => cur.rules[n]} onChange={(n, v) => { edit(() => { cur.rules[n] = v; }, 'rule:' + n); }} />
         </Stack>
       </Drawer>
-      <ProbeModal G={G} opened={probeOpen} onClose={() => setProbeOpen(false)} run={probe} touch={touch} d={d} />
+      <ProbeModal G={G} opened={probeOpen} onClose={() => setProbeOpen(false)} run={probe} cancel={cancelProbe} touch={touch} d={d} />
     </Ctx.Provider>
   );
 }
@@ -468,7 +496,7 @@ function PreviewPane({ G, d, touch }: { G: State; d: GraphData; touch: () => voi
         </Group>
         <Group gap="sm" wrap="nowrap" onClick={e => e.stopPropagation()}>
           <Switch size="sm" checked={pv.strict} label={t('Strict graph')} onChange={e => { pv.strict = e.currentTarget.checked; touch(); }} />
-          <TextBox size="xs" w={260} mono placeholder={t("corpus database (default: the profile's)")} value={G.db} onText={v => { G.db = v; touch(); }} />
+          <TextBox size="xs" w={260} mono placeholder={t("corpus database (default: the profile's)")} value={G.db} onText={v => { setDb(G, v); touch(); }} />
           <Select size="xs" w={300} searchable allowDeselect={false} data={d.documents} value={pv.doc} onChange={v => { pv.doc = v; touch(); }} aria-label={t('Document')} />
         </Group>
       </Group>
@@ -549,7 +577,7 @@ function AddBox({ d, opened, onClose, onPick }: {
 }
 
 /* ---- "Test write": the saved file and the edited one, on the whole harvest ---- */
-function ProbeModal({ G, opened, onClose, run, touch, d }: { G: State; opened: boolean; onClose: () => void; run: () => void; touch: () => void; d: GraphData }) {
+function ProbeModal({ G, opened, onClose, run, cancel, touch, d }: { G: State; opened: boolean; onClose: () => void; run: () => void; cancel: () => void; touch: () => void; d: GraphData }) {
   useLang();
   const P = G.probe && G.probe.differs;
   void d;
@@ -558,9 +586,12 @@ function ProbeModal({ G, opened, onClose, run, touch, d }: { G: State; opened: b
       <Stack gap="sm">
         <Text size="sm" c="dimmed">{t('Writes the graph of the harvest of this page twice into the temp directory, once with the saved file and once with your edits, and compares the two. Nothing in the profile changes.')}</Text>
         <Group gap="xs" wrap="nowrap">
-          <TextBox style={{ flex: 1 }} placeholder={t('corpus database (default: the profile\'s)')} mono value={G.db} onText={text => { G.db = text; touch(); }} />
+          <TextBox style={{ flex: 1 }} placeholder={t('corpus database (default: the profile\'s)')} mono value={G.db} onText={text => { setDb(G, text); touch(); }} />
           <Button loading={G.probing} onClick={run}>{t('Write and compare')}</Button>
+          {G.probing && <Button variant="default" color="red" leftSection={<IconX size={16} />} onClick={cancel}>{t('Cancel')}</Button>}
         </Group>
+        {G.probing && <Text size="sm" c="dimmed"><Elapsed since={G.probeAt} />{' '}{t('The writing can take long on a large harvest; Cancel ends it and changes nothing in the profile.')}</Text>}
+        <Text size="xs" c="dimmed">{t('The path of the database is remembered for this profile in this browser.')}</Text>
         {P && (
           <Stack gap="xs">
             <Text fw={700}>{rich(t('Test write in `{folder}`', { folder: G.probe.folder }))}</Text>

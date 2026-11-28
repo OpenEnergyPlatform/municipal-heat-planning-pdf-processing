@@ -1301,6 +1301,10 @@ def trace_schema() -> dict:
                               "requests": {"type": "integer"},
                               "lines": {"type": "integer"},
                               "numbers_changed": {"type": "integer"}},
+        # The conversations of the values kept so far, cleared at once
+        # because more than the rule `conversation_kept_values` were held:
+        # how many values they were kept for.
+        "conversations_cleared": {"values": {"type": "integer"}},
         # A sentence the passages are ranked with for a parameter, written
         # for the document or once per run (`per`).
         "seek_probe": {"parameter": {"type": "string"},

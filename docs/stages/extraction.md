@@ -175,12 +175,23 @@ with a number and never with a copied quote: what an address names is the
 code's to look up.
 
 A section is cut first at its line ends and then at its sentence ends, a
-heading a line of its own (`units.sentences_of`). An abbreviation ("z. B.",
+heading a line of its own (`units.sentences_of`). Where a sentence ends is
+defined once, in `docpipe/sentences.py` (`ends`), and every cut at sentence ends
+takes it from there: the numbered lines here, the halves of a list entry that
+does not fit a request (`addressed.py`) and the cuts of a section that is too
+long for one request of stage 4 (`refinement/split.py`). A mark of the rule
+`sentence_marks` ends a sentence, with the characters of `sentence_closers`
+that may close it (a quotation mark or bracket), a space, and then one of the
+characters of `sentence_starts` (capitals and digits), which may be preceded by
+a character of `sentence_openers` or a list mark of `bullet_marks`: the text is
+cut only before a sentence start. An abbreviation ("z. B.",
 "S. 12", "et al.", the rule `abbreviations`, compared without case: "Z. B." and
 "z. b." are one entry; the cost is that a sentence ending in the word "no."
 joins the next) and an ordinal ("3. Oktober") end no
 sentence, and a number such as "1.155 MWh" never breaks, since a sentence ends
-only where a mark is followed by a space. A table is its title lines, its head
+only where a mark is followed by a space. A list entry halved for a request and
+a section cut in stage 4 keep to these rules as well: they are cut only before a
+sentence start and never after an abbreviation. A table is its title lines, its head
 lines and its body rows, numbered in that order from 1 (the rule under the
 head counts not), each body row one line whose cells are numbered from 1; the
 lines under a table are lines as well (`units.table_lines`). With the rule
@@ -1234,7 +1245,9 @@ A year is a number in the rule `year_range` (kwp: 1900 to 2100): a
 coordinate answer outside it is a `wrong_type` drop. A profile whose rules leave it unset takes every whole number.
 
 A printed sign is part of a number: `-1.155` backs -1155, and -1155 is not
-backed by a quote that prints `1.155`. A dash after a letter, a digit or a
+backed by a quote that prints `1.155`. The signs are those of the rules
+`plus_signs` and `minus_signs` (`verify._signs`), so a character added to
+either is a sign wherever a number is compared. A dash after a letter, a digit or a
 separator is no sign. The magnitude stays readable, so a positive answer still
 stands in a quote that prints the number with a minus.
 
@@ -1823,7 +1836,12 @@ with the model and its prompt: a part contained in another, alternatives of one
 plant, a list of only the largest parts. A part missing from the numbers is not
 taken from a table instead: the sum would not follow from the numbers it names.
 
-Each question is a conversation of its own. The request names the number wanted,
+Each question is a conversation of its own. The run keeps a conversation for each
+value in progress, up to the rule `conversation_kept_values` (20000; 0 never
+clears): when a value is asked while more are held, all the conversations are
+cleared at once and the values in progress restart with an empty one. The log
+says so and the run's statistics count it (`conversations_cleared` in the
+trace). The request names the number wanted,
 the numbers with their quotes and what was read about them, and their passages;
 parts in different units are shown in the unit of the first. It has the
 tools of the plan's text (`reading.Gathered`, owner decision 2026-11-05): under `more` the
@@ -1911,6 +1929,13 @@ decision 2026-11-03). kwp compares every axis but `subject`, whose wording tells
 only different numbers apart, as in the graph, and the number in its target unit
 within the rule `rounding_tolerance`. One plan printed 27 % twice in one table row, and
 both shares came to 116.1 GWh.
+
+The time limit of a calculation, the rule `code_timeout_s`, goes to the sandbox
+service with the code. The service runs for the smaller of that limit and its own
+maximum, which stays the operator's, and answers with the limit it used
+(`timeout_s`); a log line says where that was less than the rule asked. The
+client waits the limit plus the rule `code_answer_wait_s` (30 s), since the
+service answers only after the code ran and what it left was cleared.
 
 A run the sandbox itself fails (no answer, an error of the service) is sent again
 as often as the rule `code_resend` says; code that failed is not, since it fails
@@ -2618,7 +2643,8 @@ will hold passages of the corpus; an existing `.gitignore` is left alone. A
 draft that exists already or a name with no letter or digit ends the command
 with exit 1 and nothing written. `compile examples` proposes the one example a
 spec needs from the corpus and needs the profile (its prompt), a processed
-corpus and a model; the proposals go to a review file beside the draft, and
+corpus and a model; it sends at most the rule `ask_attempts` requests for one
+passage (the first, and those that say what was wrong with the reply before); the proposals go to a review file beside the draft, and
 `compile apply` writes the spec only from one a person set `"accept": true` on.
 The folder then holds `draft.json`, the review file, `spec.json`, `harvest/` and
 `values.csv`.
@@ -3002,8 +3028,13 @@ may have several. `runner.make_chooser` runs them in `verify()` after the
 catalogue step, on the rows as the fold, the calculation and the catalogue left
 them: a profile's `choices.py: QUESTIONS` maps a preset to
 `questions(report, spec)`, a list of `Question` (what it shows, the form of its
-answer, how its answer marks rows). The questions of one step are asked side by
-side, each with the prompt its preset names (`Preset.prompt`, read by
+answer, how its answer marks rows); a function that takes a third argument
+`fields` is given the fields its step reads. A step has two settings
+(owner request 2026-11-27): `fields`, the fields of the Spec it reads, by their
+names separated by commas (the profile's default where empty), and
+`questions_run`, whether its questions are asked side by side (the default) or one
+after the other, each after the answer to the one before has come. The questions
+of one step are asked as that setting says, each with the prompt its preset names (`Preset.prompt`, read by
 `general.parts_of`; the kind `choose` has no prompt file of its own, and the
 editor's Flow and Prompts tabs go by that prompt, `blocks.prompt_id_of`). An
 answer naming a number the request did not show, or one twice, is asked again with
@@ -3085,7 +3116,6 @@ harvest read with.
 | `EXTRACT_MAX_RETRIES` / `EXTRACT_RETRY_TIMEOUT` | env var | none (the flow's `replies`) / `600` | `MAX_RETRIES`: replies out of their form a request takes before it is left unanswered; a failure that is the server's is asked again until the run halts (`runner.Failures.attempts`). Where it is set it wins over the flow's `replies` (see The flow file). `RETRY_TIMEOUT`: client timeout (seconds) the repeat of a request that timed out gets, every request of the stage alike; a request's own longer time stays, and one that ended on a server error keeps its time | `runner.py`, `runner._client`, `scheduler.Repeats` |
 | `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` / `LLM_TIMEOUT` | env var | `http://localhost:8000/v1` / `EMPTY` / `Qwen/Qwen3.5-122B-A10B-FP8` / `180` | The address, the key and the model name every request of the stage goes out with (the model name is written into the stamp), and the client timeout in seconds, which starts when a request is sent and not while it waits; a retry after a timeout gets `EXTRACT_RETRY_TIMEOUT` instead | `runner.py`, `runner._client` |
 | `EXTRACT_RETRY_WAIT` / `_MAX` / `EXTRACT_TRANSPORT_WAIT` / `_MAX` | env var | `2` / `6` / `15` / `120` | Seconds before the next attempt. The short curve, `RETRY_WAIT` times the attempt up to `RETRY_WAIT_MAX`, follows the model's own mistake. The long curve, `TRANSPORT_WAIT` doubling per attempt up to `TRANSPORT_WAIT_MAX`, follows a request that never arrived or ended on a 429, a 5xx or a timeout | `runner.retry_wait` |
-| `EXTRACT_SPLIT_DEPTH` | env var | `3` | Listed in `docpipe/settings.py`; no request of the extraction halves by it any more (`runner._split_harvest` is gone, and the chat's `llm_client` has a constant of its own) | `docpipe/settings.py` |
 | `EXTRACT_SEARCH_PIECES` / `EXTRACT_SEARCH_SHARES` / `EXTRACT_SEARCH_CHUNKS` | env var | none (the flow's `search_pieces`) / none (its `search_tables`, `search_figures`, `search_text`) / none (its `search_per_request`) | The budget of every search, read by `runner.search_budget`: how many pieces a search for an open coordinate or a field a document has once shows (a field with a list reads `listed_field_factor` times as many); how many of them come first from tables, figures and text, scaled to the budget (the setting lists three whole numbers in that order, such as `20,15,15`), the rest being the best of any kind; and how many pieces a request shows. A setting that is set wins over the flow file (see The flow file). A coordinate whose budget ends with pieces unshown is `exhausted`; `runner.read_to_end` sets the budget to every piece for `--top-up-open` | `runner.make_reader`, `engine.Engine.box_order`, `addressed.Reader.shown_order` |
 | `EXTRACT_BATCH_SOURCES` / `EXTRACT_BATCH_CHARS` | env var | `6` / `14000` | Passages and characters of passage text a value request was sized for; they only enter the context budget (`runner.context_budget`) | `runner.py` |
 | `EXTRACT_PRIOR_MAX` | env var | `24` | Earlier values a request was told it has; it only enters the context budget (`runner.context_budget`) now | `runner.py` |
@@ -3299,7 +3329,7 @@ document's tuples into the closing summary line; every maintenance pass
 calls it to recompute a rewritten file's summary.
 
 `units.py` numbers a plan's sentences and table cells and cuts it into pieces
-(see Pieces and addresses), and `addressed.py` is the reading of a document: the
+(see Pieces and addresses; `docpipe/sentences.py` says where a sentence ends), and `addressed.py` is the reading of a document: the
 figures' transcriptions (`Transcripts`), the order of the pieces (`Orders`) and
 the reader (`Reader`) with its requests (`KINDS`) (see Pieces and addresses to
 Searching for what a value's place does not say). `thread.py` cuts a prompt into

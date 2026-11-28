@@ -46,7 +46,6 @@ ENV_VAR = "DOCPIPE_PROFILE"
 PATH_ENV = "DOCPIPE_PROFILE_PATH"
 ENTRY_POINTS = "docpipe.profiles"
 MARKER = "profile.py"           # the file that makes a directory a profile
-COLUMN_LAYOUTS = ("auto", "single", "double")
 
 
 @functools.lru_cache(maxsize=None)
@@ -169,7 +168,6 @@ class Facet:
 @dataclass(frozen=True)
 class Profile:
     name: str
-    column_layout: str = "auto"     # auto | single | double
     data_root: Optional[Path] = None
     # where the profile's own files live; defaults to where it was found
     home: Optional[Path] = None
@@ -188,8 +186,6 @@ class Profile:
     def __post_init__(self) -> None:
         if not self.name or "/" in self.name or "\\" in self.name:
             raise ValueError(f"unusable profile name: {self.name!r}")
-        if self.column_layout not in COLUMN_LAYOUTS:
-            raise ValueError(f"column_layout must be one of {COLUMN_LAYOUTS}")
         if self.extends == self.name:
             raise ValueError(f"profile {self.name!r} extends itself")
 

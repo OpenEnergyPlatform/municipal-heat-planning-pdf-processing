@@ -22,12 +22,24 @@ Author: Felix Vossel
 """
 from __future__ import annotations
 
+import os
 from typing import Optional
 
 from .passages import DEFAULT_LIMIT, NO_DATABASE, Unavailable
 from .values import LEVELS, MAX_LIMIT, STATES, NotFound, Values  # noqa: F401
 
-FIND_DEFAULT = 50
+
+def _find_default() -> int:
+    """The limit a call that names none gets: the setting SERVE_FIND_LIMIT
+    (50), held to what one answer carries."""
+    try:
+        said = int(os.environ.get("SERVE_FIND_LIMIT") or 50)
+    except ValueError:
+        said = 50
+    return max(0, min(said, MAX_LIMIT))
+
+
+FIND_DEFAULT = _find_default()
 SEARCH_DEFAULT = DEFAULT_LIMIT
 
 

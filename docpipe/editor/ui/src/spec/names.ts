@@ -21,6 +21,7 @@ const KNOWN = (): Record<string, Named> => ({
   whole: { name: t('Share of'), about: t('What a share is a part of.') },
   role: { name: t('Role'), about: t('What part the organisation has in the document.') },
   work: { name: t('Work'), about: t('Which work a value belongs to: this publication, or a study it presents, compares or cites.') },
+  parameter: { name: t('The field itself'), about: t('Which field a value belongs to; the value itself, not one of its dimensions.') },
   year_kind: { name: t('Kind of year'), about: t('Whether a year is part of the period a scenario looks at, or another year.') },
 });
 
@@ -29,3 +30,15 @@ export function named(key: string): Named {
   return k || { name: key, about: '' };
 }
 export const nameOf = (key: string) => named(key).name;
+
+/* the plain name of a value type of the spec; the key stands small beside it (owner request 2026-11-27, point 9). A type
+   of the spec's own has no name of the page and shows its key. */
+export function typeName(key: string): string {
+  switch (key) {
+    case 'float': return t('Decimal number');
+    case 'int': return t('Whole number');
+    case 'text': return t('Free text');
+    case 'category': return t('Entry of a list');
+    default: return key;
+  }
+}

@@ -92,7 +92,9 @@ PASSAGE_WORDS = {"section": "text", "table": "table", "figure": "figure"}
 FIELD_KINDS = ("float", "int", "text", "category")
 FIELD_WORDS = {"float": "number with decimals", "int": "whole number",
                "text": "text", "category": "entry of a list"}
-LANGUAGES = ("de", "en", "other")
+# The languages a condition about a document's language offers are the keys
+# of the rule `language_words`, and "other" (`Prop.ruled_by`).
+OTHER = "other"
 LANGUAGE_WORDS = {"de": "German", "en": "English", "other": "another "
                   "language"}
 # Why an answer was refused, as `Counts.failed` says it; "own_check" is any
@@ -135,6 +137,8 @@ class Prop:
     # the list of the spec that adds entries to *choices* ("value_types"):
     # its entries where a spec is known (`added`), any name where none is
     added_by: str = ""
+    # the map rule whose keys come before *choices* ("language_words")
+    ruled_by: str = ""
 
 
 @dataclass(frozen=True)
@@ -236,7 +240,8 @@ SUBJECTS = {s.name: s for s in (
         Prop("works", YES, "keeps a list of works"),
         Prop("plan_years", YES, "has base or target years"),
         Prop("pieces", NUMBER, "number of chunks"),
-        Prop("language", CHOICE, "language", LANGUAGES, LANGUAGE_WORDS),
+        Prop("language", CHOICE, "language", (OTHER,), LANGUAGE_WORDS,
+             ruled_by="language_words"),
         Prop("pages", NUMBER, "number of pages"),
         Prop("title", TEXT, "title"),
         Prop("requests", NUMBER, "requests asked so far"),
@@ -318,6 +323,9 @@ def choices_of(prop: Prop, entries: Optional[dict] = None) -> tuple:
     entries = entries if entries is not None else _ADDED.get()
     if prop.added_by and entries and prop.added_by in entries:
         return tuple(entries[prop.added_by])
+    if prop.ruled_by:
+        return tuple(dict.fromkeys((*rules.get(prop.ruled_by),
+                                    *prop.choices)))
     return tuple(prop.choices)
 
 

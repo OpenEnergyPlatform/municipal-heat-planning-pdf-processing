@@ -21,6 +21,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -60,7 +61,18 @@ def asking(profile) -> set:
     for node in chatflow.walk(chatflow.load(profile).tree):
         box = chatflow.LIBRARY.get(node.get("box")) \
             if isinstance(node, dict) else None
-        if box is not None and box.asks:
+        if box is None:
+            continue
+        # a step whose box has the setting "prompt" asks with the prompt
+        # that names, its own or the library's default, where it is the id
+        # of a prompt and not a text of its own; any other step with the
+        # prompt of its kind of request
+        if any(one.key == "prompt" for one in box.settings):
+            named = chatflow.setting(node, "prompt")
+            if isinstance(named, str) and re.fullmatch(
+                    r"[a-z_]+/[A-Za-z0-9_/]+", named):
+                out.add((named, prompts.CHAT_FLOW, node["id"], box.label))
+        elif box.asks:
             out.add((f"inference/{box.asks}", prompts.CHAT_FLOW, node["id"],
                      box.label))
     return out
@@ -144,6 +156,31 @@ def test_a_step_stands_under_the_prompt_its_preset_names(monkeypatch):
     assert name not in {one["id"] for steps in found.values()
                         for one in steps}
     assert "extraction/choose" in flow_tab(profile)["never"][name]
+
+
+def test_a_step_of_the_chat_stands_under_the_prompt_its_setting_names(
+        monkeypatch):
+    # by construction: the chat gets a step that chooses a way with the
+    # library's default prompt, a request that names a prompt of the profile
+    # and one with a text of its own
+    profile = load_profile("kwp")
+    tree = copy.deepcopy(chatflow.load(profile).tree) + [
+        {"id": "way", "box": "choose"},
+        {"id": "named", "box": "ask", "set": {"prompt": "inference/compare"}},
+        {"id": "own_text", "box": "ask",
+         "set": {"prompt": "Say which way fits the question."}}]
+    monkeypatch.setattr(chatflow, "load", lambda _profile: SimpleNamespace(
+        tree=tree))
+    found = prompts.steps_asking(profile)
+    chat = {(prompt_id, one["id"]) for prompt_id, steps in found.items()
+            for one in steps if one["flow"] == prompts.CHAT_FLOW}
+    assert ("inference/choose_way", "way") in chat
+    assert ("inference/compare", "named") in chat
+    # a text of its own is no prompt of the profile: listed under none
+    assert "own_text" not in {step for _, step in chat}
+    # the listing and the reading of this test agree on every step
+    assert {(one[0], one[2]) for one in kept(profile, asking(profile))
+            if one[1] == prompts.CHAT_FLOW} == chat
 
 
 def test_a_drawing_the_page_cannot_read_names_no_step(monkeypatch):

@@ -6,7 +6,7 @@ the file they start from; `docpipe edit` shows them in their tab.
 Author: Felix Vossel
 """
 from docpipe.extraction.readings import FRONT_RULES, RULES as READINGS
-from docpipe.rules import rule
+from docpipe.rules import rule, with_words
 
 RULES = (
     rule("not_extracted", "spec", "Never asked", "table",
@@ -317,3 +317,56 @@ GRAPH = (
          where="profiles/scenarios/known.py (fetch)",
          title="Time limit per request to the OEKG"),
 ) + FRONT_RULES + READINGS
+
+# The name and the sentence of each choice of this profile's choice rules
+# (owner request 2026-11-27, point 9), English; the page translates them.
+WORDS = {'alt_label_language': {'de': ('German',
+                               'The vocabulary keeps the German '
+                               'alternative labels of the ontology.'),
+                        'en': ('English',
+                               'The vocabulary keeps the English '
+                               'alternative labels of the ontology.')},
+ 'contract_language': {'de': ('German',
+                              'The contract text of the core is put into '
+                              "the prompts in German, so the profile's own "
+                              'prompts have to be German.'),
+                       'en': ('English',
+                              'The contract text of the core is put into '
+                              "the prompts in English, so the profile's "
+                              'own prompts have to be English.')},
+ 'region_outside_list': {'named_place': ('Named places only',
+                                         'A region outside the list '
+                                         'becomes a study region only '
+                                         'where the model said its words '
+                                         'name a place; words such as '
+                                         '"industrialized countries" '
+                                         'become no node.'),
+                         'always': ('Always',
+                                    'A region outside the list becomes a '
+                                    'study region wherever it was read, '
+                                    'also in a harvest that was never '
+                                    'asked.')},
+ 'evidence_as': {'comment': ('Comment',
+                             'The place a value was read from goes into '
+                             'the graph as Turtle comments above its '
+                             'triple, which the closed shapes accept.'),
+                 'node': ('Node',
+                          'The place a value was read from goes into the '
+                          'graph as provenance nodes linked to the value, '
+                          'which go beyond the shapes.')},
+ 'front_pages_rule': {'first page and title page': ('First page and title '
+                                                    'page',
+                                                    'The front pages of a '
+                                                    'publication are its '
+                                                    'first page and the '
+                                                    'page its title was '
+                                                    'read on.'),
+                      'first page': ('First page',
+                                     'The front pages of a publication are '
+                                     'its first page only.'),
+                      'title page': ('Title page',
+                                     'The front pages of a publication are '
+                                     'the page its title was read on '
+                                     'only.')}}
+RULES = with_words(RULES, WORDS)
+GRAPH = with_words(GRAPH, WORDS)

@@ -333,15 +333,24 @@ def sandbox(monkeypatch, answers):
     return calls
 
 
-def test_a_calculation_waits_as_long_as_the_rule_says(monkeypatch):
-    calls = sandbox(monkeypatch, [{"ok": True}, {"ok": True}, {"ok": True}])
+def test_a_calculation_waits_its_limit_and_the_answer_wait_of_the_rules(
+        monkeypatch):
+    # The client waits the time limit of the calculation and the rule
+    # `code_answer_wait_s` more: the sandbox answers only after the code ran
+    # and it was cleared (owner request 2026-11-27, point 1).
+    calls = sandbox(monkeypatch, [{"ok": True}] * 4)
     code_exec.run_code("1")
-    assert calls == [45.0]
+    assert calls == [45.0 + 30.0]
     with at("compute", code_timeout_s=9):
         code_exec.run_code("1")
-    assert calls[-1] == 9.0
+    assert calls[-1] == 9.0 + 30.0
     code_exec.run_code("1", timeout=3)
-    assert calls[-1] == 3.0                    # the caller's wins
+    assert calls[-1] == 3.0 + 30.0             # the caller's limit wins
+    # broken by construction: without the answer wait the client gives up
+    # exactly when a calculation that used its whole time is still clearing
+    with at("compute", code_answer_wait_s=0):
+        code_exec.run_code("1")
+    assert calls[-1] == 45.0 != 45.0 + 30.0
 
 
 def test_a_failed_calculation_is_sent_again_as_often_as_the_rule_says(

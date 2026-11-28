@@ -150,12 +150,35 @@ passage, the readings and follow-ups, and the list entries asked for its words.
 
 ```python
 def keep(request: dict, kinds=(), fields=(), owners=(), values=(),
-         contains=()) -> bool
+         contains=(), steps=(), asking=None) -> bool
 ```
 
 Whether *request* passes the filter: one of *kinds* (`coord_ask` counts
 as `coord`), one of *fields*, *owners* and *values* (compared as strings),
-and every text of *contains* (any case) somewhere in its instruction,
-message or answer. An empty argument keeps everything.
+one of *steps* (the ids of the steps that asked, by `asking`, the
+`prompts.Owners` of the profile), and every text of *contains* (any
+case) somewhere in its instruction, message or answer. An empty argument
+keeps everything.
+
+### steps_of
+
+```python
+def steps_of(requests: list, scope, asking) -> list
+```
+
+[{"id", "label", "n", "kinds"}] of the steps that asked the requests
+*scope* (indexes into *requests*): the id of the step, the name the Flow
+tab gives it (in English, as the flow has it), how many of the requests
+it asked and their kinds, in the order of the first request; a request
+no step of the profile's drawings is known to have asked is left out.
+
+### field_names
+
+```python
+def field_names(spec) -> dict
+```
+
+{field uri: the name the spec gives the field} of a parsed spec; a
+field with no name is not in it.
 
 [Back to the index](../README.md)

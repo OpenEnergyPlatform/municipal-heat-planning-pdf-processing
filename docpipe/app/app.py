@@ -270,7 +270,8 @@ def _anchor_vector(task: str, history: list | None):
 
 def values_outcome(task: str, document_id: int | None,
                    history: list | None = None,
-                   how: str = "auto") -> dict | None:
+                   how: str = "auto",
+                   limit: int | None = None) -> dict | None:
     """The harvest's answer with its reason where it has none
     (`values_route.REASONS`), or None: no harvest, or a document the
     database does not know. *how* "auto": by meaning where the harvest has
@@ -298,7 +299,7 @@ def values_outcome(task: str, document_id: int | None,
             level=config.VALUES_LEVEL)
     return values_route.answer_from_values(
         task, store, ask=_ask_value_coordinate, document=name,
-        level=config.VALUES_LEVEL, limit=config.VALUES_LIMIT,
+        level=config.VALUES_LEVEL, limit=limit or config.VALUES_LIMIT,
         parameter_question=wording.phrases(
             WORDS_PROFILE)["chat_parameter_question"])
 
@@ -376,8 +377,9 @@ class _Services(chatflow.Services):
     def corpus(self, image):
         return _corpus(image)
 
-    def values_outcome(self, task, document_id, history, how="auto"):
-        return values_outcome(task, document_id, history, how)
+    def values_outcome(self, task, document_id, history, how="auto",
+                       limit=None):
+        return values_outcome(task, document_id, history, how, limit)
 
     def values_reason(self, reason):
         return values_reason_words()[reason]

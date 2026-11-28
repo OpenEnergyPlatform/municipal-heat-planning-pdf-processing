@@ -24,15 +24,12 @@ import sys
 from pathlib import Path
 from typing import Optional, Sequence
 
+from .. import rules
 from ..profile import add_profile_argument, program, resolve_profile
 from . import draft as drafting
 from . import examples as proposing
 
 log = logging.getLogger(__name__)
-
-# Requests for one passage: the first, and one that says what was wrong
-# with the reply to it.
-ASK_ATTEMPTS = 2
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -298,7 +295,9 @@ def ask_for_example(client, prompt, parameter: dict, passage: str,
         shows.apart(inputs, {"field": parameter, "passage": passage}),
         ensure_ascii=False)}]
     cause = "not_served"
-    for attempt in range(1, ASK_ATTEMPTS + 1):
+    # Requests for one passage: the first, and the ones that say what was
+    # wrong with the reply to the one before (rule `ask_attempts`).
+    for attempt in range(1, int(rules.get("ask_attempts")) + 1):
         try:
             answer = client.chat.completions.create(
                 model=runner.llm_model(),

@@ -109,8 +109,9 @@ FTS5 file beside the corpus database, `<name>.lexical.db`, built from it by
 `docpipe lexical DB` and never written into it. A vector search is weak
 exactly where a question is most specific, a name, an abbreviation, a number
 or a place, and a word index is not. The two rankings are merged by
-reciprocal rank: a passage's score is the sum of 1 / (60 + its rank) over the
-searches that found it, because a cosine and a BM25 score share no scale.
+reciprocal rank: a passage's score is the sum of 1 / (k + its rank) over the
+searches that found it, because a cosine and a BM25 score share no scale. The
+weight k is 60 (`hybrid.RRF_K`) unless the chat's search step sets `fuse_k`.
 
 The index notes a digest of the passages it was built from: the kind, id,
 document, title and text of each. A database that has since changed makes it
@@ -125,12 +126,13 @@ by meaning alone. `INFERENCE_LEXICAL=0` turns the word search off.
 
 All words of a question are searched, none left out. The words are lowered and not case-folded: the index folds what
 it stores itself and keeps a sharp s, which case-folding would write as "ss".
-The word search asks for more than `top_k` passages (`OVERFETCH` times `top_k`,
-and the passages already examined besides), because what an earlier turn read
+The word search asks for more than `top_k` passages (the overfetch factor times
+`top_k`, and the passages already examined besides; the factor is `OVERFETCH`, 8,
+unless the search step sets `overfetch`), because what an earlier turn read
 and what an older version of a document says are taken out afterwards and
 would otherwise use up the places. The search by meaning over the whole corpus
-asks the global index for `OVERFETCH` times `top_k` vectors, since several of
-them are one passage, held to `MAX_FETCH`; it asks again, four times as many up
+asks the global index for that many times `top_k` vectors, since several of
+them are one passage, held to `MAX_FETCH` (4096, or the step's `max_fetch`); it asks again, four times as many up
 to the same cap, only while fewer than `top_k` passages came out. The ids it
 gets back are looked up in the database in parts of `LOOKUP`, under the number
 of values a statement may carry.
@@ -255,7 +257,10 @@ context `answer._code_context` builds, `{"tables": [{"caption",
 (`answer.py:81-96`); the sandbox service turns each key into a variable of
 the code it runs (`docpipe/app/sandbox_service.py`), so the
 `tables` the compute prompt names exists there, an empty list when the batch
-has no table. It parses back `{"ok", "stdout", "stderr", "exit_code", "error"}`
+has no table. The time limit of the calculation, the rule `code_timeout_s`, goes with the
+code; the service runs for the smaller of it and its own maximum and answers
+with the limit it used (`timeout_s`), and the client waits that limit plus the
+rule `code_answer_wait_s`. It parses back `{"ok", "stdout", "stderr", "exit_code", "error", "timeout_s"}`
 (`code_exec.py:27-62`), never raising (see Failure modes). The runs of one call
 are numbered from 1 in the text that is fed back to the model, so that a
 statement about a calculated number can name the run that printed it
@@ -305,7 +310,7 @@ checked beyond these rules:
 
 | basis | the statement carries | it is shown only if |
 |---|---|---|
-| `text` | an `index` (the excerpt) and a `quote` | the quote stands, whole, in the excerpt of that index and is at least 12 characters (`llm_client.grounded_quote`, `_quote_is_grounded`, `llm_client.py:269-280`) |
+| `text` | an `index` (the excerpt) and a `quote` | the quote stands, whole, in the excerpt of that index and is at least the rule `quote_min_chars` long (12 by default, the harvest's; `llm_client.grounded_quote`, `_quote_is_grounded`, `llm_client.py:269-280`) |
 | `image` | an `index` of an attached crop, or the `block` of a crop the model asked for, and a `reading` | the crop was attached to this call, or is one the model asked for and got, and the reading is at least 8 characters, so background knowledge alone cannot count as evidence (`llm_client.visual_reading`, `llm_client.py:720-743`) |
 | `computed` | an `index`, a `quote` of the inputs, and the `run` that printed the number | the quote stands in that excerpt, as for `text`, AND the run is one of this call that ended without an error; it is shown under its number in the turn (`statements.py:124-137`) |
 
@@ -429,7 +434,7 @@ stands: `_chat_json` stops at once and `llm_client._ask` decides
 (`llm_client.py:294-330`). Where the request can be made smaller, which is the
 batch of excerpts of `answer_from_sources`, it is halved, the halves are asked
 side by side, and what they say is joined, the second half's run numbers shifted past the first's, up to
-`SPLIT_DEPTH` (3) times. A single excerpt, a batch already halved that often and
+the rule `chat_split_depth` (3) times. A single excerpt, a batch already halved that often and
 every request that is no batch are asked again once with twice the tokens
 (`LLM_MAX_TOKENS` doubled). If that is cut off too, the request ends as a hole
 with the cause `cut_off`. A cut that was answered, by the halves or by the room,
@@ -512,8 +517,9 @@ is known (`coordinates_of`), through
 `llm_client.choose` in the drawing's graph step (`llm_client.py:433-457`,
 `chatflow.py:2318-2320`); an answer outside the vocabulary leaves the axis
 unbound (`kg_route.py:179-221`), and the route proceeds only once a
-coordinate lands on one of the `DECIDING_AXES`, quantity, scenario or
-year (`kg_route.py:63`). It runs the profile's SPARQL over a pyoxigraph
+coordinate lands on one of the deciding axes, quantity, scenario or
+year (`DECIDING_AXES`, `kg_route.py:63`) or those the graph step's setting `axes`
+names (`kg_route.answerable`; empty: any axis at all). It runs the profile's SPARQL over a pyoxigraph
 store (`load_graph`, `run_query`; the bound coordinates open the pattern as
 one `VALUES` row of terms pyoxigraph writes, so a value is never spliced into
 the query as text). On the corpus graph of 499,688 triples it loads in about
@@ -731,7 +737,8 @@ chat` lists them all.
 | `LLM_MAX_RETRIES`, `LLM_STUB_MODE` | env vars | `4`, off | attempts per request after an unreadable reply (asked again with its cause) or a transport error; canned replies with no endpoint call | `config.py:37, 39` |
 | `LLM_ENABLE_THINKING`, `LLM_REASONING_EFFORT`, `LLM_TOOL_CHOICE` | env vars | off, `low`, `none` | the fields every request carries as `extra_body`, as in every stage; read at the call | `llm_preflight.py:105-139` |
 | `LLM_SCHEMA` | env var | `auto` | no say over the grammar of the chat's requests, which is always sent; with `all`, as with a hosted provider, the user's own JSON shape is not asked for | `providers/__init__.py:68-72` |
-| `SPLIT_DEPTH` | module constant | `3` | how often a batch of excerpts whose reply was cut off is halved | `llm_client.py:56` |
+| `chat_split_depth` | rule | `3` | how often a batch of excerpts whose reply was cut off is halved (it was the module constant `SPLIT_DEPTH`) | `llm_client.py` |
+| `chat_backoff_most_s` | rule | `10` | the most seconds the chat waits before it asks again after an unreadable reply; the wait grows by 2 s per attempt up to this | `llm_client.py` |
 | `SCOPE_*` (6), `SCOPE_TO_EMBEDDING_TYPES`, `ALL_SCOPES`, `VISUAL_SCOPES` | module constants | 6 fixed strings, e.g. `"Body text"` | the `scopes` vocabulary, its embedding-type map, and the visual-only subset `scopes_are_visual` (`answer.py:69-71`) checks | `config.py:80-106` |
 | `TOP_K`, `MAX_CHUNK_ATTEMPTS` | env vars | `50`, `10` | candidates kept per retrieval; sources examined per turn | `config.py:44, 46` |
 | `ANSWER_CONTEXT_TOKENS`, `ANSWER_MAX_IMAGES` | env vars | `10000`, `4` | token budget per answer batch, and per list of harvested values the model chooses among; crops attached to one answer call | `config.py:49, 52` |
@@ -739,9 +746,9 @@ chat` lists them all.
 | `REQUEST_IMAGE_MAX`, `READOFF_MAX_CALLS` | env vars | `2` (`0` off), `3` | crop requests per batch; focused re-reads of an image value | `config.py:59, 65` |
 | `COMPARE_MAX_DOCUMENTS` | env var | `5` | documents one comparison may ask | `config.py:63` |
 | `CODE_EXEC_URL` | env var | empty | sandbox address; empty means off | `config.py:71` |
-| `CODE_EXEC_TOKEN`, `CODE_EXEC_TIMEOUT` | env vars | empty (or `KWP_SANDBOX_TOKEN`), `45` s | bearer token and HTTP timeout for the sandbox | `config.py:72-73` |
+| `CODE_EXEC_TOKEN`, `CODE_EXEC_TIMEOUT` | env vars | empty (or `KWP_SANDBOX_TOKEN`), `45` s | bearer token for the sandbox, and the rule `code_timeout_s`: the time limit one calculation is sent with, waited for plus the rule `code_answer_wait_s` (30 s) | `config.py:72-73` |
 | `CODE_EXEC_MAX_ROUNDS` | env var | `2` | sandbox runs per batch, shared with `REQUEST_IMAGE_MAX` | `config.py:75` |
-| `COORDINATE_PROMPT_ID`, `DECIDING_AXES` | module constants | `"kg/coordinate"`, (quantity, scenario, year) | the axis-question prompt id and the axes that gate the graph route | `kg_route.py:47, 63` |
+| `COORDINATE_PROMPT_ID`, `DECIDING_AXES` | module constants | `"kg/coordinate"`, (quantity, scenario, year) | the axis-question prompt id and the axes that gate the graph route, where the graph step's setting `axes` names none other | `kg_route.py:47, 63` |
 | `MIN_SCORE`, `MAX_LINES` | module constants | `55.0`, `10` | fuzzy-match floor and highlight-rectangle cap for a located quote | `pdf_locate.py:27-28` |
 
 ## Failure modes
@@ -828,7 +835,7 @@ about 470 candidate vectors, and the batched call measured 0.421 to
 0.277 seconds over 50 repetitions, 8.4 milliseconds per document instead
 of 5.5 (`faiss_store.py:76-81`).
 
-The grounding gate's floor of 12 characters (`llm_client.py:269-280`) and
+The grounding gate's floor, the rule `quote_min_chars` (12 characters, shared with the harvest; `llm_client.py:269-280`), and
 the image-reading floor of 8 characters (`llm_client.py:720-743`) are
 sized the same way, long enough to reject a short stray word standing
 in for evidence; the code names "GmbH" as the concrete case the

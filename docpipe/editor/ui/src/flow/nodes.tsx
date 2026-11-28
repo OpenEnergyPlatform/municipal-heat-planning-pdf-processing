@@ -8,8 +8,9 @@ import {
   IconArrowsSplit, IconBox, IconBraces, IconColumns, IconSearch,
 } from '@tabler/icons-react';
 import type { EdgeData, StepData } from './layout';
-import type { Library, PartUse } from './model';
+import type { Library, PartUse, Step } from './model';
 import { stepBox } from './model';
+import { promptName } from '../prompts/names';
 import { num, t, tn, tr, useLang } from '../lib/i18n';
 
 /* the groups of the library: their colour and sign (their word is groupWord) */
@@ -57,6 +58,8 @@ export interface FlowCtx {
   loopsOnly?: boolean;
   /* the frames whose steps stand once, as a part (owner request 2026-11-19) */
   parts?: Record<string, PartUse>;
+  /* the prompt a step asks with (model.promptOf), undefined where it asks none of the profile's */
+  prompt?: (n: Step) => string | undefined;
 }
 
 /* the mark of a frame whose steps stand once, as a part: a change to them is a change of every frame that uses it */
@@ -85,11 +88,14 @@ function lookOf(c: FlowCtx, d: StepData) {
     const b = stepBox(c.lib, d.step);
     const g = GROUPS[b ? b.group : ''] || { color: 'gray', icon: (p: { size?: number }) => <IconFileText {...p} /> };
     const word = b ? groupWord(b.group) : '';
-    const sub = isTool(d.step) ? t('when a request beside it asks') : b && b.asks ? t('prompt: {prompt}', { prompt: b.asks }) : (b ? word : t('unknown step'));
-    return { ...g, sub, never: tr(c.never[d.step.preset || d.step.box] || '') };
+    // the prompt by its name in words, its key on the line's tooltip (owner decision 2026-11-27, point 9)
+    const prompt = b && !isTool(d.step) && c.prompt ? c.prompt(d.step) : undefined;
+    const name = prompt ? promptName(prompt) : undefined;
+    const sub = isTool(d.step) ? t('when a request beside it asks') : prompt ? t('prompt: {prompt}', { prompt: name ? tr(name) : prompt }) : (b ? word : t('unknown step'));
+    return { ...g, sub, key: prompt, never: tr(c.never[d.step.preset || d.step.box] || '') };
   }
   const f = FRAMES[d.kind] || FRAMES.each;
-  return { ...f, sub: t('{n} inside', { n: d.inside ?? 0 }), never: '' };
+  return { ...f, sub: t('{n} inside', { n: d.inside ?? 0 }), key: undefined as string | undefined, never: '' };
 }
 
 function Counts({ d }: { d: StepData }) {
@@ -121,7 +127,7 @@ export function StepNode({ id, data, selected }: NodeProps) {
         <Box style={{ minWidth: 0, flex: 1 }}>
           <Text fw={600} size="sm" lineClamp={1} title={d.label}>{d.label}</Text>
           <Group gap={6} wrap="nowrap">
-            <Text size="xs" c="dimmed" lineClamp={1}>{off ? (d.step.off ? t('switched off') : t('never taken here')) : look.sub}</Text>
+            <Text size="xs" c="dimmed" lineClamp={1} title={off ? undefined : look.key}>{off ? (d.step.off ? t('switched off') : t('never taken here')) : look.sub}</Text>
             <Counts d={d} />
             {frame && <PartMark id={id} />}
           </Group>

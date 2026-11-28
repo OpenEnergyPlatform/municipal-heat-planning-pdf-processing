@@ -32,6 +32,13 @@ document is one of the corpus database (its passages, some pages of them
 where asked) or, without one, a plan made up from the examples of the
 profile's spec.
 
+The steps the run does once a document is read (`flow.ENDS`: the
+calculation, the catalogue, the choices) are tried too, on the rows the
+reading just made up, with the same stand-in answers (`end_steps`): each is
+built by the run's own function, with the model's client and the catalogue's
+look-ups put in the stand-in's place, and what it could not try is named with
+why. The writing is never tried.
+
 What comes back: per box the requests it asked and the first one in full,
 the states the coordinates of the values ended in, the pieces the document
 was cut into, and per kind of request the fields a request carried that its
@@ -44,8 +51,11 @@ from __future__ import annotations
 
 import collections
 import dataclasses
+import inspect
 import json
 import re
+import threading
+from types import SimpleNamespace
 from typing import Optional
 
 from docpipe import prompts as prompt_files
@@ -54,8 +64,9 @@ from ..extraction import blocks
 from ..extraction import flow as flow_map
 from ..extraction import general
 from ..extraction import runner
+from ..extraction import surveyed
 from ..extraction import thread as thread_map
-from ..extraction.pipeline import Source
+from ..extraction.pipeline import DocumentReport, Source
 
 MODES = ("nothing", "first_line")
 # A number as a line prints it: separators only between digits, so that
@@ -235,6 +246,34 @@ class Recorder:
         # {kind: Counter(field: requests)}: the fields a request carried
         # that its instruction does not name (`thread.unnamed`).
         self.unnamed: dict = collections.defaultdict(collections.Counter)
+        # a request of the calculation is made on threads of its own
+        self._lock = threading.Lock()
+
+    def _entry(self, box: str) -> dict:
+        return self.by_box.setdefault(box, {
+            "requests": 0, "kinds": collections.Counter(), "first": None,
+            "unnamed": collections.Counter()})
+
+    def touch(self, box: str) -> None:
+        """*box* is tried, whether it asks anything or not: it shows its
+        count of none."""
+        with self._lock:
+            self._entry(box)
+
+    def keep_text(self, kind: str, system: str, message: str,
+                  box: Optional[str] = None) -> None:
+        """One request of a step that sends its text itself (the
+        calculation, the catalogue's look-up), kept as it is: no prompt of
+        its kind to build it from."""
+        box = addressed.asking_box() or box or "(no box)"
+        with self._lock:
+            entry = self._entry(box)
+            entry["requests"] += 1
+            entry["kinds"][kind] += 1
+            self.kinds[kind] += 1
+            if entry["first"] is None:
+                entry["first"] = {"kind": kind, "system": system,
+                                  "message": message}
 
     def _parts(self, kind: str):
         if kind not in self.parts:
@@ -259,17 +298,15 @@ class Recorder:
         return self.own_parts[key]
 
     def keep(self, kind: str, payload: dict, shape, example,
-             follows: Optional[str] = None, prompt=None) -> None:
+             follows: Optional[str] = None, prompt=None,
+             box: Optional[str] = None) -> None:
         """One request kept by the step that asks it; the first of a step
         kept in full, as it goes out: its prompt told what its message
         carries, a step's own prompt (*prompt*) with its {{key}} inputs
         written into it, the message without what goes beside it (a
         figure's picture, the questions asked before)."""
-        box = addressed.asking_box() or "(no box)"
-        entry = self.by_box.setdefault(box, {"requests": 0, "kinds":
-                                             collections.Counter(),
-                                             "first": None,
-                                             "unnamed": collections.Counter()})
+        box = addressed.asking_box() or box or "(no box)"
+        entry = self._entry(box)
         entry["requests"] += 1
         entry["kinds"][follows and "follow" or kind] += 1
         self.kinds[kind] += 1
@@ -345,11 +382,13 @@ class Recorder:
         kind (`own` for a step of the page's own), as the run asks it
         (`runner.make_asks`: general_ask)."""
         kind = kind or "own"
+        # a step that asks apart from the reading (a choice) names itself
+        box = noted.get("step")
         if follow:
             self.keep("follow", payload, shape, example, follows=kind,
-                      prompt=prompt)
+                      prompt=prompt, box=box)
         else:
-            self.keep(kind, payload, shape, example, prompt=prompt)
+            self.keep(kind, payload, shape, example, prompt=prompt, box=box)
         return answer(kind, payload, shape, self.mode,
                       self.numeric_field(payload))
 
@@ -398,12 +437,148 @@ def sentence_writer(tree: list, recorder: Recorder):
     return write
 
 
+# Why a step after the reading was not tried, for the page to word.
+NOTHING_TO_DO = "profile"       # the profile has nothing of this kind to do
+LOOKS_UP = "lookup"             # its look-up cannot be held back
+WRITES = "writes"               # it writes files, which a dry run never does
+FAILED = "failed"               # it stopped on an error of its own
+LOOKUP_HOOKS = ("fetch", "fetch_doi")
+
+
+class StandIn:
+    """The model's client of the calculation in a dry run: it keeps each
+    request it is given as it would go out and answers that the number is
+    none, so that the question ends there. It is the client alone that is
+    put in the place of the server's; the request is built as the run
+    builds it."""
+
+    def __init__(self, recorder: "Recorder"):
+        self.recorder = recorder
+        self.chat = SimpleNamespace(
+            completions=SimpleNamespace(create=self.create))
+
+    def create(self, **kwargs):
+        messages = kwargs.get("messages") or []
+        system = str(messages[0].get("content", "")) if messages else ""
+        first = next((str(one.get("content", "")) for one in messages[1:]
+                      if one.get("role") == "user"), "")
+        self.recorder.keep_text("compute", system, first)
+        said = SimpleNamespace(content=json.dumps({"value": None}))
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=said, finish_reason="stop")],
+            usage=None)
+
+
+def end_steps(profile, spec, tree: list, reader, recorder: Recorder,
+              sources: list, reads: list, document_id: int,
+              db_path=None) -> dict:
+    """The steps the run does once a document is read (`flow.ENDS`: the
+    calculation, the catalogue, the choices), tried on the rows *reads*
+    made up, with the same stand-in answers and nothing sent: each as the
+    run builds it (`runner.make_computer`, `make_completer`,
+    `make_chooser`), only that the model's client is the stand-in's and the
+    catalogue's look-ups are kept and find nothing. {"tried": [step ids],
+    "not_tried": [{"id", "why"}], "rows": the rows they were tried on}.
+    A step the run does something at and that could not be tried is named
+    with the reason."""
+    from .. import rules
+    taken = surveyed.taken_of(document_id, spec, reads)
+    report = DocumentReport(document_id=document_id)
+    runner.fold_answers(taken.answered, report, locate=None, spec=spec)
+    top = [node for node in tree if isinstance(node, dict)
+           and "box" in node and not node.get("off")]
+
+    def ids_of(kind: str) -> list:
+        return [str(node.get("id")) for node in top
+                if rules.step_kind(node) == kind]
+    tried: list = []
+    not_tried: list = []
+
+    def cannot(ids: list, why: str, detail: Optional[str] = None) -> None:
+        not_tried.extend({"id": ident, "why": why,
+                          **({"detail": detail} if detail else {})}
+                         for ident in ids)
+
+    def attempt(ids: list, go) -> None:
+        """*go()* with each of *ids* counted as tried, or named as not
+        tried where it stops on an error."""
+        for ident in ids:
+            recorder.touch(ident)
+        try:
+            go()
+        except Exception as exc:             # the try goes on to the rest
+            cannot(ids, FAILED, f"{type(exc).__name__}: {str(exc)[:200]}")
+        else:
+            tried.extend(ids)
+
+    ids = ids_of("compute")
+    if ids:
+        computer = runner.make_computer(
+            profile, lambda _document_id: list(sources), None, None,
+            client=StandIn(recorder), sandbox=True, tree=tree)
+        if computer is None:
+            cannot(ids, NOTHING_TO_DO)
+        else:
+            def compute() -> None:
+                with reader.engine.step_of("compute"):
+                    computer(taken.answered, report, locate=None, spec=spec,
+                             stop=None)
+            attempt(ids, compute)
+
+    ids = ids_of("catalogue")
+    if ids:
+        complete = profile.component("completion", "complete")
+        if complete is None:
+            cannot(ids, NOTHING_TO_DO)
+        elif not set(LOOKUP_HOOKS) <= set(
+                inspect.signature(complete).parameters):
+            # a look-up this cannot hold back is not made
+            cannot(ids, LOOKS_UP)
+        else:
+            def look(how: str):
+                def found(key, *_more, **_how):
+                    recorder.keep_text("catalogue", "", json.dumps(
+                        {"look_up_by": how, "key": key},
+                        ensure_ascii=False), box=ids[0])
+                    return None
+                return found
+            completer = runner.make_completer(
+                profile, db_path, {"fetch": look("title"),
+                                   "fetch_doi": look("doi")}, tree)
+            if completer is None:
+                cannot(ids, NOTHING_TO_DO)
+            else:
+                def complete_it() -> None:
+                    with reader.engine.step_of("catalogue"):
+                        with addressed.asking(addressed.Asking(ids[0])):
+                            completer(report, spec)
+                attempt(ids, complete_it)
+
+    ids = ids_of("choose")
+    if ids:
+        chooser = runner.make_chooser(profile, tree)
+        asking = ([str(node.get("id")) for node, _questions
+                   in runner.choose_steps(profile, tree)]
+                  if chooser is not None else [])
+        cannot([ident for ident in ids if ident not in asking],
+               NOTHING_TO_DO)
+        if asking:
+            attempt(asking, lambda: chooser(report, spec, reader))
+
+    cannot(ids_of("write"), WRITES)
+    return {"tried": tried, "not_tried": not_tried,
+            "rows": len(report.tuples)}
+
+
 def run(profile, spec, tree: list, numbers, sources: list,
-        mode: str = "nothing", context: Optional[dict] = None) -> dict:
+        mode: str = "nothing", context: Optional[dict] = None,
+        db_path=None) -> dict:
     """What the drawing *tree* asks of the document *sources* with the
     made-up answers of *mode*, nothing sent (see the module's head);
     *context* is what the document says of itself (the profile's
-    `document_context`), which a field's sentence request shows."""
+    `document_context`), which a field's sentence request shows; *db_path*
+    the corpus database the document is of, which the catalogue's step
+    looks its index up in."""
     if mode not in MODES:
         raise Refused(f"mode is one of {', '.join(MODES)}, not {mode!r}")
     from .. import rules
@@ -453,7 +628,10 @@ def run(profile, spec, tree: list, numbers, sources: list,
             for key, value in claim.items():
                 if key.endswith("_state"):
                     states[key[:-6]][value] += 1
-    return {"mode": mode, "said": ORDER_SAID,
+    # what the run does once the document is read, on the rows just made up
+    ended = end_steps(profile, spec, tree, reader, recorder, sources, reads,
+                      document_id, db_path)
+    return {"mode": mode, "said": ORDER_SAID, "ends": ended,
             "requests": sum(e["requests"] for e in recorder.by_box.values()),
             "boxes": {box: {"requests": e["requests"],
                             "kinds": dict(e["kinds"]), "first": e["first"],
@@ -467,36 +645,104 @@ def run(profile, spec, tree: list, numbers, sources: list,
             "refused": dict(counts.failed)}
 
 
-def sources_of(db_path, document_id: int,
-               pages: Optional[tuple] = None) -> list:
-    """The passages of a document of the corpus database, those of the
-    pages *pages* (first, last) where given."""
-    every = runner.make_rest_of_document(db_path)
-    got = list(every(int(document_id), set()) or ())
-    if pages:
-        first, last = pages
-        got = [s for s in got
-               if first <= int((s.provenance or {}).get("page") or 0)
-               <= last]
-    return got
+PAGES_NOT_UNDERSTOOD = (
+    "the pages are not understood: write one page like 12, a range like "
+    "3-9, or several of them separated by commas like 3-5, 8")
+DASHES = "-" + chr(0x2013) + chr(0x2014)
+PAGES = re.compile(r"([0-9]+)(?:\s*[" + DASHES + r"]\s*([0-9]+))?", re.ASCII)
 
 
-def documents(db_path, limit: int = 200) -> list:
-    """[{"id", "title"}] of the documents of the corpus database, for the
-    page's choice."""
-    import sqlite3
-    out = []
-    try:
-        with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as db:
-            rows = db.execute("SELECT id, COALESCE(title, filename, '') "
-                              "FROM documents ORDER BY id LIMIT ?",
-                              (int(limit),)).fetchall()
-    except sqlite3.Error:
-        return out
-    for ident, title in rows:
-        out.append({"id": ident, "title": str(title)[:120]})
+def _is_pair(one) -> bool:
+    return len(one) == 2 and all(isinstance(x, int)
+                                 and not isinstance(x, bool) for x in one)
+
+
+def pages_of(given) -> Optional[list]:
+    """[(first, last)] of the pages *given*, None where none are (every page
+    of the document). *given* is the text of the page's field ("12", "3-9",
+    "3-5, 8"), or what the page sent before it wrote it as text: a pair
+    [first, last], or a list of such pairs. Anything else, a range that runs
+    backwards and page 0 are refused with `PAGES_NOT_UNDERSTOOD`, never
+    read as every page."""
+    if given is None:
+        return None
+    if isinstance(given, str):
+        if not given.strip():
+            return None
+        out = []
+        for part in re.split(r"[,;]", given):
+            got = PAGES.fullmatch(part.strip())
+            if got is None:
+                raise Refused(PAGES_NOT_UNDERSTOOD)
+            first = int(got.group(1))
+            out.append((first, int(got.group(2) or first)))
+    elif isinstance(given, (list, tuple)) and _is_pair(given):
+        out = [(given[0], given[1])]
+    elif isinstance(given, (list, tuple)) and given and all(
+            isinstance(one, (list, tuple)) and _is_pair(one)
+            for one in given):
+        out = [(one[0], one[1]) for one in given]
+    else:
+        raise Refused(PAGES_NOT_UNDERSTOOD)
+    if any(first < 1 or last < first for first, last in out):
+        raise Refused(PAGES_NOT_UNDERSTOOD)
     return out
 
 
-__all__ = ["run", "example_sources", "sources_of", "documents", "MODES",
-           "Refused", "answer", "empty"]
+def sources_of(db_path, document_id: int, pages=None) -> list:
+    """The passages of a document of the corpus database, those on the
+    pages *pages* where given (`pages_of`)."""
+    wanted = pages_of(pages)        # refused before anything is read
+    every = runner.make_rest_of_document(db_path)
+    got = list(every(int(document_id), set()) or ())
+    if wanted:
+        got = [s for s in got
+               if any(first <= int((s.provenance or {}).get("page") or 0)
+                      <= last for first, last in wanted)]
+    return got
+
+
+def _rows(db_path) -> list:
+    """[(id, title, file name)] of every document of the corpus database."""
+    import sqlite3
+    try:
+        with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as db:
+            return db.execute("SELECT id, COALESCE(title, ''), "
+                              "COALESCE(filename, '') FROM documents "
+                              "ORDER BY id").fetchall()
+    except sqlite3.Error:
+        return []
+
+
+def documents(db_path, query: str = "", limit: Optional[int] = None) -> list:
+    """[{"id", "title"}] of the documents of the corpus database for the
+    page's choice: every one of them, or those *query* finds: a number that
+    starts their id, or words that all stand in their title or file name
+    (case does not matter). The exact id comes first. *limit* is for a
+    caller that wants fewer; the page asks for none."""
+    words = str(query or "").casefold().split()
+    out = []
+    for ident, title, filename in _rows(db_path):
+        text = f"{title} {filename}".casefold()
+        if words and not all(
+                word in text or (word.isdigit()
+                                 and str(ident).startswith(word))
+                for word in words):
+            continue
+        out.append({"id": ident, "title": str(title or filename)[:120]})
+    exact = str(query or "").strip()
+    out.sort(key=lambda one: str(one["id"]) != exact)
+    return out if limit is None else out[:int(limit)]
+
+
+def title_of(db_path, document_id: int) -> str:
+    """The title of one document of the corpus database, its number where
+    it has none or is not there."""
+    for ident, title, filename in _rows(db_path):
+        if ident == int(document_id):
+            return str(title or filename or document_id)
+    return str(document_id)
+
+
+__all__ = ["run", "example_sources", "sources_of", "documents", "title_of",
+           "pages_of", "end_steps", "MODES", "Refused", "answer", "empty"]

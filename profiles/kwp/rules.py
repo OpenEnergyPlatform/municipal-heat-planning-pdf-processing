@@ -6,7 +6,7 @@ the file they start from; `docpipe edit` shows them in their tab.
 Author: Felix Vossel
 """
 from docpipe.extraction.readings import RULES as READINGS
-from docpipe.rules import rule
+from docpipe.rules import rule, with_words
 
 RULES = (
     rule("compute_parts", "flow", "Calculation", "map",
@@ -160,3 +160,30 @@ GRAPH = (
          decided="2026-11-02", where="profiles/kwp/kg.py (settle)",
          title="Disputed numbers in full graph"),
 ) + READINGS
+
+# The name and the sentence of each choice of this profile's choice rules
+# (owner request 2026-11-27, point 9), English; the page translates them.
+WORDS = {'computed_same_once': {'on': ('One row per statement',
+                               'Two calculated rows that come to the same '
+                               'number with the same coordinates, '
+                               'whichever questions came to it, are one '
+                               'statement, and one row of it stays.'),
+                        'off': ('Every row stays',
+                                'Every calculated row stays, however often '
+                                'the same number was worked out.')},
+ 'alt_label_language': {'de': ('German',
+                               'The vocabulary keeps the German '
+                               'alternative labels of the ontology.'),
+                        'en': ('English',
+                               'The vocabulary keeps the English '
+                               'alternative labels of the ontology.')},
+ 'contract_language': {'de': ('German',
+                              'The contract text of the core is put into '
+                              "the prompts in German, so the profile's own "
+                              'prompts have to be German.'),
+                       'en': ('English',
+                              'The contract text of the core is put into '
+                              "the prompts in English, so the profile's "
+                              'own prompts have to be English.')}}
+RULES = with_words(RULES, WORDS)
+GRAPH = with_words(GRAPH, WORDS)

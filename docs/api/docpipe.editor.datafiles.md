@@ -10,7 +10,12 @@ their spellings, the exceptions of the KWP register. A profile names them in
 its `profile.py` (`DATA_FILES`): the file in its folder, what it holds
 (`about`), and whether a person keeps it (`kept`) or a fetch writes it. A
 kept one also says what a key has to be (`key`, a pattern) and what an entry
-has to be (`value`, a JSON schema).
+has to be (`value`, a JSON schema); `key_about` says in a few plain words
+what a key is, for the message of a key that does not fit. A file a fetch
+writes may name a kept one it `marks` (the spellings in its entries that stand
+in that file's entry of the same key), and a YAML schema it `view`s as a tree
+of classes and slots instead of entries (owner request 2026-11-27, points 9
+and 15 of the review of that day).
 
 Each file is one JSON object, a key -> its entry. The Sources tab lists them
 and shows the entries of one; a kept one is checked and written here. A
@@ -41,7 +46,7 @@ def declared(profile) -> list
 ```
 
 The data files *profile* names itself, each {name, path, about,
-kept, key, value}.
+kept, key, key_about, value, view, marks}.
 
 ### find
 
@@ -52,6 +57,17 @@ def find(profile, name: str) -> dict
 The declared data file *name*; KeyError for one the profile does not
 name.
 
+### schema_tree
+
+```python
+def schema_tree(raw: str) -> dict
+```
+
+A LinkML schema as the page shows it: {id, title, source, classes
+[{name, uri, about, slots [{name, uri, range}]}], slots [{name, uri,
+range, required, about}], enums [{name, values}]}: what the schema says,
+nothing this repository adds.
+
 ### listing
 
 ```python
@@ -59,8 +75,8 @@ def listing(profile, read: Callable) -> list
 ```
 
 What the page lists of each data file: its name, what it holds,
-whether a person keeps it, whether it is there, and how many entries
-it has.
+whether a person keeps it, whether it is there, how many entries it has,
+and how the page shows it ("schema" for a tree, else None).
 
 ### detail
 
@@ -69,7 +85,9 @@ def detail(profile, name: str, read: Callable) -> dict
 ```
 
 One data file with its entries in the order of the file, and the
-sha256 of its bytes that a save names as its base.
+sha256 of its bytes that a save names as its base. A file viewed as a
+schema carries its tree (`schema_tree`) in place of entries; one that
+marks spellings carries `marks`.
 
 ### problems
 
@@ -77,9 +95,10 @@ sha256 of its bytes that a save names as its base.
 def problems(one: dict, entries) -> list
 ```
 
-Why *entries* cannot be written as the data file *one*: each key that
-does not match its pattern, each entry its schema does not take; [] for
-entries it takes.
+Why *entries* cannot be written as the data file *one*, each in a
+plain sentence of `SAID` that says what is wrong and what is allowed:
+each key that does not match its pattern, each entry its schema does not
+take; [] for entries it takes.
 
 ### kept
 

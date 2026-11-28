@@ -9,9 +9,10 @@ cannot take them.
 
 Author: Felix Vossel
 """
-from docpipe.extraction.choices import CHOOSE
+from docpipe.extraction.choices import CHOOSE, RUN_ORDER, fields_setting
 from docpipe.extraction.presets import VALUE_PLACE, Preset, i
 from docpipe.extraction.targets import Target
+from profiles.scenarios.choices import FIELDS
 
 
 def works(ask, counts, details: bool = True, each=None):
@@ -482,7 +483,9 @@ PRESETS = (
         (i("forms", "question", "question_part"),),
         "name_forms", {"to": "chosen"},
         group="end", top=True, rules_as=CHOOSE,
-        prompt="extraction/name_forms", decided="2026-11-25", spec="names"),
+        settings=(fields_setting(FIELDS["name_forms"]), RUN_ORDER),
+        prompt="extraction/name_forms", decided="2026-11-25, 2026-11-27",
+        spec="names"),
     Preset(
         "description", "Ask which sentence describes a scenario",
         "Once the publication is read, each scenario more than one sentence "
@@ -500,7 +503,8 @@ PRESETS = (
          i("sentences", "question", "question_part")),
         "sentence_choice", {"to": "chosen"},
         group="end", top=True, rules_as=CHOOSE,
-        prompt="extraction/description", decided="2026-11-25"),
+        settings=(fields_setting(FIELDS["description"]), RUN_ORDER),
+        prompt="extraction/description", decided="2026-11-25, 2026-11-27"),
     Preset(
         "region_place", "Ask whether a region outside the list names a place",
         "Once the publication is read, each wording that was read as a "
@@ -517,7 +521,8 @@ PRESETS = (
          i("line", "question", "question_part")),
         "names_a_place", {"to": "chosen"},
         group="end", top=True, rules_as=CHOOSE,
-        prompt="extraction/region_place", decided="2026-11-25"),
+        settings=(fields_setting(FIELDS["region_place"]), RUN_ORDER),
+        prompt="extraction/region_place", decided="2026-11-25, 2026-11-27"),
     Preset(
         "same_names", "Ask which names are one organisation",
         "Once the publication is read and looked up in the catalogue, the "
@@ -535,5 +540,6 @@ PRESETS = (
          i("names", "question", "question_part")),
         "same_names", {"to": "chosen"},
         group="end", top=True, rules_as=CHOOSE,
-        prompt="extraction/same_names", decided="2026-11-25"),
+        settings=(fields_setting(FIELDS["same_names"]), RUN_ORDER),
+        prompt="extraction/same_names", decided="2026-11-25, 2026-11-27"),
 )

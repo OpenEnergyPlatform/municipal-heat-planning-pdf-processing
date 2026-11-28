@@ -5,23 +5,28 @@
 import { useEffect, useReducer, useRef } from 'react';
 import { Alert, Anchor, Badge, Box, Button, Code, Group, Loader, Paper, ScrollArea, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { IconAdjustments, IconArrowDown, IconChartBar } from '@tabler/icons-react';
-import { api } from '../lib/api';
-import { openPrompt, openRules, request, setTab } from '../lib/nav';
+import { api, isNetworkError } from '../lib/api';
+import { openPrompt, openRules, request, setTab, useRevisionSync } from '../lib/nav';
 import { rich, t, tn, tr } from '../lib/i18n';
-import { Muted } from '../components/Bits';
+import { Muted, Named } from '../components/Bits';
+import { promptName } from '../prompts/names';
+import { LoadError } from '../components/LoadError';
 
 interface Measured { running?: boolean; res?: any; err?: string }
 
 export function StagesTab() {
-  const R = useRef({ data: null as any, err: null as string | null, measured: {} as Record<string, Measured> });
+  const R = useRef({ data: null as any, err: null as string | null, net: false, measured: {} as Record<string, Measured> });
   const [, touch] = useReducer((x: number) => x + 1, 0);
   const S = R.current;
 
   async function load() {
-    try { S.data = await api('GET', '/api/stages'); S.err = null; }
-    catch (e) { S.err = (e as Error).message; }
+    try { S.data = await api('GET', '/api/stages'); S.err = null; S.net = false; }
+    catch (e) { S.err = (e as Error).message; S.net = isNetworkError(e); }
+    sync.loaded();
     touch();
   }
+  /* the tab has no edit of its own: a save elsewhere (a rule of a stage in the drawer) reads it again */
+  const sync = useRevisionSync(load, false);
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function measure(key: string) {
@@ -34,7 +39,7 @@ export function StagesTab() {
   /* the rules drawer of the tab, opened at the first rule of the stage's group */
   const rulesOf = (stage: any) => { openRules('stages'); if (stage.first_rule) request('rules', { name: stage.first_rule }); };
 
-  if (S.err) return <Alert color="red" m="md">{S.err}</Alert>;
+  if (S.err) return <LoadError message={S.err} network={S.net} onRetry={load} />;
   if (!S.data) return <Group justify="center" p="xl"><Loader /></Group>;
   const d = S.data;
   return (
@@ -64,7 +69,7 @@ export function StagesTab() {
                 <Stack gap={4}>
                   <Text size="sm" fw={600}>{t('Prompts')}</Text>
                   {stage.prompts.length
-                    ? <Group gap={6}>{stage.prompts.map((id: string) => <Anchor key={id} component="button" type="button" size="sm" onClick={() => openPrompt(id)}><Code>{id}</Code></Anchor>)}</Group>
+                    ? <Group gap={6}>{stage.prompts.map((id: string) => <Anchor key={id} component="button" type="button" size="sm" onClick={() => openPrompt(id)}><Named title={promptName(id)} k={id} /></Anchor>)}</Group>
                     : <Muted>{t('This stage asks no model.')}</Muted>}
                   {stage.own_rules > 0 && <Muted>{tn(stage.own_rules, 'The profile sets {n} of its rules itself.', 'The profile sets {n} of its rules itself.')}</Muted>}
                 </Stack>

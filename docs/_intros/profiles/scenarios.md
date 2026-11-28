@@ -49,7 +49,7 @@ Among the rules of its own `rules.json`, the profile switches on `context_senten
 | Stage | Module | Attribute | Contributes |
 |---|---|---|---|
 | File processing | `source.py`, `schema.sql`, `store.py` | `SOURCE`, `DocumentMeta` | the crawl as a `Source`, and the profile's table and upsert helper |
-| Layout detection | `profile.py` | `column_layout` | `"auto"`, a two-column journal or report page read column by column |
+| Layout detection | `rules.json` | the rule `column_layout` | `"auto"`, a two-column journal or report page read column by column |
 | Structure assembly | `rules.json` (the stage rules) | `hyphen_exceptions`, `caption_max_words`, `caption_opener_patterns`, `heading_excluded_prefixes`, `directory_figure_words`, `directory_title_words`, `bibliography_title_words`, `front_section_title`, `part_section_title` | English hyphenation, caption length, what opens a caption (a word, a number and a colon), heading and bibliography rules; `directory_title_words` is the same four words as the other profiles ("inhalt", "verzeichnis", "contents", "directory"), so no verdict moved |
 | Preprocessing, refinement, visuals | `prompts/preprocessing`, `prompts/refinement`, `prompts/visuals` | 1, 3 and 6 prompt ids of its own | page transcription, English artefact repair, table and figure captioning; `visuals/caption_keep` is the built-in profile's, inherited byte for byte |
 | Refinement, visuals, page transcription, the answer app | `prompts/reading/phrases.json` | thirteen sentences | the thirteen sentences these stages and the chat say to the model when its reply was not the one JSON object (`reading.REQUIRED`), in English, the language of the prompts of the first three; `prompts/extraction/phrases.json` is another file, the harvest's own |
@@ -417,7 +417,12 @@ Four steps of the flow choose among what the rows hold (owner decisions
 in `profiles/scenarios/choices.py`, prompts `extraction/name_forms`, `description`,
 `region_place` and `same_names`). They follow the catalogue in the order
 `name_forms`, `description`, `region_place`, `same_names`, and an answer only marks
-rows:
+rows. Each step has two settings (owner request 2026-11-27): `fields`, the fields
+of the Spec whose values it reads, by their names separated by commas (default
+`FIELDS` of `choices.py`: the scenario's name for `name_forms`, the abstract for
+`description`, the region for `region_place`, the named organisations and funders
+for `same_names`), and `questions_run`, whether its questions are asked side by
+side (the default) or one after the other:
 
 - `name_forms`: one request per scenario read under at least two distinct printed
   forms ("Reference scenario", "REF"); the model says which form is the name and which

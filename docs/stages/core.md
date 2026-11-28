@@ -489,7 +489,7 @@ no pattern at all is a `ValueError`.
 | `--profile` | CLI flag | ambient `DOCPIPE_PROFILE` or none | copied into `DOCPIPE_PROFILE` by `bind_command_line()` before a stage is imported; passed through `resolve_profile()`, or `require_profile()` where a profile is needed; refused when named after a stage was imported under another profile and the named one ships prompts | `docpipe/profile.py:415-485` |
 | `DOCPIPE_DATA_ROOT` | environment variable | unset, falls back to `data/` beside the project file, else `<repo>/data` | base directory for `Profile.root`, unless `Profile.data_root` is set | `docpipe/profile.py:304-308`, `327-341` |
 | `DOCPIPE_ENV_FILE` / `INFERENCE_ENV_FILE` | environment variables | unset; falls back to a bare `.env` | names a `.env` file to load before config reads `os.environ`; only the first readable one is loaded | `docpipe/dotenv.py:76-80` |
-| `Profile.column_layout` | dataclass field | `"auto"` | must be `auto`, `single` or `double`, or `Profile()` raises | `docpipe/profile.py:172,191-192` |
+| `column_layout` | rule, choice (stages tab) | `"auto"` | `auto`, `single` or `double`: how stage 3 reads page columns; it was a field of `Profile` and is a rule now | `docpipe/rules.py`, `docpipe/preprocessing/pipeline.py` |
 | `Profile.data_root` / `Profile.home` | dataclass fields | `None` / `None` | override where a profile's data and package files live | `docpipe/profile.py:173-175` |
 | `timeout` (`serving_limits`) | function parameter | 30.0 seconds | timeout for the preflight `GET /models` call | `docpipe/llm_preflight.py:136-137` |
 | `max_retries` (OpenAI client) | hardcoded constant | 1 | preflight retried once before a connection failure is reported | `docpipe/llm_preflight.py:141` |
@@ -515,8 +515,8 @@ composed raises `PromptPartsError` (`:103-123`), a `ValueError` that names the
 prompt, the part or the block, the profile and both files (see Composing a
 prompt, above).
 
-`profile.py`: `Profile(name=...)` with an empty name, a slash, an
-unrecognised `column_layout` or an `extends` that names the profile itself
+`profile.py`: `Profile(name=...)` with an empty name, a slash or an
+`extends` that names the profile itself
 raises `ValueError` (`docpipe/profile.py:188-194`). `load_profile()` with no
 name resolvable raises `LookupError` (`:358-361`), listing available profiles
 when the name given is unknown (`:370-372`); a module exporting no proper

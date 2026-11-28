@@ -125,8 +125,33 @@ edits not yet saved, a badge that says **Unsaved edits** or **All saved**, a
 in a drawer on the right (with Check, Save and Discard there), and a switch
 between light and dark colours and one between English and German, which the
 browser remembers. Ctrl+S saves and Ctrl+Enter checks the tab, or the open
-drawer. Leaving the page with unsaved edits asks first. A tab is loaded the
-first time it is opened and kept while the page is open.
+drawer; Ctrl+S and the Save button of the head cover the data files of the
+Sources tab as well, and Discard there puts back what the page loaded. Leaving
+the page with unsaved edits asks first. A tab is loaded the first time it is
+opened and kept while the page is open. Above each tab except the Flow tab
+stands a short help, folded until it is opened (`components/TabHelp.tsx`).
+
+A save says what it means for a harvest that exists. Every answer of a save
+carries it (`docpipe/editor/changes.py`, `effect_of`) and the page writes it
+under the save, after every save of every tab: whether documents read from now
+on are read with the change, how many harvested documents keep their reading
+(a stamp rests on the spec alone, so only the Spec tab says which documents an
+edit makes stale), and the stages whose next rebuild takes a rule of that
+stage. A counter of the saves (`lib/saves.ts`) lets the other tabs notice a
+save made in one of them: a tab that is not edited is loaded again, and a tab
+that holds edits keeps them and says "Saved elsewhere, reload" instead of
+showing the older state without a word. A tab that cannot load shows the
+reason and "Try again" (`components/LoadError.tsx`) instead of staying empty.
+
+Two drawers open from the head. The badge **Unsaved edits** / **All saved**
+opens the files of the profile that differ from the last commit, each with its
+diff and a button "Back to the committed version", which asks first and puts
+the committed bytes back through the editor's guarded write, only where the
+file is still as the list showed it (`GET /api/changes`,
+`POST /api/changes/revert`; `changes.listing`, `changes.revert`). **Check the
+whole profile** runs what a save of a prompt ran before (`docpipe preflight`
+and the before and after comparison of the prompts, see Prompts), on request
+and for the profile as it stands on disk.
 
 The page speaks English or German. The switch in the head picks the language;
 the browser remembers it (`docpipe-edit-language` in `localStorage`) and, the
@@ -227,6 +252,24 @@ and "Ask one more dimension" offers a field the shared dimensions it does not as
 yet (`giveShared`). Edits of a
 shared dimension reach every field that asks it.
 
+A dictionary is edited with its words in view. A word the dictionary refuses
+says why (it is the name of the entry itself, or already stands there); a
+word that stands under another entry of the same dimension is named with that
+entry and a button "Move it here" puts it under this one, and a menu "Move
+to ..." beside a word moves it to another entry. The search over entries and
+words is kept for each dimension while the page is open.
+
+**The run statistics** are shown where they belong. With `--harvest`, the page
+reads the newest `stats/*.json` of the harvest folder (`docpipe/editor/statsview.py`,
+`GET /api/stats`; it only reads, and says why where a file is missing or cannot
+be read) and shows, at each field and each dimension, how its coordinates ended
+(the states of the contract), the wordings the model mapped onto an entry
+although no listed spelling matched, with "Take as a spelling" (an edit like
+any other, put into the entry as one of its words), and the answers outside a
+closed list. The names of the value types are written in plain German on the
+page, and the two side columns of the Spec tab (the list and the settings) fold
+away to give the middle more room; the browser remembers which are folded.
+
 **The order of the questions** is a table: the order (arrows up and down), each
 dimension with its German name and key, how many fields ask it, and three marks:
 asked only at the value's place (`own_passage`), read once with the number
@@ -282,11 +325,14 @@ dialog that makes a profile in the profile folder of the project
 asks for:
 
 - a name: lower-case letters, digits and `_`, starting with a letter, and not
-  the name of a profile the installation finds;
+  the name of a profile the installation finds; the dialog checks the name, the
+  profile to copy and the addresses as they are typed, and names what is wrong
+  before the button is pressed;
 - the start. *Empty* extends the profile docpipe brings (`default`). *Copy of*
   a profile the installation finds writes a `profile.py` that extends that
-  profile and takes its title with the new name, its document noun, column
-  layout, shareable flag and facets, and copies of its `extraction_spec.json`,
+  profile and takes its title with the new name, its document noun,
+  shareable flag and facets (the page layout is the rule `column_layout`, which
+  the copy inherits), and copies of its `extraction_spec.json`,
   `extraction_schema.json`, `flow.json`, `graph.json`, `chat.json`,
   `rules.json` and `sources.json` where it has them, so an edit leaves the
   profile copied as it was (the copy of `flow.json` leaves out the changes the
@@ -362,7 +408,10 @@ Where a key moved, the page names the pass that settles it:
 | the unit question or the units it offers | `--top-up` asks the unit of the stored values again |
 
 The sentence on the page is the authority for a key; the table is the rule
-behind it (`specs.changes`).
+behind it (`specs.changes`). The same is said after every save of every tab, in
+the words of Check and Save above: the Spec tab names the documents, the other
+tabs say that documents read from now on take the change and the harvested ones
+keep their reading.
 
 ## Forms, not JSON
 
@@ -435,7 +484,19 @@ The list names every prompt the profile runs with, by stage and name
 (`prompts.listing`): the files of its own under `prompts/<stage>/<name>.md` and
 those it takes from the profile it extends, each marked with the profile it
 belongs to. Below the prompts stand the sentence files, one entry per module
-(see Sentences). A box filters the list.
+(see Sentences). A box filters the list. The page names the prompts, the stages
+and the parts of a text (what every request is told, the part for a field) in
+plain German beside the file's own name (`ui/src/prompts/names.ts`; the files
+keep their names), and the list and the request column fold away. The same
+names stand wherever the page names a prompt: on a step of the Flow tab (its
+key on the tooltip) and in its settings, in the list a general step chooses its
+prompt from, and under each stage of the Stages tab. A step is named with the
+prompt the run asks it with (`flow/model.ts` `promptOf`, as
+`blocks.prompt_id_of` finds it for the harvest and `chatflow.prompt_id_of` for
+the chat): the prompt its preset names before the prompt of its kind of
+request, in the chat the prompt its setting names; a step that asks with a text
+of its own names none. The list marks a prompt with "requests" only where a
+request log of its stage is there to show them.
 
 A file is shown cut into three kinds of piece (`prompts.segments`):
 
@@ -487,7 +548,8 @@ the spec alone (`prompts.NO_STALE`).
 
 **Save** writes the text as typed, in the line endings the file on disk has,
 whole or not at all, and only where Check takes the text and it differs from the
-file. A prompt the profile takes from the profile it extends is saved as a file
+file. The button is disabled while the text is the file's, and says beforehand
+which file it writes. A prompt the profile takes from the profile it extends is saved as a file
 of the profile's own; the page names the new file before the save, and the other
 profile's file is never touched. A file that changed on disk since the page
 loaded it, the file a run loads today, is not overwritten: the page says so and
@@ -514,12 +576,21 @@ unreadable). Without `--harvest`, or where the folder holds no trace, the column
 says so and has nothing to show.
 
 For the prompt that is selected, the list holds the requests it has a say in
-(`prompts.concerns`): the requests of its own kind, and for the follow-up prompt
-the requests asked again. A request asked again goes under the prompt of
-the request it follows, so it is listed under that prompt too. The list is
-filtered by field, by the fields a message carries (which is how the requests a
-part is told to are found) and by a text anywhere in the instruction, the
-message or the answer, and is paged by 100.
+(`prompts.concerns`). A recorded request belongs to the prompt of the step that
+asked it (`prompts.Owners`, `owners_of`; owner decision 2026-11-27): the step
+the trace notes (`step` for the question a step asks itself, else `box`), looked
+up in the harvest's drawings, the main flow and the flows of the follow-up
+passes. So every prompt a step names has its requests, whatever the kind of the
+request: the steps that choose, the final check of a node (`node_check`), the
+review and the calculation (`compute`) among them. The kinds the run asks by a
+prompt of their own (`CUT`, `WHOLE`) keep that prompt: a list entry asked from
+the step of a find is a request of the prompt `list`, not of `find`. A request
+asked again goes under the prompt of the request it follows, so it is listed
+under that prompt too. The list is filtered by step (each step with the name
+the Flow tab gives it and how many requests it asked, `requests.steps_of`), by
+field, by the fields a message carries (which is how the requests a part is told
+to are found) and by a text anywhere in the instruction, the message or the
+answer, and is paged by 100.
 
 A chosen request is shown as a chat: the instruction, the message with its
 numbered lines, the addresses the answer names, the answer and what became of
@@ -565,6 +636,13 @@ Which requests can be put together again:
   `check`, `work` and `phrase`, whose prompt is cut at its markers
   (`prompts.CUT`);
 - `transcribe`, whose prompt is sent whole (`prompts.WHOLE`);
+- `review` and `node_check`, whose instruction is the text the loader makes,
+  and `compute`, cut at its markers with the words of its follow-ups
+  (`prompts.PLAIN`, `CUT_WITH_FOLLOWS`; `prompts.built_as`);
+- the question a step of its own asks (the choose steps, "Ask the model"):
+  cut, with the inputs of its message written into the places of the prompt as
+  the run writes them (`general.in_prompt`); a place the record shows no words
+  for refuses the preview with that reason;
 - a request asked again (`follow`) of any of these: its instruction is that
   of the request it follows, and the words after its payload are those of the
   follow-up prompt (`extraction/follow`).
@@ -578,7 +656,7 @@ stages 4 and 5).
 
 ## Try
 
-A click on **Try** sends recorded requests once more, with the instruction made
+A click on **Try** sends the requests that were chosen, once more, with the instruction made
 from the text being edited, to see what a model answers (`trying.once`). What is
 sent is the recorded request: the same message, the same reply form
 (`response_format`) and the settings of the prompt, `temperature` and
@@ -597,11 +675,13 @@ The page is given the model's name and its host, never the address with its path
 or the key.
 
 A request is one call and is never repeated: the client is made with no retries,
-and a failure of the server or the wire is the result. A click sends 3 requests
-at most (`trying.LIMIT`, owner decision 2026-11-10), either the chosen one or the
-first listed, and each button names the number it sends. The server refuses a
-call that names none, more than three, or no model. Nothing is sent without a
-click. A request whose instruction cannot be put together is not sent and says
+and a failure of the server or the wire is the result. A click sends as many
+requests as the rule `try_requests_most` allows at most (3, owner decision
+2026-11-10), the ones ticked in the list, else the chosen one, and each button
+names the number it sends. The server refuses a call that names none, more than
+the rule allows, or no model. A running try shows Stop, which ends it between
+two requests: those not yet sent are marked as not sent. Nothing is sent without
+a click. A request whose instruction cannot be put together is not sent and says
 why.
 
 For each request the page shows the recorded answer and the new one side by
@@ -654,7 +734,7 @@ model, one of the visuals to the vision model (`VLM_BASE_URL`, `VLM_API_KEY`,
 `VLM_MODEL`), with its picture read again from the document's folder; where no
 vision model is set up the page says so. The reply is read as the stage reads
 it, by the first required key of its reply form, and names no address. The
-limit of three requests a click is the same.
+limit of requests a click, the rule `try_requests_most`, is the same.
 
 ## Sentences
 
@@ -793,10 +873,14 @@ prompt of its kind of request; the Flow tab and the Prompts tab go by it
 `extraction.shows`. The page offers the boxes and presets of the core and those
 of the open profile (`profiles/<name>/blocks.py`: `PRESETS` and `TARGETS`). The
 library is a searchable dialog: the "+" on an arrow opens it and puts the
-picked box or frame there. A right click on a box or frame opens a menu: Move
-up, Move down, Duplicate, Put a box after it, Wrap in Round, If / else or For
-each, Switch off or on, Delete. Shift or Ctrl click chooses several steps that
-stand one after another, so they can be wrapped together.
+picked box or frame there. The card of a chosen step has buttons for what can be
+done with it: Move up, Move down, Duplicate, Wrap in Round, If / else or For each
+and Delete (`flow/StepActions.tsx`); a right click on a box or frame opens the
+menu with the same and Put a box after it, Switch off or on, and the Delete key
+removes the chosen step. Removing a step that holds others (a loop, a round, a
+branching) asks first and names how many steps go with it
+(`flow/removal.ts`). Shift or Ctrl click chooses several steps that stand one
+after another, so they can be wrapped together.
 
 Only the writing of the harvest is fixed, once at the end; every other box can
 be removed, and switched off (`"off": true`) where its kind allows it. A box that
@@ -841,7 +925,9 @@ and which profile's) and a link to the rule's own tab. The value of the step
 wins over the rules file, which wins over the default profile's; a setting
 from the environment or the project file is laid over the rules files. A rule
 that has no `steps` is the run's only and is read as the run's whatever step
-asks; the Run section of the tab shows these, folded. The Rules drawer shows,
+asks; the Run section of the tab shows these, folded. An edit in the Run section
+is an unsaved edit of the tab like any other: it marks the tab, Check and Save
+cover it, and Discard puts the values back. The Rules drawer shows,
 per rule, at which steps it has a value of its own.
 
 Values of the machine (a model's address, its key, the slots per model, the
@@ -887,6 +973,14 @@ answer and its quote. A condition about the answer reads the answer of its own
 item; where no box of that item asked, because it is off or its condition passed
 it by, nothing came back. A row about something there is not yet at its place is
 a problem of the drawing.
+
+The document's language is one of the languages of the rule `language_words`
+(each under its short name, with a list of its most common words) and "other":
+the condition offers exactly the table's languages and "other", so adding a
+language to the rule adds it to the condition. The document is in the language
+whose words the first texts of it (the rule `language_sample_texts`) have most
+of, and in "other" where two languages have as many or none has any
+(`engine.language_of`).
 
 The field's "kind of value" is one of the value types of the profile's spec, its
 own (`value_types`) among them, and not only of the four built-in ones
@@ -1005,6 +1099,31 @@ template is put in as the fine boxes it stands for, with ids of its own. The
 profile's own `chat.json` is written only where the drawing differs from what the
 profile inherits.
 
+The templates are files of the profiles: `chat_templates.json` beside the
+package's drawing and one in each profile's folder, laid together with the
+profile's over what it extends, a template of the same name replacing the one
+below it (`chatflow.templates`). A group of steps of the drawing is saved from the
+library as a template of the open profile (`POST /api/chat/template`,
+`chatpage.save_template`, written to `chat_templates.json` in the profile's
+folder); the library says which profile a template belongs to.
+
+The settings of the chat's steps are numbers and texts of the step, each with a
+default. The search step has the weight of the rank fusion (`fuse_k`, 60: a
+passage scores 1 / (this number + its rank) in each of the two searches that
+found it), how much more than the hits wanted is fetched (`overfetch`, 8) and the
+most vectors one search asks the index for (`max_fetch`, 4096), besides the
+number of hits, the words and the skip it had; their defaults are the constants
+`hybrid.RRF_K`, `OVERFETCH` and `MAX_FETCH`. The graph step has `axes` (default
+`quantity, scenario, year`): the dimensions of which a question must name at least
+one for the graph to answer it, empty meaning any one. The step that reads the
+values has `limit`, how many values one answer gives before it says how many more
+there are (empty: the setting `INFERENCE_VALUES_LIMIT`). The rest of the chat's
+numbers are rules: the quote minimum is the harvest's `quote_min_chars`, the
+times a cut-off batch of sources is halved `chat_split_depth` (3), and the
+longest wait before it asks again `chat_backoff_most_s` (10). The default limit of
+a call of the data server that names none is the setting `SERVE_FIND_LIMIT`
+(50).
+
 A loop of the chat has the settings runs (one after another in the turn, side by
 side, or ahead of being needed), entries at most, stop when (not offered side by
 side), collects (a variable of each entry into a list, there after the loop) and
@@ -1031,7 +1150,13 @@ The Flow tab's **Dry run** reads one document by the drawing on the page, with
 the numbers as edited, and sends nothing (`flowtry.py`). Every request is built
 in full as it would go out and kept. The document is one of the corpus database,
 optionally some pages of it, or, without one, a plan made up from the examples
-of the profile's spec. The answers are placeholders, each in its request's own
+of the profile's spec. The document is chosen in a field that is typed into: the
+server searches all documents of the database by the start of their number and by
+words of their title (`GET /api/flow/documents?q=`), so no document is out of
+reach, as there was a limit of 200 before. The pages field takes one page ("12"),
+a range ("3-9") or a list of them ("3-5, 8"), read as the server reads it
+(`flowtry.pages_of`, `flow/pages.ts`); anything else is an error, never every
+page. The answers are placeholders, each in its request's own
 form, in one of two modes:
 
 - "nothing": a find, and the question of a field the document has once, names
@@ -1056,6 +1181,17 @@ instruction does not name (`thread.unnamed`), which the profile check fails on
 gives the number of requests and the first one in full, and it lists the states
 the coordinates of the values ended in, the number of values and the pieces the
 document was cut into.
+
+The dry run also runs the steps the run does once a document is read
+(`flow.ENDS`: the calculation, the catalogue, the choices), on the rows the
+reading just made up and with the same stand-in answers (`flowtry.end_steps`).
+Each is built by the run's own function (`runner.make_computer`,
+`make_completer`, `make_chooser`); only the model's client is a stand-in, which
+keeps the request as it would go out and answers that the number is none, and the
+catalogue's look-ups are kept and find nothing. The writing is never tried. A
+step that could not be tried is listed with the reason: the profile has nothing
+of that kind to do, its look-up cannot be held back, it writes files, or it
+stopped on an error of its own (`NOTHING_TO_DO`, `LOOKS_UP`, `WRITES`, `FAILED`).
 
 ### What a trace measured
 
@@ -1121,6 +1257,21 @@ wins over the file and the drawer says so. A rule that steps may set shows at
 which steps of the flow it has a value of its own. A value of the machine is
 not written here but in the Run section of the Flow tab. No rule makes a
 harvest stale.
+
+The drawer is made for edits one can take back. Undo and Redo walk through the
+edits, Discard asks first, and a rule has a button back to its saved value. The
+groups show how many of their rules are edited, a filter shows only the edited
+ones, and after a save the changed rules are listed. Every choice of a rule of
+kind choice has a name and a sentence that says what it does
+(`docpipe/ruleset/choice_words.py` for the core's rules, `WORDS` in the
+`rules.py` of a profile for its own, laid on by `docpipe.rules.with_words`),
+shown beside the key. A rule says "read by N steps" with a link to each of the
+steps, and where the request logs of the harvest count something the rule bounds
+(a reply cut off at its limit, the tokens of the replies, the attempts it took)
+the drawer says what they measured, as the Flow tab does
+(`docpipe/editor/measured.py`, `POST /api/rules/measured`). The page layout of
+stage 3, the rule `column_layout` (`auto`, `single` or `double`), stands on the
+Stages tab; it is a rule and no longer an attribute of the profile.
 A rule of kind map is a table of names and values with + and -, one of kind
 table a table with its columns and a row to add, one of kind range two number
 fields, from and to, an empty one meaning no bound; no value is typed as JSON
@@ -1129,8 +1280,9 @@ fields, from and to, an empty one meaning no bound; no value is typed as JSON
 ## Sources
 
 The Sources tab shows `sources.json`: the ontology, the shapes and the graph
-queries the profile is written against, the lists drawn from them and which
-coordinate answers from which list. The count of a list ("entries now") opens
+queries the profile is written against, the lists drawn from them (each the
+subclasses or the individuals of a class, named so with the key beside) and
+which coordinate answers from which list. The count of a list ("entries now") opens
 that list's panel in the Spec tab. It checks and saves the file. Fetch pulls
 the sources into a temporary folder; Apply writes the files a refresh writes
 into the profile and the fetched files and the lock into the upstream cache. The
@@ -1154,7 +1306,22 @@ written, keeping its indent, the order of its keys and its line ends, and is
 not overwritten where it changed on disk after the page read it. A file a fetch
 writes is shown and not written, because the next fetch would replace the
 change. The `kwp` profile names its register's exceptions, `pdf_overrides.json`
-and `shared_file_owners.json`; the `scenarios` profile its region files.
+and `shared_file_owners.json`, the first words of a file name that are no place
+name (`konvoi_prefixes.json`) and the English captions of the graph's
+coordinates (`graph_labels_en.json`; `profiles/kwp/wordlists.py` reads both when
+it is imported), and shows the MHPKG schema its graph is written in
+(`mhpkg_schema.yaml`); the `scenarios` profile names its region files.
+
+An entry of `DATA_FILES` may carry `key_about`, a few plain words on what a key
+is, which the message of a key that does not fit uses; `view: "schema"`, which
+shows a YAML schema read only, as a tree of classes and slots instead of entries;
+and `marks`, the kept file whose spellings the entries of a fetched file are
+marked with: the region spellings that stand in `region_aliases.json` are marked
+in the regions the OEKG gives. Save says beforehand what it writes, and the
+head's Save and Ctrl+S cover the data files with the other edits. The page names
+a dimension and a kind of source in German, and a problem with a data file in
+plain German (which key, what it has to be); a JSON text that does not parse
+names the line and the column.
 
 ## Stages
 
@@ -1164,7 +1331,8 @@ text, layout, sections, refinement, tables and figures, pieces and vectors) and
 the harvest, each with what it does and the command that runs it. A stage shows
 how many rules it has and how many the profile sets itself (they stand in the
 Rules drawer, on the tab "stages", one group a stage), the prompts it asks with,
-and for stages 4 and 5 how many request logs it left. A click counts what the
+and for stages 4 and 5 how many request logs it left. The page layout of stage
+3, the rule `column_layout`, is one of the rules of that stage. A click counts what the
 logs of a stage say, on demand: the requests, and the replies read and lost at
 the number of attempts the stage's rule allows (`refine_max_attempts`,
 `vision_max_attempts`), in the sentences the Flow tab says of the harvest's. The
@@ -1226,7 +1394,9 @@ as, by the edited drawing and, with a switch, as the strict graph
 request to a model. Test write writes the graph of the page's harvest twice,
 once with the saved file and once with the edit, and compares the two (nodes
 kept and left out, violations by constraint, nodes named anew;
-`graphpage.py`, `graphprobe.py`). A change of the graph needs no model: it takes
+`graphpage.py`, `graphprobe.py`). It shows how long it has been running and can
+be cancelled, which ends the writing process (`POST /api/graph/probe/cancel`),
+and it remembers the path of the database it was given. A change of the graph needs no model: it takes
 effect the next time the graph is written from the stored harvest.
 
 ### Blocks
@@ -1278,7 +1448,9 @@ prompt files, the sentence files and the profile's `flow.json`, its
 guard (`server.Files`) lets that code write, and remove the flow file, only
 inside the profile's folder. The one other file it writes is the project file
 `docpipe.toml`, from the Run section of the Flow tab, and only values of the
-machine. A second
+machine. The data files of the profile, the chat's templates and the committed
+version of a file ("Back to the committed version" in the head) go through the
+same guard, inside the profile's folder. A second
 guard may write only the upstream cache, for Apply in the Sources tab. It reads only inside the
 folders of the profiles in effect, the harvest it was given, its own page, the
 generated documentation and the folder the before and after comparison of the
@@ -1290,7 +1462,7 @@ from the last commit, to show both in the header, and changes nothing with it.
 
 It sends over a network in exactly one case: a Try of the Prompts tab, to the
 endpoint the installation names, one request for each request named in the click
-and at most three (see Try). The dry run of the Flow tab sends nothing. The page
+and at most the rule `try_requests_most` allows (see Try). The dry run of the Flow tab sends nothing. The page
 itself is served on `127.0.0.1` and talks to nothing else, and no other action
 of the editor sends a request to a model or to any other host.
 
@@ -1370,6 +1542,14 @@ two functions every request of the harvest passes (`runner.request_prompt`,
 reply the run wrote into the instruction; it is read back out of the
 recorded instruction (`_places`).
 
+A recorded request belongs to the prompt of the step that asked it
+(`Owners`): the step the trace notes (`step` of a request the step's own
+questions are asked with, `box` of every other), mapped through the steps of
+the profile's drawings, so that every prompt a step names has its requests,
+whatever the kind of the request. The kinds the run asks by their own prompt
+(`CUT`, `WHOLE`) keep that prompt: a list entry asked from the step of a find
+is a request of the prompt `list`, not of `find`.
+
 A text is refused where a run would fail on it: a front matter the loader
 cannot read, a parts file its template does not take, a part marked twice, a
 follow-up part the file had and lost, and a `{{name}}` the file on disk does
@@ -1419,9 +1599,11 @@ the new answer is worth.
 "Try" takes requests of a trace, makes each one's instruction from the text
 being edited (`prompts.preview`) and sends it as it was recorded otherwise:
 the same message, reply form and settings, to the model the installation
-names for it. One request is one call, never repeated, and a click sends
-`LIMIT` at most (owner decision 2026-11-10: "nicht mit 20, max 3"). Nothing
-is sent by anything else in the editor.
+names for it. One request is one call, never repeated, and a click sends at
+most what the rule `try_requests_most` allows (3; owner decision
+2026-11-10: "nicht mit 20, max 3", a rule since 2026-11-27). The requests
+are the ones the person chose, and a running try is stopped between two of
+them (`begin`, `stop`). Nothing is sent by anything else in the editor.
 
 The new answer is read as the run reads one (`runner._loads_object`,
 `runner._lacking`), and each address it names is held against the lines the

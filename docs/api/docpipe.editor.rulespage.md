@@ -53,16 +53,45 @@ one while it is still the mask, else what the page says.
 def sha256(data: bytes) -> str
 ```
 
+### words_of
+
+```python
+def words_of(rule) -> dict
+```
+
+{choice: {"name", "sentence"}} of a choice rule: what the page shows
+in its select and under it (`Rule.words`).
+
+### steps_by_kind
+
+```python
+def steps_by_kind(tree: list) -> dict
+```
+
+{kind: [{"id", "kind"}]} of every step of the flow *tree*, by how a
+rule names the steps that read it (`rules.step_kind`), in flow order.
+
+### read_at
+
+```python
+def read_at(one, by_kind: Optional[dict]) -> list
+```
+
+The steps of the saved flow whose kind reads the rule *one*, each
+once, in flow order of their kind.
+
 ### view
 
 ```python
 def view(profile, tab: str, own_raw: Optional[bytes], shown,
-         own_at: Optional[dict] = None) -> dict
+         own_at: Optional[dict] = None,
+         by_kind: Optional[dict] = None) -> dict
 ```
 
 The rules of *tab* of *profile* as the page shows them. *own_at* is
 {rule: [{"id", "kind"} of the steps of the saved flow that give it a
-value of their own]}; a key's value is never sent.
+value of their own]}, *by_kind* `steps_by_kind` of the saved flow (the
+steps that read each rule); a key's value is never sent.
 
 ### judge
 

@@ -16,10 +16,11 @@ import {
   IconArrowBackUp, IconArrowDown, IconArrowForwardUp, IconArrowUp, IconCheck, IconCopy, IconDeviceFloppy,
   IconFocusCentered, IconFrame, IconArrowsMinimize, IconArrowsMaximize, IconPlayerPlay, IconPower, IconTrash, IconX,
 } from '@tabler/icons-react';
-import { api, apiR } from '../lib/api';
+import { api, apiR, isNetworkError } from '../lib/api';
 import { rich, t, tn, tr, trCheck, useLang } from '../lib/i18n';
 import { askConfirm, showError, showInfo } from '../lib/dialogs';
-import { loadState, setDirty, tabStore, useRequests, useTabActions } from '../lib/nav';
+import { loadState, setDirty, tabStore, useRequests, useRevisionSync, useTabActions } from '../lib/nav';
+import { ElsewhereBar, LoadError } from '../components/LoadError';
 import { CHAT, PASS_ORDER, passWord } from './flows';
 import { clone, wrote } from '../lib/util';
 import { shownNodes, takeMoves, type Moved } from '../lib/moved';
@@ -27,11 +28,16 @@ import { useReadableView } from '../lib/view';
 import { Diff } from '../components/Bits';
 import { layout, type Decor } from './layout';
 import {
-  ancestors, duplicate, find, fresh, insertAt, kindOf, labelOf, listOf, moveBy, remove, siblingsRun, stepBox, templateSteps,
+  ancestors, duplicate, find, fresh, insertAt, kindOf, labelOf, listOf, moveBy, promptOf, remove, siblingsRun, stepBox,
+  templateSteps,
   walk,
   wrap, type FlowData, type Step,
 } from './model';
-import { Ctx, DotNode, FrameNode, StepEdge, StepNode, WayNode, frameWord, type FlowCtx } from './nodes';
+import { holdsSteps } from './removal';
+import { discardRun, runDirty, saveRun, useRun } from './runstate';
+import { parsePages } from './pages';
+import { WrapItems } from './StepActions';
+import { Ctx, DotNode, FrameNode, StepEdge, StepNode, WayNode, type FlowCtx } from './nodes';
 import { LibraryModal, type Pick } from './Library';
 import { NumbersPane, StepSettings, type Panel } from './Settings';
 import { TryPane } from './TryPane';
@@ -76,11 +82,13 @@ interface ChatView {
 interface State {
   loaded: boolean; loading: boolean; data: FlowData | null; tree: Step[]; cur: Record<string, number | string>;
   sel: string | null; multi: Set<string>; open: Set<string>; report: Report | null; busy: boolean;
-  meas: any; trial: any; trying: boolean; docs: { id: number | string; title: string }[] | null;
+  meas: any; trial: any; trying: boolean;
   tryst: { doc: string; pages: string; mode: string }; side: 'numbers' | 'try';
   undo: string[]; redo: string[]; snap: string; fit: number; epoch: number;
   /* the flow shown: '' the main flow, CHAT the drawing of the chat, else the name of a flow of a follow-up pass */
   which: string; passes: PassRef[] | null; main: FlowData | null; notStarted: string | null;
+  /* the last load failed for want of the server, not of the flow (LoadError says what to do) */
+  net: boolean;
   chat: ChatView | null; chatTry: ChatTryState;
   /* the steps dragged elsewhere by hand (lib/moved), until the page is reloaded or another flow is shown; never in a file */
   moved: Moved;
@@ -94,9 +102,9 @@ function FlowInner() {
   const lang = useLang();
   const F = useRef<State>({
     loaded: false, loading: false, data: null, tree: [], cur: {}, sel: null, multi: new Set(), open: new Set(),
-    report: null, busy: false, meas: null, trial: null, trying: false, docs: null,
+    report: null, busy: false, meas: null, trial: null, trying: false,
     tryst: { doc: '', pages: '', mode: 'nothing' }, side: 'numbers', undo: [], redo: [], snap: '', fit: 0, epoch: 0,
-    which: '', passes: null, main: null, notStarted: null,
+    which: '', passes: null, main: null, notStarted: null, net: false,
     chat: null, chatTry: { question: '', route: 'auto', as_json: false, mode: 'nothing', doc: '' }, moved: new Map(),
   }).current;
   const [version, touch] = useReducer((x: number) => x + 1, 0);
@@ -114,11 +122,17 @@ function FlowInner() {
     return () => document.removeEventListener('pointerdown', away, true);
   }, [menu]);
   const flow = useReactFlow();
+  useRun();     // the edits of the section Run draw this tab again
 
   const numbers = () => { const o: Record<string, number | string> = {}; for (const n of F.data!.numbers) o[n.name] = F.cur[n.name]; return o; };
   const numDirty = () => !!F.data && F.data.numbers.some(n => F.cur[n.name] !== n.value);
   const treeDirty = () => !!F.data && JSON.stringify(F.tree) !== JSON.stringify(F.data.tree);
-  const dirty = () => numDirty() || treeDirty();
+  const flowDirty = () => numDirty() || treeDirty();
+  /* what the section Run of the right column has edited counts as an edit of this tab (runstate.ts): the machine rows
+     are those of the main flow, which the other flows do not show */
+  const machineRows = () => ((F.main || F.data)?.run.machine) || [];
+  const runEdited = () => !!F.data && runDirty(machineRows());
+  const dirty = () => flowDirty() || runEdited();
   const stamp = () => JSON.stringify({ tree: F.tree, cur: F.cur });
 
   /* An edit lays the flow out anew, and a loop, round or branching that opens or grows pushes everything around it aside. So before
@@ -220,9 +234,10 @@ function FlowInner() {
       if (!keep) { F.undo = []; F.redo = []; }
       F.snap = stamp();
       if (F.sel && !find(F.tree, F.sel)) F.sel = null;
-      F.fit++;
+      F.fit++; F.net = false;
+      sync.loaded();
     } catch (e) {
-      F.loading = false;
+      F.loading = false; F.net = isNetworkError(e);
       if (F.loaded) showError(e); else F.report = { source: 'check', error: (e as Error).message };
       touch();
       return;
@@ -231,6 +246,9 @@ function FlowInner() {
     measured();
   };
   useEffect(() => { load(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /* a save in another tab (or a file put back from the head) may change what this tab shows: loaded anew where it holds
+     no unsaved edit, else the bar says so (owner request 2026-11-27, point 11) */
+  const sync = useRevisionSync(() => { F.main = null; return load(false); }, F.loaded && dirty());
 
   const check = async () => {
     if (!F.data || F.busy) return;
@@ -245,14 +263,19 @@ function FlowInner() {
   };
   const save = async () => {
     if (!F.data || F.busy || !dirty()) return;
+    if (flowDirty()) await saveFlow();
+    // the edits of the section Run go with it, each part with its own confirmation naming its file
+    if (F.data && runEdited()) await saveRun(machineRows(), () => { load(true); }, () => sync.loaded());
+  };
+  const saveFlow = async () => {
     F.busy = true; touch();
     let saved: any = null;
     try {
-      const base = F.data.base == null ? null : F.data.base;
+      const base = F.data!.base == null ? null : F.data!.base;
       const r = F.which === CHAT ? await apiR('/api/chat/save', { tree: F.tree, base })
         : F.which ? await apiR('/api/flow/pass/save', { name: F.which, tree: F.tree, base })
         : await apiR('/api/flow/save', { numbers: numbers(), tree: F.tree, base });
-      if (r.saved) saved = r; else F.report = { source: 'save', r };
+      if (r.saved) { sync.loaded(); saved = r; } else F.report = { source: 'save', r };
     } catch (e) { F.report = { source: 'save', error: (e as Error).message }; }
     F.busy = false;
     if (saved) {
@@ -263,14 +286,16 @@ function FlowInner() {
   };
   const discard = async () => {
     if (!F.data || !dirty() || F.busy) return;
-    if (!await askConfirm(t('Discard changes'), t('Discard the edited flow and numbers? Ctrl+Z brings them back.'), t('Discard'))) return;
+    const run = runEdited();
+    if (!await askConfirm(t('Discard changes'), run ? t('Discard the edited flow, numbers and Run settings? Ctrl+Z brings back the flow and the numbers, not the Run settings.') : t('Discard the edited flow and numbers? Ctrl+Z brings them back.'), t('Discard'))) return;
+    if (run) discardRun();
     const numbersMoved = numDirty();
     F.tree = clone(F.data.tree); for (const n of F.data.numbers) F.cur[n.name] = n.value; F.epoch++;
     edited();
     if (numbersMoved) measured();   // what the last runs measured is shown at the numbers in the fields
   };
   const reload = async () => {
-    if (dirty() && !await askConfirm(t('Reload from disk'), t('The flow file changed on disk. Reloading drops the edits.'), t('Drop my edits and reload'))) return;
+    if (flowDirty() && !await askConfirm(t('Reload from disk'), t('The flow file changed on disk. Reloading drops the edits.'), t('Drop my edits and reload'))) return;
     await load(false);
   };
   /* one question asked of the drawing of the chat on the page, with made-up answers; each step that ran shows how many
@@ -292,21 +317,17 @@ function FlowInner() {
   };
   const tryIt = async () => {
     if (F.trying || !F.data) return;
+    if (F.tryst.doc && 'error' in parsePages(F.tryst.pages)) return;     // the pane says so beside the field
     F.trying = true; touch();
     const body: Record<string, unknown> = { tree: F.tree, numbers: numbers(), mode: F.tryst.mode };
     if (F.tryst.doc) {
       body.document = Number(F.tryst.doc);
-      const m = /^\s*(\d+)\s*-\s*(\d+)\s*$/.exec(F.tryst.pages || '');
-      if (m) body.pages = [Number(m[1]), Number(m[2])];
+      // the server reads the field as written (and says where it does not understand it)
+      if (F.tryst.pages.trim()) body.pages = F.tryst.pages;
     }
     try { F.trial = await apiR('/api/flow/try', body); }
     catch (e) { F.trial = { error: (e as Error).message }; }
     F.trying = false; touch();
-  };
-  const loadDocs = async () => {
-    if (F.docs) return;
-    try { F.docs = (await api('GET', '/api/flow/documents')).documents || []; } catch { F.docs = []; }
-    touch();
   };
 
   useTabActions('flow', { check, save });
@@ -314,12 +335,21 @@ function FlowInner() {
   useEffect(() => {
     const keys = (ev: KeyboardEvent) => {
       const cur = tabStore.get();
-      if (cur.tab !== 'flow' || cur.rules || !(ev.ctrlKey || ev.metaKey)) return;
+      if (cur.tab !== 'flow' || cur.rules) return;
       const t = ev.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      const k = ev.key.toLowerCase();
-      if (k === 'z' && !ev.shiftKey) { ev.preventDefault(); undo(); }
-      else if (k === 'y' || (k === 'z' && ev.shiftKey)) { ev.preventDefault(); redo(); }
+      if (ev.ctrlKey || ev.metaKey) {
+        const k = ev.key.toLowerCase();
+        if (k === 'z' && !ev.shiftKey) { ev.preventDefault(); undo(); }
+        else if (k === 'y' || (k === 'z' && ev.shiftKey)) { ev.preventDefault(); redo(); }
+        return;
+      }
+      // Delete or Backspace takes the chosen step, as in the Graph tab; not while a window or a menu is open, and only
+      // where the keys are the canvas's (focus on it or on nothing), never in the panel beside it
+      if ((ev.key === 'Delete' || ev.key === 'Backspace') && !ev.altKey && !ev.shiftKey && F.sel
+          && (!t || t === document.body || !!t.closest('.fl-canvas')) && !document.querySelector('[role="dialog"], [role="menu"]')) {
+        ev.preventDefault(); act('delete', F.sel);
+      }
     };
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
@@ -432,13 +462,33 @@ function FlowInner() {
     return { list: keyOf(got.steps), at: got.steps.indexOf(got.n) + 1 };
   };
   const removable = (n: Step) => { const b = kindOf(n) === 'box' && F.data ? stepBox(F.data.library, n) : null; return !(b && (b.fixed || !b.switch)); };
+  /* what asking before a delete says of a step that holds others, by the kind of the frame */
+  const holds = (kind: string, n: number): string => {
+    switch (kind) {
+      case 'each': return tn(n, 'Delete the loop and its {n} step? Ctrl+Z brings them back.', 'Delete the loop and its {n} steps? Ctrl+Z brings them back.');
+      case 'round': return tn(n, 'Delete the round and its {n} step? Ctrl+Z brings them back.', 'Delete the round and its {n} steps? Ctrl+Z brings them back.');
+      case 'if': return tn(n, 'Delete the branching and its {n} step? Ctrl+Z brings them back.', 'Delete the branching and its {n} steps? Ctrl+Z brings them back.');
+      case 'together': return tn(n, 'Delete the steps side by side and their {n} step? Ctrl+Z brings them back.', 'Delete the steps side by side and their {n} steps? Ctrl+Z brings them back.');
+      default: return tn(n, 'Delete the part and its {n} step? Ctrl+Z brings them back.', 'Delete the part and its {n} steps? Ctrl+Z brings them back.');
+    }
+  };
+  /* a step goes; one that holds other steps asks first and names how many go with it */
+  const deleteStep = async (id: string) => {
+    const got = find(F.tree, id);
+    if (!got || !F.data || !removable(got.n)) return;
+    const inner = holdsSteps(got.n);
+    if (inner > 0 && !await askConfirm(t('Delete {name}', { name: labelOf(F.data.library, got.n) }), holds(kindOf(got.n), inner), t('Delete'))) return;
+    if (!find(F.tree, id)) return;      // the drawing changed while the question stood
+    pin(...around(id));
+    if (remove(F.tree, id)) { if (F.sel === id) F.sel = null; F.multi.delete(id); edited(); }
+  };
   const act = (what: string, id: string, arg?: string) => {
     const got = find(F.tree, id);
     if (!got || !F.data) return;
     pin(...around(id));
     if (what === 'up' || what === 'down') { if (moveBy(F.tree, id, what === 'up' ? -1 : 1)) edited(); return; }
     if (what === 'duplicate') { const c = duplicate(F.tree, id); if (c) { F.sel = c.id; F.multi = new Set([c.id]); edited(); } return; }
-    if (what === 'delete') { if (remove(F.tree, id)) { if (F.sel === id) F.sel = null; F.multi.delete(id); edited(); } return; }
+    if (what === 'delete') { void deleteStep(id); return; }
     if (what === 'off') { if (got.n.off) delete got.n.off; else got.n.off = true; edited(); return; }
     if (what === 'wrap') {
       const ids = F.multi.has(id) && F.multi.size > 1 ? [...F.multi] : [id];
@@ -454,6 +504,7 @@ function FlowInner() {
   const loopsOnly = !!F.which && !isChat;
   const ctx: FlowCtx | null = F.data ? {
     lib: F.data.library, never: F.data.never || {}, toggle, loopsOnly, parts: F.which ? {} : F.data.parts || {},
+    prompt: n => (F.data ? promptOf(F.data.library, F.data, n)?.id : undefined),
     add: (list, at) => setLib({ list, at, after: null }),
   } : null;
 
@@ -473,7 +524,7 @@ function FlowInner() {
   };
 
   if (!F.data || !ctx) {
-    return <Center h="100%">{F.report && F.report.error ? <Alert color="red">{F.report.error}</Alert> : <Loader />}</Center>;
+    return <Center h="100%">{F.report && F.report.error ? <LoadError message={F.report.error} network={F.net} onRetry={() => { F.report = null; void load(true); }} /> : <Loader />}</Center>;
   }
   const d = F.data;
   const status = isChat ? (d.exists ? t('its own drawing of the chat') : t('not written yet: the chat runs the drawing of {name}', { name: d.starts_from }))
@@ -485,7 +536,7 @@ function FlowInner() {
   /* another flow is shown: edits not saved are given up first, as on a reload */
   const choose = async (name: string) => {
     if (name === F.which || F.busy) return;
-    if (dirty() && !await askConfirm(t('Show another flow'), t('The flow shown has changes that are not saved. Showing another flow drops them.'), t('Drop my edits'))) return;
+    if (flowDirty() && !await askConfirm(t('Show another flow'), t('The flow shown has changes that are not saved. Showing another flow drops them.'), t('Drop my edits'))) return;
     F.which = name; F.sel = null; F.multi = new Set(); F.open = new Set(); F.trial = null; F.meas = null; F.moved = new Map();
     F.side = 'numbers';
     await load(false);
@@ -503,22 +554,24 @@ function FlowInner() {
     select: id => { F.sel = id; F.multi = new Set(id ? [id] : []); touch(); },
     focusNumber, reload: () => { load(true); }, pass: loopsOnly, chat: isChat,
     availableOf: id => (((F.report && F.report.r && F.report.r.available) || d.available || {}) as Record<string, string[]>)[id] || [],
+    act, canRemove: removable, chosen: F.sel && F.multi.has(F.sel) ? F.multi.size : 1,
   };
   const isDirty = dirty();
   const menuStep = menu ? find(F.tree, menu.id) : null;
+  const stepName = (id: string) => { const g = find(F.tree, id); return g ? labelOf(d.library, g.n) : id; };
 
   return (
     <Ctx.Provider value={ctx}>
       <Stack gap={0} h="100%">
-        <Group px="md" py={8} gap="sm" justify="space-between" className="fl-bar" wrap="nowrap">
-          <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
-            <Select aria-label={t('Flow shown')} data={flows} value={F.which} allowDeselect={false} w={280}
+        <Group px="md" py={8} gap="sm" justify="space-between" className="fl-bar" wrap="wrap">
+          <Group gap="sm" wrap="wrap" style={{ minWidth: 0 }}>
+            <Select aria-label={t('Flow shown')} data={flows} value={F.which} allowDeselect={false} w="min(280px, 100%)"
               style={{ flex: '0 0 auto' }} comboboxProps={{ withinPortal: true, width: 360 }}
               onChange={v => { if (v !== null) choose(v); }} />
             <Code>{d.file}</Code>
             <Text size="sm" c="dimmed" lineClamp={1}>{status}</Text>
           </Group>
-          <Group gap={6} wrap="nowrap">
+          <Group gap={6} wrap="wrap">
             <Tooltip label={t('Undo (Ctrl+Z)')}><ActionIcon variant="default" size="lg" disabled={!F.undo.length} onClick={undo} aria-label={t('Undo')}><IconArrowBackUp size={18} /></ActionIcon></Tooltip>
             <Tooltip label={t('Redo (Ctrl+Y)')}><ActionIcon variant="default" size="lg" disabled={!F.redo.length} onClick={redo} aria-label={t('Redo')}><IconArrowForwardUp size={18} /></ActionIcon></Tooltip>
             <Tooltip label={t('Open every loop, round and branching')}><ActionIcon variant="default" size="lg" onClick={() => openAll(true)} aria-label={t('Open every loop, round and branching')}><IconArrowsMaximize size={18} /></ActionIcon></Tooltip>
@@ -531,6 +584,7 @@ function FlowInner() {
               onClick={() => { F.sel = null; F.multi = new Set(); F.side = 'try'; touch(); }}>{t('Dry run')}</Button>}
           </Group>
         </Group>
+        <ElsewhereBar show={sync.bar} onReload={sync.reload} />
         <Box px="md" pb={8}><HowTo /></Box>
         <ReportStrip R={F.report} problems={d.problems} onStep={reveal} onNumber={focusNumber} onReload={reload} />
         <Group gap={0} wrap="nowrap" style={{ flex: 1, minHeight: 0 }} align="stretch">
@@ -546,7 +600,7 @@ function FlowInner() {
               <Controls showInteractive={false} />
             </ReactFlow>
           </Box>
-          <ScrollArea w={380} className="fl-side" type="auto">
+          <ScrollArea w="min(380px, 42vw)" miw={260} className="fl-side" type="auto" style={{ flex: '0 0 auto' }}>
             <Box p="md">
               {sel ? <StepSettings key={sel.n.id} P={panel} n={sel.n} /> : isChat ? (
                 <Stack gap="md">
@@ -561,7 +615,7 @@ function FlowInner() {
                     </Stack>
                   ) : (
                     <ChatTryPane st={F.chatTry} set={s => { Object.assign(F.chatTry, s); touch(); }} routes={F.chat ? F.chat.routes : []}
-                      db={!!(F.chat && F.chat.db)} docs={F.docs} loadDocs={loadDocs} trying={F.trying} trial={F.trial} run={tryChat}
+                      db={!!(F.chat && F.chat.db)} trying={F.trying} trial={F.trial} run={tryChat}
                       onStep={reveal} />
                   )}
                 </Stack>
@@ -576,8 +630,8 @@ function FlowInner() {
                   <SegmentedControl fullWidth value={F.side} onChange={v => { F.side = v as 'numbers' | 'try'; touch(); }}
                     data={[{ value: 'numbers', label: t('Numbers') }, { value: 'try', label: t('Dry run') }]} />
                   {F.side === 'numbers' ? <NumbersPane P={panel} /> : (
-                    <TryPane st={F.tryst} set={s => { Object.assign(F.tryst, s); touch(); }} docs={F.docs} loadDocs={loadDocs}
-                      trying={F.trying} trial={F.trial} run={tryIt} subjects={d.conditions} />
+                    <TryPane st={F.tryst} set={s => { Object.assign(F.tryst, s); touch(); }}
+                      trying={F.trying} trial={F.trial} run={tryIt} subjects={d.conditions} stepName={stepName} />
                   )}
                 </Stack>
               )}
@@ -586,6 +640,7 @@ function FlowInner() {
         </Group>
       </Stack>
       <LibraryModal lib={d.library} opened={!!lib} after={lib ? lib.after : null} onClose={() => setLib(null)} loopsOnly={loopsOnly}
+        tree={F.tree} selected={new Set([...F.multi, ...(F.sel ? [F.sel] : [])])}
         onPick={p => { const l = lib; setLib(null); if (l) put(l.list, l.at, p); }} />
       <Menu opened={!!menu} onChange={o => { if (!o) setMenu(null); }} position="bottom-start" withinPortal shadow="md" width={240}
         middlewares={{ flip: true, shift: { padding: 8, crossAxis: true } }}>
@@ -599,11 +654,7 @@ function FlowInner() {
             <Menu.Item leftSection={<IconFrame size={16} />} onClick={() => { const at = listKeyOf(menuStep.n.id); if (at) setLib({ ...at, after: labelOf(d.library, menuStep.n) }); }}>{loopsOnly ? t('Put a step or loop after it…') : t('Put a step, loop, round or branching after it…')}</Menu.Item>
             <Menu.Divider />
             <Menu.Label>{F.multi.size > 1 && F.multi.has(menuStep.n.id) ? t('Wrap the {n} chosen in', { n: F.multi.size }) : t('Wrap it in')}</Menu.Label>
-            {!loopsOnly && <Menu.Item onClick={() => act('wrap', menuStep.n.id, 'round')}>{frameWord('round')}</Menu.Item>}
-            {!loopsOnly && <Menu.Item onClick={() => act('wrap', menuStep.n.id, 'if')}>{frameWord('if')}</Menu.Item>}
-            {(d.library.frames || []).includes('together') && <Menu.Item onClick={() => act('wrap', menuStep.n.id, 'together')}>{frameWord('together')}</Menu.Item>}
-            {(d.library.frames || []).includes('part') && <Menu.Item onClick={() => act('wrap', menuStep.n.id, 'part')}>{frameWord('part')}</Menu.Item>}
-            {Object.keys(d.library.each).map(e => <Menu.Item key={e} onClick={() => act('wrap', menuStep.n.id, 'each:' + e)}>{rich(tr((d.library.each_titles || {})[e]) || t('For each {name}', { name: e }))}</Menu.Item>)}
+            <WrapItems lib={d.library} loopsOnly={loopsOnly} act={act} id={menuStep.n.id} />
             <Menu.Divider />
             {removable(menuStep.n) && <Menu.Item leftSection={<IconPower size={16} />} onClick={() => act('off', menuStep.n.id)}>{menuStep.n.off ? t('Switch on') : t('Switch off')}</Menu.Item>}
             {removable(menuStep.n) && <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => act('delete', menuStep.n.id)}>{t('Delete')}</Menu.Item>}

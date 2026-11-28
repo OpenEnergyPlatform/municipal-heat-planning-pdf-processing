@@ -137,7 +137,7 @@ function RepNodes({ x }: { x: X }) {
   return <Stack gap="xs">{out}</Stack>;
 }
 
-function ReviewNodes({ rv }: { rv: any }) {
+export function ReviewNodes({ rv }: { rv: any }) {
   if (rv.running) return <Alert color="gray" icon={<Loader size="xs" />}>{t('Running the profile check and the before/after comparison…')}</Alert>;
   if (rv.err) return <Alert color="red" icon={<IconAlertTriangle />}>{t('The review could not run: {error}', { error: rv.err })}</Alert>;
   const res = rv.res || {};

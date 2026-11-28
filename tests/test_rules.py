@@ -17,8 +17,14 @@ The promises, each with a case that breaks it by construction:
    ambient one.
 4. What a profile writes is laid over what it extends rule by rule: KWP's
    decimal comma, the default's point for the scenarios.
+5. Every rule names the code that applies it (its `where`, which the page
+   shows): every file it names is a file of the code, AND every name it puts
+   in brackets stands in that file, AND a file named without names mentions
+   the rule, unless the rule records a decision with one choice.
 """
 import json
+import re
+from pathlib import Path
 
 import pytest
 
@@ -107,3 +113,68 @@ def test_the_file_is_written_in_one_form():
     assert rules.dump(json.loads(text)["rules"]) == text
     # a character nobody sees is written as its code
     assert "\\u00ad" in text
+
+
+# -- 5. a rule names the code that reads it -----------------------------------
+
+ROOT = Path(__file__).resolve().parent.parent
+_NAMED = re.compile(r"([\w./-]+\.(?:py|json))(?:\s*\(([^)]*)\))?")
+_CODE = [path for top in ("docpipe", "profiles")
+         for path in (ROOT / top).rglob("*")
+         if path.suffix in (".py", ".json") and "__pycache__" not in path.parts]
+_TEXT: dict = {}
+
+
+def _holds(path: Path, word: str) -> bool:
+    if path not in _TEXT:
+        _TEXT[path] = path.read_text(encoding="utf-8", errors="replace")
+    return re.search(rf"\b{re.escape(word)}\b", _TEXT[path]) is not None
+
+
+def stale_where(name: str, where: str, one_choice: bool) -> list:
+    """What the `where` of the rule *name* (the code the page names as
+    applying it) points to that the code does not have: a file that is no
+    file of docpipe/ or profiles/, a name in brackets its file does not
+    hold, and, where it names no name in brackets, files none of which
+    mentions the rule. A rule with one choice records a decision no code
+    reads, so its files need not name it."""
+    out, bracketed, found = [], False, []
+    for match in _NAMED.finditer(where or ""):
+        path, names = match.group(1), match.group(2)
+        files = [one for one in _CODE if one.as_posix().endswith("/" + path)]
+        if not files:
+            out.append(f"no file {path}")
+            continue
+        found += files
+        for word in re.findall(r"[A-Za-z_]\w*", names or ""):
+            bracketed = True
+            if not any(_holds(one, word) for one in files):
+                out.append(f"{word} not in {path}")
+    if found and not bracketed and not one_choice \
+            and not any(_holds(one, name) for one in found):
+        out.append(f"{name} not in {where}")
+    return out
+
+
+@pytest.mark.parametrize("profile", ("default", "kwp", "scenarios"))
+def test_every_rule_names_code_that_has_what_it_names(profile):
+    stale = {one.name: stale_where(one.name, one.where,
+                                   len(one.choices) == 1)
+             for one in rules.registry(load_profile(profile)).values()
+             if one.where}
+    assert stale and {name: said for name, said in stale.items()
+                      if said} == {}
+
+
+def test_a_where_that_points_to_what_the_code_does_not_have_is_found():
+    assert stale_where("bullet_marks", "units.py (_bullet)", False) == []
+    # the failures by construction: a function that is gone, a file that
+    # is none, a file that does not mention the rule
+    assert stale_where("bullet_marks", "units.py (_gone_function)",
+                       False) == ["_gone_function not in units.py"]
+    assert stale_where("bullet_marks", "nowhere_at_all.py", False) == [
+        "no file nowhere_at_all.py"]
+    assert stale_where("made_up_rule", "units.py", False) == [
+        "made_up_rule not in units.py"]
+    # a decision with one choice need not be named where it is applied
+    assert stale_where("made_up_rule", "units.py", True) == []

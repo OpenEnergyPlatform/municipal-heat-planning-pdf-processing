@@ -64,6 +64,24 @@ REASONS = ("no_graph", "no_plan", "no_coordinates", "no_rows", "no_trust")
 DECIDING_AXES = ("quantity", "scenario", "year")
 
 
+def deciding_axes(said) -> tuple:
+    """The axes of the step's setting `axes`, a text of names separated by
+    commas; the default's three where it is None."""
+    if said is None:
+        return DECIDING_AXES
+    return tuple(name for name in re.split(r"[,\s]+", str(said)) if name)
+
+
+def answerable(coordinates: dict, said=None) -> bool:
+    """Whether the coordinates read name what makes a question one the graph
+    can answer: one of the deciding axes (*said*, the step's setting), or,
+    where the setting names none, any axis at all."""
+    axes = deciding_axes(said)
+    if not axes:
+        return bool(coordinates)
+    return any(axis in coordinates for axis in axes)
+
+
 @dataclass(frozen=True)
 class Hooks:
     """What a profile contributes to the KG route. None of it is core."""

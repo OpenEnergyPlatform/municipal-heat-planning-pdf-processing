@@ -10,7 +10,6 @@ PROFILE = Profile(
     name="default",
     title="Document collection",
     document_noun="document",
-    column_layout="auto",
     # Filled by catalog.py from DocumentMeta: the subfolder a file came from.
     facets=(
         Facet("folder", "Folder"),

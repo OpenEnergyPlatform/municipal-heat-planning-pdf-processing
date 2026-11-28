@@ -150,7 +150,7 @@ RULES = (
          "at once, each with its chunks. A larger number saves cutting a "
          "document again when a pass asks several batches of it, and uses "
          "more memory.", least=1,
-         where="surveyed.py (plan_of, read_plan)",
+         where="surveyed.py (plan_of)",
          title="Documents kept in memory"),
     # -- flow: search ---------------------------------------------------------
     rule("search_list_factor_on", "flow", "Search", "switch",

@@ -1,22 +1,36 @@
 /* The right column: the requests of a request log, the chosen one drawn as a chat, and Try
    (old renderRight, renderFilters, renderReqList, renderChat, renderTry, tryNodes). */
 import type { ReactNode } from 'react';
-import { Alert, Anchor, Badge, Button, Code, Collapse, Group, Loader, NativeSelect, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core';
-import { IconChevronDown, IconChevronRight, IconPlayerPlay } from '@tabler/icons-react';
+import { Alert, Anchor, Badge, Button, Checkbox, Code, Collapse, Group, Loader, NativeSelect, Select, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core';
+import { IconChevronDown, IconChevronRight, IconPlayerPlay, IconPlayerStop } from '@tabler/icons-react';
 import { Muted } from '../components/Bits';
 import { rich, t, tn, tr, trCheck } from '../lib/i18n';
-import { addrs, lineKey, prettyAnswer, reqLabel, reqSub } from './logic';
-import { P, doTry, page, selectRequest, setFilter, setText, bump, stageOf } from './store';
+import { nameOf } from '../spec/names';
+import { addrs, lineKey, prettyAnswer, reqCode, reqLabel, reqSub, type ReqNames } from './logic';
+import { fieldOptions, stepOptions } from './pure';
+import { P, doTry, hasRequests, page, selectRequest, setFilter, setText, bump, stageOf, stopTry, togglePick, tryLimit } from './store';
 import { TraceSelect } from './Editors';
 import './prompts.css';
+
+/* what names a request here: the step that asked it and the field, as the request log of this prompt says them */
+function reqNames(): ReqNames {
+  const o = P.req ? P.req.opts : null;
+  const steps: Record<string, string> = {};
+  for (const s of o ? o.steps : []) steps[s.id] = tr(s.label);
+  return { steps, fields: o ? o.fieldNames : {}, coord: nameOf };
+}
+/* a request's name with the kind of the request small beside it */
+function ReqName({ r, names }: { r: any; names: ReqNames }) {
+  const code = reqCode(r, names);
+  return <>{reqLabel(r, names)}{code && <Code fz={11} c="dimmed" fw={400} ml={6}>{code}</Code>}</>;
+}
 
 export function RightColumn() {
   const note = (text: string) => <Muted>{text}</Muted>;
   if (!P.list) return null;
   if (!P.sel) return note(t('Pick a prompt to see the requests of the request log that use it.'));
   if (P.sel.t === 'phrases') return note(t('Requests are shown beside a prompt. To see the requests that use a text block, choose a request log in the editor of the text block and press "Requests with this text block".'));
-  const kinds = ((P.list.prompts || []).find((x: any) => x.id === (P.sel as any).id) || {}).kinds || [];
-  if (!kinds.length) return note(t('No request in the request log uses this prompt on its own, so there is no request to preview. Choose another request log or another prompt.'));
+  if (!hasRequests((P.sel as any).id)) return note(t('No request in the request log uses this prompt on its own, so there is no request to preview. Choose another request log or another prompt.'));
   if (!P.req) return note(stageOf((P.sel as any).id) ? t('The folders of the documents hold no request log of this stage yet. A run of the stage writes one beside what it writes for each document.')
     : P.list.traces_note ? tr(P.list.traces_note) : t('There is no request to show.'));
   return (
@@ -32,16 +46,27 @@ export function RightColumn() {
 
 function Filters() {
   const R = P.req!;
-  const o = R.opts || { kinds: [], fields: [], carried: [] };
-  const sel = (label: string, opts: string[], value: string, k: 'kind' | 'field' | 'carries') => (
+  const o = R.opts || { kinds: [], steps: [], fields: [], fieldNames: {}, carried: [] };
+  const sel = (label: string, opts: string[], value: string, k: 'carries') => (
     <NativeSelect aria-label={label} title={label} value={opts.includes(value) ? value : ''} onChange={e => setFilter(k, e.currentTarget.value)}
       data={[{ value: '', label: t('{label}: any', { label }) }, ...opts.map(x => ({ value: x, label: x }))]} />
   );
+  /* a choice by the name in words, its code small beside it */
+  const named = (label: string, rows: { value: string; label: string; code: string }[], value: string, k: 'step' | 'field') => {
+    const code: Record<string, string> = Object.fromEntries(rows.map(x => [x.value, x.code]));
+    return (
+      <Select aria-label={label} title={label} placeholder={t('{label}: any', { label })} searchable clearable
+        data={rows.map(x => ({ value: x.value, label: x.label }))} value={rows.some(x => x.value === value) ? value : null}
+        onChange={v => setFilter(k, v || '')} comboboxProps={{ width: 380, position: 'bottom-start' }}
+        renderOption={({ option }) => (
+          <Group gap={6} wrap="nowrap"><Text size="sm">{option.label}</Text>{code[option.value] && <Code fz={11} c="dimmed">{code[option.value]}</Code>}</Group>)} />
+    );
+  };
   return (
     <Stack gap="xs">
       <SimpleGrid cols={3} spacing="xs">
-        {sel(t('kind'), o.kinds, R.kind, 'kind')}
-        {sel(t('field'), o.fields, R.field, 'field')}
+        {named(t('step'), stepOptions(o.steps, tr), R.step, 'step')}
+        {named(t('field'), fieldOptions(o.fields, o.fieldNames), R.field, 'field')}
         {sel(t('message carries'), o.carried, R.carries, 'carries')}
       </SimpleGrid>
       <TextInput placeholder={t('text anywhere in the request or its answer')} spellCheck={false} value={R.text} onChange={e => setText(e.currentTarget.value)} />
@@ -56,16 +81,26 @@ function ReqList() {
   if (!L) return <Group gap="xs"><Loader size="xs" /><Muted>{t('Reading the request log. The first time this takes several seconds…')}</Muted></Group>;
   const reqs: any[] = L.requests || [];
   const m = L.matching == null ? reqs.length : L.matching;
+  const names = reqNames();
+  const limit = tryLimit();
+  const filtered = !!(R.text || R.step || R.field || R.carries || R.kind);
   return (
     <Stack gap="xs">
       <Muted>{R.listLoading ? t('{m} of {total} requests · updating…', { m, total: L.total }) : t('{m} of {total} requests', { m, total: L.total })}</Muted>
       <div className="pr-reqlist">
-        {reqs.map(r => (
-          <button key={r.index} type="button" className={'pr-req' + (R.sel === r.index ? ' sel' : '')} onClick={() => selectRequest(r.index)}>
-            <b>{reqLabel(r)}</b><small>{reqSub(r)}</small><small>{trCheck(r.check || '')}</small>
-          </button>
-        ))}
-        {!reqs.length && <Text size="sm" c="dimmed" p="sm">{t('No request matches.')}</Text>}
+        {reqs.map(r => {
+          const on = R.picked.includes(r.index);
+          return (
+            <div key={r.index} className={'pr-reqrow' + (R.sel === r.index ? ' sel' : '')}>
+              <Checkbox size="xs" checked={on} disabled={!on && R.picked.length >= limit} onChange={() => togglePick(r.index)}
+                aria-label={t('Choose this request for Try')} title={t('Choose this request for Try')} />
+              <button type="button" className="pr-req" onClick={() => selectRequest(r.index)}>
+                <b><ReqName r={r} names={names} /></b><small>{reqSub(r)}</small><small>{trCheck(r.check || '')}</small>
+              </button>
+            </div>
+          );
+        })}
+        {!reqs.length && <Text size="sm" c="dimmed" p="sm">{filtered ? t('No request matches.') : t('The request log holds no request that a step of this prompt asked.')}</Text>}
       </div>
       <Group gap="xs">
         <Button size="xs" variant="default" disabled={R.offset <= 0 || R.listLoading} onClick={() => page(Math.max(0, R.offset - 100))}>{t('Previous')}</Button>
@@ -139,7 +174,7 @@ function Chat() {
   const userGone = made && (p.user_gone || []).length > 0;
   return (
     <Stack gap="xs">
-      <Text fw={600}>{reqLabel({ kind: pv.kind, parameter: notes.parameter, coordinate: notes.coordinate, asked: pv.asked })}</Text>
+      <Text fw={600}><ReqName r={{ kind: pv.kind, parameter: notes.parameter, coordinate: notes.coordinate, asked: pv.asked, step: pv.step }} names={reqNames()} /></Text>
       <Muted>{'#' + pv.index + (notes.doc != null ? ' · ' + t('document {n}', { n: String(notes.doc) }) : '') + ' · ' + reqSub(notes) + (R.pvLoading ? ' · ' + t('updating…') : '')}</Muted>
       {R.pvErr && <Alert color="red">{R.pvErr}</Alert>}
       {Array.isArray(pv.chain) && pv.chain.length > 1 && (
@@ -191,19 +226,30 @@ function TryBox() {
   /* a request of the visuals (stage 5) is tried on the vision model the stage asks */
   const T = (P.list && (R.listing && R.listing.asks === 'vlm' ? P.list.try_vision : P.list.try)) || {};
   const listed: any[] = R.listing && R.listing.requests ? R.listing.requests : [];
-  const n = Math.min(T.limit || 3, listed.length);
+  const limit = tryLimit();
+  const n = Math.min(limit, listed.length);
   const run = P.tryRes;
-  const off = !T.configured || !!(run && run.running);
+  const running = !!(run && run.running);
+  const off = !T.configured || running;
   const why = T.configured ? (T.model ? (T.host ? t('Model {model} on {host}', { model: T.model, host: T.host }) : t('Model {model}', { model: T.model })) : '') : t('Not available: {why}', { why: T.why ? tr(T.why) : t('no model is configured.') });
   return (
     <Stack gap="xs">
       <Text fw={600}>{t('Try')}</Text>
       <Group gap="xs">
         <Button size="xs" leftSection={<IconPlayerPlay size={16} />} disabled={off || R.sel == null} onClick={() => doTry([R.sel!])}>{t('Try on this request (sends 1 request)')}</Button>
+        <Button size="xs" leftSection={<IconPlayerPlay size={16} />} disabled={off || R.picked.length < 1 || R.picked.length > limit} onClick={() => doTry(R.picked)}>
+          {tn(R.picked.length, 'Try on the chosen request (sends {n} request)', 'Try on the {n} chosen requests (sends {n} requests)')}
+        </Button>
         <Button size="xs" leftSection={<IconPlayerPlay size={16} />} disabled={off || n < 1} onClick={() => doTry(listed.slice(0, n).map(r => r.index))}>
           {tn(n, 'Try on the first request listed (sends {n} request)', 'Try on the first {n} requests listed (sends {n} requests)')}
         </Button>
+        {running && (
+          <Button size="xs" color="red" variant="light" leftSection={<IconPlayerStop size={16} />} disabled={!!(run && run.stopping)} onClick={() => stopTry()}>
+            {run && run.stopping ? t('Stopping after the request that is being sent…') : t('Stop between two requests')}
+          </Button>
+        )}
       </Group>
+      <Muted>{t('You can choose up to {limit} requests with the boxes in the list ({chosen} chosen). The rule "Most requests one try sends" sets that number. The requests are sent one after the other, each once.', { limit, chosen: R.picked.length })}</Muted>
       {why && (T.configured ? <Muted>{why}</Muted> : <Alert color="yellow">{why}</Alert>)}
       {run && run.running && <Alert color="gray" icon={<Loader size="xs" />}>{tn(run.n, 'Sending {n} request to {host}…', 'Sending {n} requests to {host}…', { host: T.host || t('the model') })}</Alert>}
       {run && !run.running && run.err && <Alert color="red">{run.err}</Alert>}
@@ -215,8 +261,10 @@ function TryBox() {
 function TryResults({ res, listed }: { res: any; listed: any[] }) {
   const c = res.counts || {};
   const q = (v: any) => v == null ? '?' : v;
+  const names = reqNames();
   return (
     <Stack gap="xs">
+      {c.stopped > 0 && <Alert color="yellow">{t('The try was stopped: {sent} of {named} requests were sent.', { sent: q(c.sent), named: q(c.named) })}</Alert>}
       <Muted>{res.staged
         ? t('You chose {named} requests and {sent} were sent, {failed} of them failed. The model gave the same answer {same} times, a different answer {different} times and an answer not in the required form {out_of_form} times.', {
           named: q(c.named), sent: q(c.sent), failed: q(c.failed), same: q(c.same), different: q(c.different), out_of_form: q(c.out_of_form) })
@@ -224,7 +272,7 @@ function TryResults({ res, listed }: { res: any; listed: any[] }) {
           named: q(c.named), sent: q(c.sent), failed: q(c.failed), same: q(c.same), different: q(c.different), out_of_form: q(c.out_of_form), pass: q(c.addresses_hold), fail: q(c.addresses_fail) })}</Muted>
       {(res.results || []).map((r: any, i: number) => {
         const found = listed.find(x => x.index === r.index);
-        const head = <Text><b>#{r.index}</b>{found ? ' ' + reqLabel(found) : ''}</Text>;
+        const head = <Text><b>#{r.index}</b>{found ? <> <ReqName r={found} names={names} /></> : null}</Text>;
         if (!r.sent) return <div key={i} className="pr-pair">{head}<Alert color="yellow">{t('Not sent: {why}', { why: r.why ? tr(r.why) : t('no reason given.') })}</Alert></div>;
         const o = r.old || {}, nw = r.new || {};
         const stats: string[] = [];

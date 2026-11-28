@@ -50,6 +50,14 @@ class PreviewError(ValueError)
 
 What stops a preview; the sentence is the page's to show.
 
+### Cancelled
+
+```python
+class Cancelled(RuntimeError)
+```
+
+The person ended a "Test write" before it was done.
+
 ## Functions
 
 ### sha256
@@ -251,6 +259,15 @@ saved and no model is asked.
 ```python
 def probe_root() -> Path
 ```
+
+### cancel
+
+```python
+def cancel() -> bool
+```
+
+Ends the process of the running "Test write", and the second writing
+behind it; False where none runs.
 
 ### compare
 

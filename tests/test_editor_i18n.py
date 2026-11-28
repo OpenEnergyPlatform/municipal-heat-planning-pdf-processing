@@ -421,13 +421,19 @@ ANSWERS = {
         "library.presets[].settings[].words.*",
         "library.forms.*.label", "library.forms.*.says",
         "library.targets.*.label", "library.targets.*.says",
-        "shows.*.label", "shows.*.says"),
-    "/api/spec": ("form.*[].help", "form.*[].about", "form.*[].title"),
+        "shows.*.label", "shows.*.says",
+        # the rules a step may set for itself, with the names of their
+        # choices (owner request 2026-11-27, point 9)
+        "step_rules.rules[].words.*.name",
+        "step_rules.rules[].words.*.sentence"),
+    "/api/spec": ("form.*[].help", "form.*[].about", "form.*[].title",
+                  "form.*[].words.*"),
     "/api/prompts": ("traces_note", "try.why", "try_vision.why"),
     "/api/data": ("files[].about",),
     "/api/stages": ("stages[].name", "stages[].says", "before.name",
                     "before.says", "after.name", "after.says"),
     "/api/graph": ("rules[].group", "rules[].help", "rules[].title",
+                   "rules[].words.*.name", "rules[].words.*.sentence",
                    "skipped", "bricks[].does", "bricks[].takes",
                    "bricks[].gives", "bricks[].settings[].help",
                    "bricks[].settings[].title"),
@@ -508,7 +514,10 @@ def server_texts() -> dict:
                                      None)
             assert status == 200, (name, tab, shown)
             for text in _texts_of(shown, ("rules[].group", "rules[].help",
-                                          "rules[].title", "cost")):
+                                          "rules[].title",
+                                          "rules[].words.*.name",
+                                          "rules[].words.*.sentence",
+                                          "cost")):
                 out.setdefault(text, f"{name} rules {tab}")
         spec_raw = json.loads(app.spec_path.read_text(encoding="utf-8"))
         taken = sourcespage.take(spec_raw, list(REFUSED_ROWS), None, profile,
@@ -547,6 +556,13 @@ def measured_texts() -> list:
         for said in measured.says(found, numbers).values():
             out.extend(said)
         out.extend(measured.notes(found))
+        # what the counters of the rules say (point 6 of 2026-11-27): the
+        # forms for one request and for many, cut off and not
+        found.update(
+            replied=n, cut_off=n if noted else 0,
+            tokens={"completion": [600] * n, "together": 1_234})
+        for said in measured.rules_say(found, {"max_tokens": 512}).values():
+            out.extend(said)
     return out
 
 

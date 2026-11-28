@@ -183,6 +183,27 @@ export function partsOf(lib: Library, n: Step): { request: string; prompt: unkno
     reply: part('reply'), into };
 }
 
+/* the prompt a step asks with, as the flow's list of prompts has it (flow._prompts, chatpage.prompts_asked): in the
+   harvest, the one a step of "Ask the model" or its preset names, else that of its kind of request (general.parts_of,
+   blocks.prompt_id_of); in the chat, the step's setting "prompt" where it has one, else its default (chatflow.setting).
+   Undefined for a step that asks nothing or asks with a text of its own. */
+export function promptOf(lib: Library, d: { prompts: FlowData['prompts']; prompt_ids?: string[] }, n: Step):
+  { id: string; written: boolean } | undefined {
+  const b = stepBox(lib, n);
+  if (!b) return undefined;
+  const set = (n.set || {}) as Obj;
+  const setting = (b.settings || []).find(s => s.kind === 'prompt');
+  let named: unknown;
+  if (n.box === 'ask' && lib.flow !== 'chat') named = partsOf(lib, n).prompt;
+  else if (setting) named = set[setting.key] !== undefined ? set[setting.key] : setting.default;
+  // the id of a prompt of the profile (chatflow.PROMPT_ID); any other text is the step's own
+  if (typeof named === 'string' && /^[a-z_]+\/[A-Za-z0-9_/]+$/.test(named)) {
+    return d.prompts[named] || { id: named, written: (d.prompt_ids || []).includes(named) };
+  }
+  if (named !== undefined && named !== null) return undefined;
+  return b.asks ? d.prompts[b.asks] : undefined;
+}
+
 export function labelOf(lib: Library, n: Step): string {
   const k = kindOf(n);
   if (k === 'box') { const b = stepBox(lib, n); return b ? tr(b.label) : n.box; }

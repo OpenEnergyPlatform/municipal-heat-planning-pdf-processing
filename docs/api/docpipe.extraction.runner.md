@@ -1615,7 +1615,9 @@ them afterwards (`passboxes.box_node_check`).
 ### make_completer
 
 ```python
-def make_completer(profile, db: Optional[Path] = None) -> Optional[Callable]
+def make_completer(profile, db: Optional[Path] = None,
+                   lookups: Optional[dict] = None,
+                   tree: Optional[list] = None) -> Optional[Callable]
 ```
 
 The step that completes a document's rows from outside the document,
@@ -1624,23 +1626,26 @@ complete(report, spec, db=)`, *db* the run's database, for what the
 profile looks up there): `completed(report, spec)`, which adds what it
 found to the report and returns what it came to, traced as `completion`,
 or None where nothing was open. None where the profile has no such step
-or the flow has its box (`catalogue`) off or not at all.
+or the flow has its box (`catalogue`) off or not at all. *lookups* are
+keyword arguments for `complete` (what it looks up with) and *tree* a
+drawing to go by instead of the profile's: both for a dry run.
 
 ### choose_steps
 
 ```python
-def choose_steps(profile) -> list
+def choose_steps(profile, tree: Optional[list] = None) -> list
 ```
 
 [(step, questions)] of the steps of *profile*'s flow that choose
 among what a document's rows hold (`choices`), those that are on, in
 their order: each a step of "Ask the model" at the top whose preset the
 profile asks questions for (`profiles/<name>/choices.py: QUESTIONS`).
+*tree* is a drawing to go by instead of the profile's (a dry run).
 
 ### make_chooser
 
 ```python
-def make_chooser(profile) -> Optional[Callable]
+def make_chooser(profile, tree: Optional[list] = None) -> Optional[Callable]
 ```
 
 The steps that ask the model to choose among what a document's rows
@@ -1651,8 +1656,10 @@ its inputs, the form of its answer, its answer room), and lets each
 answer mark the rows; it returns what the steps came to, {step: {asked,
 answered}}. An answer that is none to its question is asked again with
 the reason, as often as the flow says; a question nobody answered
-leaves its rows as they were read. None where the profile asks no such
-question or its flow has none of these steps on.
+leaves its rows as they were read. A step reads the fields its setting
+`fields` names and asks its questions side by side or one after the
+other as its setting `questions_run` says. None where the profile asks
+no such question or its flow has none of these steps on.
 
 ### compute_pool
 
@@ -1669,7 +1676,9 @@ it has had).
 ```python
 def make_computer(profile, passages_of: Optional[Callable] = None,
                   pages_of: Optional[Callable] = None,
-                  rank: Optional[Callable] = None) -> Optional[Callable]
+                  rank: Optional[Callable] = None,
+                  client=None, sandbox: Optional[bool] = None,
+                  tree: Optional[list] = None) -> Optional[Callable]
 ```
 
 The step that works out what a document's verified rows leave open
@@ -1693,7 +1702,10 @@ longer read), and a question that takes a number
 passage, its title, a hit's line or title (owner decision 2026-11-05).
 *rank(document_id, probes, exclude)* is the plan ranked for a sentence,
 which "similar" lists (`make_more_sources` in a run); without it that
-search finds nothing.
+search finds nothing. *client* is the model's client where it is not
+the run's own, *sandbox* whether the sandbox counts as there (None: as
+the run's setting says) and *tree* a drawing to go by instead of the
+profile's; a dry run gives all three and sends nothing.
 
 ### step_models
 

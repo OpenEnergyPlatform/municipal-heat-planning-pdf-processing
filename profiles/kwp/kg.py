@@ -33,6 +33,7 @@ from docpipe.extraction.spec import expanded, load as load_spec
 from docpipe.extraction.trust import check_prose, render, trust
 from docpipe.store.schema import readonly_uri
 from profiles.kwp import mhpkg
+from profiles.kwp.wordlists import OUT_LABEL_EN, SCENARIO_LABEL_EN
 
 log = logging.getLogger(__name__)
 
@@ -304,19 +305,8 @@ def heatplan_iri(db_path: Path, name: str) -> Optional[str]:
 # their own -- the plan part and the whole municipality -- and for an axis'
 # `out:` entries, which hold no vocabulary label either. The spec's own
 # labels are worded for the model's prompt and stay German on purpose.
-SCENARIO_LABEL_EN = {"status_quo": "baseline inventory",
-                     "trend": "trend scenario", "target": "target scenario"}
-OUT_LABEL_EN = {
-    "out:generation": "generation/supply",
-    "out:useful_energy": "useful energy", "out:saving": "saving",
-    "out:share": "share",
-    "out:specific": "specific value (per area, head or building)",
-    "out:other": "other", "out:cumulative": "cumulative amount",
-    "out:avoided": "avoided amount", "out:captured": "captured amount",
-    "out:factor": "emission factor", "out:electric": "electrical power",
-    "out:seasonal": "seasonal power", "out:total": "sum",
-    "out:variant": "variant",
-}
+# (SCENARIO_LABEL_EN and OUT_LABEL_EN are data files of the profile,
+# `wordlists`.)
 
 
 def _english_label(uri) -> str:

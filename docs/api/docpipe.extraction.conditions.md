@@ -69,6 +69,7 @@ Fields:
 - `choices: tuple = ()`
 - `words: Optional[dict] = None`: choice -> what the page shows
 - `added_by: str = ""`: the list of the spec that adds entries to *choices* ("value_types"): its entries where a spec is known (`added`), any name where none is
+- `ruled_by: str = ""`: the map rule whose keys come before *choices* ("language_words")
 
 ### Subject
 

@@ -8,6 +8,7 @@
     "span_marks": {
       "qualifier": "out:approximate"
     },
+    "column_layout": "auto",
     "context_sentence": true,
     "value_bounds": [
       {

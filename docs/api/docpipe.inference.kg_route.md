@@ -55,6 +55,25 @@ Fields:
 
 ## Functions
 
+### deciding_axes
+
+```python
+def deciding_axes(said) -> tuple
+```
+
+The axes of the step's setting `axes`, a text of names separated by
+commas; the default's three where it is None.
+
+### answerable
+
+```python
+def answerable(coordinates: dict, said=None) -> bool
+```
+
+Whether the coordinates read name what makes a question one the graph
+can answer: one of the deciding axes (*said*, the step's setting), or,
+where the setting names none, any axis at all.
+
 ### check_notes
 
 ```python

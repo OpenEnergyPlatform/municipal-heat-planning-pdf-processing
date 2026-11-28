@@ -10,6 +10,8 @@ import {
 } from '@mantine/core';
 import { IconMinus, IconPlus } from '@tabler/icons-react';
 import { AreaBox, TextBox } from '../components/Inputs';
+import { namedText } from '../components/Bits';
+import { promptName } from '../prompts/names';
 import { PythonHelp } from '../components/PythonHelp';
 import { rich, t, tr, useLang } from '../lib/i18n';
 import { partsOf, stepBox, type FlowData, type Library, type LibSetting, type Step } from './model';
@@ -90,7 +92,7 @@ function PromptField({ value, put, ids, base }: { value: unknown; put: Put; ids:
             placeholder={t('What the model is told. An input whose key you write as {{key}} stands here instead of in the message.')}
             onCommit={v => put({ text: v })} />
         : <NativeSelect value={typeof value === 'string' ? value : ''} aria-label={t('prompt')}
-            data={[{ value: '', label: t('choose a prompt') }, ...ids.map(id => ({ value: id, label: id }))]}
+            data={[{ value: '', label: t('choose a prompt') }, ...ids.map(id => ({ value: id, label: namedText(promptName(id) ? tr(promptName(id)!) : '', id) }))]}
             onChange={e => put(e.currentTarget.value || undefined)} />}
     </Stack>
   );

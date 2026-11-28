@@ -12,11 +12,10 @@ PROFILE = Profile(
     documents_shareable=True,
     title="Kommunale Wärmeplanung – Recherche",
     document_noun="Wärmeplan",
-    # Measured over the 801-document corpus: 184 plans have multi-column pages,
-    # 44 of them throughout. Mostly two columns, a handful of three, one of
-    # four. Those pages read as interleaved nonsense without this.
-    # Takes effect on the next Stage 3 (--rebuild-stage3).
-    column_layout="auto",
+    # The page layout is the rule column_layout (rules.json). Measured over
+    # the 801-document corpus: 184 plans have multi-column pages, 44 of them
+    # throughout, so it stays "auto" here: those pages read as interleaved
+    # nonsense otherwise.
     # Filled by profiles/kwp/catalog.py; "jahr" is the year of the stored
     # publication token, so the filter and the label can never disagree.
     facets=(
@@ -41,6 +40,8 @@ DATA_FILES = (
               "register renamed is held to the name it is registered under "
               "the same way.",
      "key": r"^\d{7,8}$",
+     "key_about": "the Gemeindeschlüssel of the municipality: seven or eight "
+                  "digits",
      "value": {"type": "object", "required": ["file"],
                "properties": {"file": {"type": "string", "minLength": 1},
                               "place": {"type": "string"},
@@ -54,9 +55,36 @@ DATA_FILES = (
               "municipality has no plan of its own until it has its real "
               "link.",
      "key": r"^\S+\.pdf$",
+     "key_about": "a local file name that ends in .pdf and has no spaces",
      "value": {"type": "object", "required": ["owner"],
                "properties": {"owner": {"type": "integer"},
                               "place": {"type": "string"},
                               "why": {"type": "string"}},
                "additionalProperties": False}},
+    {"file": "konvoi_prefixes.json", "kept": True,
+     "about": "The first words of a convoy plan's file name that are not a "
+              "place name, such as waermeplan: a convoy plan is named after "
+              "its lead municipality, behind one of these. Each is one "
+              "lower-case word; the reason (why) is optional.",
+     "key": r"^[a-zäöüß0-9-]+$",
+     "key_about": "one lower-case word of a file name, without spaces and "
+                  "without underscores, such as waermeplan",
+     "value": {"type": "object",
+               "properties": {"why": {"type": "string"}},
+               "additionalProperties": False}},
+    {"file": "graph_labels_en.json", "kept": True,
+     "about": "The English words the graph's comments use for the plan part "
+              "of a number (status_quo, trend, target) and for the entries "
+              "of a dimension that are no class of the ontology (out:share "
+              "and the like). The spec's own labels are German on purpose "
+              "and stay as they are.",
+     "key": r"^(out:)?[a-z_]+$",
+     "key_about": "status_quo, trend or target, or out: and a word such as "
+                  "out:share",
+     "value": {"type": "string", "minLength": 1}},
+    {"file": "mhpkg_schema.yaml", "kept": False, "view": "schema",
+     "about": "The MHPKG data shape this profile's graph is written in: the "
+              "classes and slots of the schema the OEKG repository "
+              "publishes, as the last fetch brought them. Written by a "
+              "fetch."},
 )

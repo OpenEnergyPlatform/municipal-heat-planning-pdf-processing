@@ -202,11 +202,26 @@ export function moveWord(list: Obj, from: string, word: string, to: string): boo
   removeWord(list, from, word);
   return addWord(list, to, word);
 }
+/* why a word is not taken as a word of an entry: 'empty', 'unknown' (no such entry), 'name' (it is the entry's name),
+   'held' (it already is one of its words); null where it is taken (owner request 2026-11-27, UX-10) */
+export type WordRefusal = 'empty' | 'unknown' | 'name' | 'held' | null;
+export function wordRefusal(list: Obj, id: string, word: string): WordRefusal {
+  const w = word.trim();
+  if (!w) return 'empty';
+  if (!isObj(list) || !own(list, id)) return 'unknown';
+  const e = entryOf(id, list[id]);
+  if (e.label === w) return 'name';
+  return e.words.includes(w) ? 'held' : null;
+}
+/* the other entries of the list that hold the word among their words, as a hint for the person; no rule on the data */
+export function wordStandsAt(list: Obj, id: string, word: string): Entry[] {
+  const w = word.trim();
+  if (!w || !isObj(list)) return [];
+  return entriesOf(list).filter(e => e.id !== id && e.words.includes(w));
+}
 export function addWord(list: Obj, id: string, word: string): boolean {
   const w = word.trim();
-  if (!isObj(list) || !own(list, id) || !w) return false;
-  const e = entryOf(id, list[id]);
-  if (e.label === w || e.words.includes(w)) return false;
+  if (wordRefusal(list, id, word) !== null) return false;
   const raw = list[id];
   if (Array.isArray(raw)) raw.push(w);
   else if (isObj(raw)) { if (Array.isArray(raw.spellings)) raw.spellings.push(w); else raw.spellings = [w]; }

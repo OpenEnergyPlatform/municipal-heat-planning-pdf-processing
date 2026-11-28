@@ -38,34 +38,37 @@ Author: Felix Vossel
 ### name_forms
 
 ```python
-def name_forms(report, spec) -> list
+def name_forms(report, spec, fields=None) -> list
 ```
 
 One question for each scenario the publication prints under more
 than one form: which form is its name and which its short name. The
-forms are the values of the scenario's name the rows read, each with
-the line it was first read in.
+forms are the values of the scenario's name the rows read (the fields
+the step reads, `LABEL` where it names none), each with the line it was
+first read in.
 
 ### description
 
 ```python
-def description(report, spec) -> list
+def description(report, spec, fields=None) -> list
 ```
 
 One question for each scenario more than one sentence was read as
 the description of: which of them says what the scenario assumes. A
 sentence read for several scenarios is offered for each of them, and
-chosen for each by itself.
+chosen for each by itself. The sentences are the values of the fields
+the step reads, `ABSTRACT` where it names none.
 
 ### region_place
 
 ```python
-def region_place(report, spec) -> list
+def region_place(report, spec, fields=None) -> list
 ```
 
 One question for each wording a region outside the list was read
 with (`kg.UNLISTED_REGION`): whether the words name a place. Asked once
-for a wording, whatever rows carry it.
+for a wording, whatever rows carry it. The regions are the values of
+the fields the step reads, `REGION` where it names none.
 
 ### catalogued
 
@@ -78,11 +81,11 @@ Whether a row's value is the catalogue's and not printed.
 ### same_names
 
 ```python
-def same_names(report, spec) -> list
+def same_names(report, spec, fields=None) -> list
 ```
 
-One question for each field of `NAMED` the publication gives more
-than one name of: which of the names are one organisation (one funder).
+One question for each field the step reads (`NAMED` where it names
+none) the publication gives more than one name of: which of the names are one organisation (one funder).
 The names are those the catalogue gave, then those the rows read, each
 once; a read name with its line. The rows of the names of one thing go
 by one name afterwards (`value_same`): the catalogue's where one of

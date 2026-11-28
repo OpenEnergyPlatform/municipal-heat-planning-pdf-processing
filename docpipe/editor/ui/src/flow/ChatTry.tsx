@@ -5,6 +5,7 @@
 import { Accordion, Alert, Anchor, Button, Group, NativeSelect, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconPlayerPlay } from '@tabler/icons-react';
 import { rich, t, trCheck, useLang } from '../lib/i18n';
+import { DocPicker } from './DocPicker';
 
 export interface ChatTryState { question: string; route: string; as_json: boolean; mode: string; doc: string }
 
@@ -13,9 +14,9 @@ const routeWord = (r: string): string => ({
   auto: t('automatic (as the drawing decides)'), harvest: t('the harvest'), graph: t('the graph'), documents: t('the documents'),
 } as Record<string, string>)[r] || r;
 
-export function ChatTryPane({ st, set, routes, db, docs, loadDocs, trying, trial, run, onStep }: {
+export function ChatTryPane({ st, set, routes, db, trying, trial, run, onStep }: {
   st: ChatTryState; set: (s: Partial<ChatTryState>) => void; routes: string[]; db: boolean;
-  docs: { id: number | string; title: string }[] | null; loadDocs: () => void; trying: boolean; trial: any; run: () => void;
+  trying: boolean; trial: any; run: () => void;
   onStep: (id: string) => void;
 }) {
   useLang();
@@ -29,12 +30,7 @@ export function ChatTryPane({ st, set, routes, db, docs, loadDocs, trying, trial
       <NativeSelect label={t('route')} value={st.route} onChange={e => set({ route: e.currentTarget.value })}
         data={['auto', ...routes].map(r => ({ value: r, label: routeWord(r) }))} />
       <Switch label={t('answer as JSON')} checked={st.as_json} onChange={e => set({ as_json: e.currentTarget.checked })} />
-      {db && (
-        <NativeSelect label={t('document')} value={st.doc} onFocus={loadDocs} onMouseDown={loadDocs}
-          data={[{ value: '', label: t("the document made up from the spec's examples") },
-            ...((docs || []).map(d => ({ value: String(d.id), label: d.id + ' ' + d.title })))]}
-          onChange={e => set({ doc: e.currentTarget.value })} />
-      )}
+      {db && <DocPicker value={st.doc} onChange={doc => set({ doc })} />}
       <NativeSelect label={t('answers')} value={st.mode} onChange={e => set({ mode: e.currentTarget.value })}
         data={[{ value: 'nothing', label: t('nothing (every answer of its form, each part empty)') },
           { value: 'example', label: t('example (every answer the example of its form)') }]} />
