@@ -57,7 +57,7 @@ from docpipe.llm_preflight import request_extras, served_window, stage_fits
 from docpipe.reading import Hole
 
 from . import replies
-from .corrections import apply_corrections
+from .corrections import apply_corrections, locate
 from .split import (NotServed, cut_to_limit, split_max_tokens, split_oversized,
                     split_temperature)
 from .config import (
@@ -212,11 +212,17 @@ def _stripped(sections_window: list) -> list:
         for s in sections_window
     ]
     if rules.get("refine_return_corrections"):
-        # The reply carries no text, so it needs a handle back to its section.
+        # The reply carries no text, so it needs a handle back to its section,
+        # and the handle stands first, before the section's text, as the
+        # prompt shows a section. Written after the text, a section's index
+        # stood right before the title of the next one, and 994 corrections
+        # of the scenarios run of 2026-11-27 named another section of their
+        # window than the one whose text they quote.
         # Media keeps only id and caption: the model must not restate a path or
         # a page number it is forbidden to change (and used to drop).
-        for i, sec in enumerate(stripped):
-            sec["index"] = i
+        stripped = [{"index": i, **{k: v for k, v in sec.items() if k != "index"}}
+                    for i, sec in enumerate(stripped)]
+        for sec in stripped:
             for key in ("tables", "figures"):
                 sec[key] = [{"id": m.get("id"), "caption": m.get("caption")}
                             for m in (sec.get(key) or [])]
@@ -249,13 +255,54 @@ def _window_fits(window: list, prev_context: Optional[dict]) -> bool:
         reply_tokens(len(content.split())))
 
 
-def _materialise_corrections(reply: list, window: list) -> list:
+def _text_of(section) -> Optional[str]:
+    """A section's content where it is text (a BibTeX list is not)."""
+    content = (section or {}).get("content")
+    return content if isinstance(content, str) else None
+
+
+def _quoted_in(window: list, index: int, find) -> int:
+    """The section of *window* a correction quoting *find* belongs to: the one
+    the reply names (*index*) where the quote stands in its text; else the one
+    other section of the window whose text has it, once; else *index*, where
+    it is refused as before. The quote is the address, the index the reply
+    gives is where it is looked for first."""
+    if locate(_text_of(window[index]), find):
+        return index
+    places = [(j, len(locate(_text_of(sec), find)))
+              for j, sec in enumerate(window) if j != index]
+    places = [(j, n) for j, n in places if n]
+    if len(places) == 1 and places[0][1] == 1:
+        return places[0][0]
+    return index
+
+
+def _quotes_a_heading(section: dict, find) -> bool:
+    """Does *find* stand in the title or a caption of *section*, which the
+    reply gives in fields of their own (the prompt: "Return "title" and the
+    captions in full")?"""
+    heads = [str(section.get("title") or "")]
+    heads += [str(m.get("caption") or "") for key in ("tables", "figures")
+              for m in (section.get(key) or []) if isinstance(m, dict)]
+    return any(locate(head, find) for head in heads)
+
+
+def _materialise_corrections(reply: list, window: list,
+                             context: Optional[dict] = None) -> list:
     """Rebuild full sections from an edit-mode reply.
 
     Everything the model was not asked to change is taken from the ORIGINAL,
     not from the reply — that is the whole point of asking for edits. A table's
     id, path and page_number never make the round trip, so they cannot come
     back altered or missing, which is how they used to be lost.
+
+    A correction goes to the section of the window whose text it quotes
+    (`_quoted_in`). One that quotes no text of the window but the title or a
+    caption of its section is no correction of the text: the reply gives
+    those in their own fields, and they decide (1,119 of 1,139 such
+    corrections of the scenarios run of 2026-11-27 repeated what the fields
+    said). One that quotes only the section before the window, *context*,
+    stays refused: that section is shown for reading only.
 
     A section whose edits do not survive apply_corrections keeps whatever could be
     verified; nothing is applied on the model's word alone.
@@ -306,8 +353,26 @@ def _materialise_corrections(reply: list, window: list) -> list:
 
         built_by_index[index] = built
 
-    # Pass two: apply the corrections gathered per section.
+    # Pass two: each correction goes to the section whose text it quotes,
+    # then the corrections gathered per section are applied.
+    routed: dict = {}
+    headings: dict = {}
     for index, corrections in pending.items():
+        for correction in corrections:
+            find = correction.get("find") if isinstance(correction, dict) else None
+            target = _quoted_in(window, index, find)
+            if built_by_index[target].get("_action") == "replace":
+                target = index
+            if (target == index and not locate(_text_of(window[index]), find)
+                    and any(_quotes_a_heading(sec, find) for sec in window)):
+                headings[index] = headings.get(index, 0) + 1
+                continue
+            routed.setdefault(target, []).append(correction)
+    for index, count in sorted(headings.items()):
+        log.info("   section %d: %d correction(s) quote a title or a caption, "
+                 "which the reply gives in fields of their own", index, count)
+    before = _whole_text(context.get("content", "")) if context else None
+    for index, corrections in routed.items():
         built = built_by_index[index]
         if built.get("_action") == "replace":
             continue
@@ -318,6 +383,10 @@ def _materialise_corrections(reply: list, window: list) -> list:
             # countable and undiagnosable at the same time: 1440 of them in
             # one run and no way to ask afterwards what they had quoted.
             for find, reason in report.rejected:
+                if before and reason.startswith("not found") \
+                        and locate(before, find):
+                    reason = ("not found in the window: it stands in the "
+                              "section before it, shown for reading only")
                 log.warning("   section %d: refused (%s): %r",
                             index, reason, (find or "")[:100])
             log.warning("   section %d: %d correction(s) applied, %d refused",
@@ -483,7 +552,8 @@ def _call_llm(
             if not cause:
                 if corrections:
                     return _materialise_corrections(found["sections"],
-                                                    sections_window)
+                                                    sections_window,
+                                                    prev_context)
                 return found["sections"]
         except Exception as e:
             log.exception("   Window of %d section(s): reading the reply failed "
