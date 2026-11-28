@@ -159,13 +159,6 @@ RULES: tuple = (
          "pages too. Takes effect when stage 3 runs again.",
          where="sections.py (strip_running_headers)",
          title="Keep the lines of the first pages"),
-    rule("sentence_end_marks", "stages", GROUP, "chars",
-         "The marks that end a sentence. A footnote is set after the text "
-         "of its page only where that text ends a sentence, otherwise it "
-         "waits for the end of the sentence on the next page. A mark you "
-         "add lets a footnote follow more endings. Takes effect when stage "
-         "3 runs again.", where="sections.py (_ends_sentence)",
-         title="Marks that end a sentence"),
     # -- directories --
     rule("strip_directory_sections", "stages", GROUP, "switch",
          "On: a section that is a table of contents, a list of figures or "

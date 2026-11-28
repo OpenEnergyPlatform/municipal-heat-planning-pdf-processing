@@ -77,7 +77,6 @@ def test_the_defaults_are_the_values_the_code_held():
         "directory_max_other_chars", "directory_min_chars",
         "directory_entry_max_chars")] == [True, 4, 0.55, 0.35, 120, 0.5, 350,
                                           40, 90]
-    assert DEFAULT["sentence_end_marks"] == ".!?"
     assert DEFAULT["normalize_unicode_nfkc"] is True
     assert len(DEFAULT["caption_opener_patterns"]) == 3
 
@@ -298,12 +297,22 @@ def test_the_first_pages_keep_their_lines_by_the_switch():
 
 
 def test_a_footnote_follows_a_text_that_ends_with_a_mark_of_the_rule():
-    assert sections._ends_sentence("Das war es.") and sections._ends_sentence(
-        "Das war es.”")
-    assert not sections._ends_sentence("Das war es")
-    with rules.overlaid(sentence_end_marks="!?"):
-        assert not sections._ends_sentence("Das war es.")
-        assert sections._ends_sentence("Wirklich?")
+    # the marks and the closers are the sentence rules of the flow (owner
+    # request 2026-11-28): stage 3 keeps no pattern and no rule of its own
+    assert not hasattr(sections, "_sentence_end")
+    assert "sentence_end_marks" not in DEFAULT
+    closes = sections.sentences.closes
+    assert closes("Das war es.") and closes("Das war es.”  ")
+    assert not closes("Das war es") and not closes("")
+    with rules.overlaid(sentence_marks="!?"):
+        assert not closes("Das war es.")
+        assert closes("Wirklich?")
+    with rules.overlaid(sentence_closers=""):
+        assert not closes("Das war es.”") and closes("Das war es.")
+    # a character that means something to a pattern is meant as itself
+    with rules.overlaid(sentence_marks="]^", sentence_closers="-\\"):
+        assert closes("Ende]-") and closes("Ende^\\")
+        assert not closes("Ende.")
 
 
 # -- 4: directories -----------------------------------------------------------

@@ -683,7 +683,9 @@ A footnote at the foot of a page (a text block Stage 2 labelled
 text segment marked `"footnote": true`. Where the page's text breaks off
 in a sentence that runs on to the next page, the footnote waits for the
 end of that sentence, so no sentence is cut by it (owner decision
-2026-11-17: "wir sollten die Fußnoten behalten").
+2026-11-17: "wir sollten die Fußnoten behalten"). Where a page's text
+ends a sentence, the sentence rules of the flow say (`sentences.closes`,
+owner request 2026-11-28).
 
 A table's or figure's caption is settled during assembly, where the
 section text and its placeholder are both available: resolve_title

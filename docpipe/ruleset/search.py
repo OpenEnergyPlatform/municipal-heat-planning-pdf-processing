@@ -78,7 +78,8 @@ RULES: tuple = (
          "answer, the sentences of a search as well as the passages of the "
          "index. A larger number waits longer for a busy server before the "
          "request fails and is asked again.",
-         least=1, steps=SEARCHING, where="embedding/api.py (ApiEmbedder)",
+         least=1, steps=SEARCHING, stages=(6,),
+         where="embedding/api.py (ApiEmbedder)",
          title="Time limit of an embedding request"),
     rule("rerank_with_images", "flow", "Search", "switch",
          "On: the reranker is given the picture of a figure together with its "

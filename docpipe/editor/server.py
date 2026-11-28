@@ -461,7 +461,7 @@ class App:
         status, said = answer if isinstance(answer, tuple) else (200, answer)
         if wanted == "POST":
             said = changes.with_effect(path, said, self._harvest_documents,
-                                       self._stage_of_rule)
+                                       self._read_by_rule)
         return status, said
 
     def _harvest_documents(self) -> Optional[int]:
@@ -474,16 +474,13 @@ class App:
         except OSError:
             return None
 
-    def _stage_of_rule(self, name) -> Optional[int]:
-        """The stage a rule belongs to where it is a rule of a stage, else
-        None."""
+    def _read_by_rule(self, name) -> tuple:
+        """(whether the documents read from now on read the rule *name*,
+        the stages that read it, `stagespage.stages_reading`)."""
         one = rule_files.registry(self.profile).get(name)
-        if one is None or one.tab != "stages":
-            return None
-        for stage in stagespage.STAGES:
-            if stagespage.group_of(stage) == one.group:
-                return stage["n"]
-        return None
+        if one is None:
+            return True, []
+        return one.tab != "stages", stagespage.stages_reading(one)
 
     # -- endpoints --
 

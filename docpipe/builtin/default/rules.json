@@ -873,7 +873,6 @@
     "running_header_min_repeats": 3,
     "running_header_number_digits": 4,
     "keep_front_page_headers": true,
-    "sentence_end_marks": ".!?",
     "strip_directory_sections": true,
     "directory_min_entries": 4,
     "directory_listing_share": 0.55,

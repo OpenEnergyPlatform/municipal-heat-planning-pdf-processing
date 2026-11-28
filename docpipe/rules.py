@@ -346,8 +346,8 @@ RULES = (
        "quote may cite it, unless it already stands within this many first "
        "characters of the text. A larger number leaves more headings where "
        "they are, because they stand early in the text. 0 always puts the "
-       "heading in front.", least=0,
-       where="runner.py",
+       "heading in front.", least=0, stages=(6,),
+       where="runner.py, chunking/pieces.py",
        title="Heading in front of its text"),
     # -- prompts: trying a prompt on recorded requests -------------------------
     _r("try_requests_most", "prompts", "Trying a prompt", "whole",
@@ -363,10 +363,17 @@ RULES = (
     _r("sentence_marks", "flow", "Chunks", "chars",
        "Marks that end a sentence when a space and then a capital letter or "
        "a digit follow. A sentence is the unit of a numbered line in running "
-       "text, and a chunk holds a number of them. Fewer marks make longer "
-       "lines, more marks split the text finer. A number with a point, such "
-       "as \"12.\", never ends a sentence.",
-       decided="2026-11-08", where="sentences.py (sentence_end)",
+       "text, and a chunk holds a number of them; stage 4 cuts a section "
+       "that is too long for one request at these ends. Fewer marks make "
+       "longer lines, more marks split the text finer. A number with a "
+       "point, such as \"12.\", never ends a sentence. Stage 3 sets a "
+       "footnote after the text of its page only where that text ends with "
+       "one of these marks and after it only characters that close a "
+       "sentence; otherwise the footnote waits for the end of the sentence "
+       "on the next page. In stages 3 and 4 a change takes effect when the "
+       "stage runs again.",
+       decided="2026-11-08", stages=(3, 4),
+       where="sentences.py (sentence_end, closing)",
        title="Marks that end a sentence"),
     _r("abbreviations", "flow", "Chunks", "texts",
        "Abbreviations, as the documents print them, whose full stop does not "
@@ -374,7 +381,7 @@ RULES = (
        "of them, in any case, is not split there. Add the abbreviations of "
        "your documents. Empty: every full stop before a capital letter ends "
        "a sentence.",
-       empty=True, decided="2026-11-08",
+       empty=True, decided="2026-11-08", stages=(4,),
        where="sentences.py (ends_abbreviated)",
        title="Abbreviations without sentence end"),
     _r("title_page_also", "flow", "Chunks", "whole",
@@ -617,9 +624,11 @@ RULES = (
     _r("sentence_closers", "flow", "Chunks", "chars",
        "Characters that may stand between the mark that ends a sentence and "
        "the space after it and still belong to that sentence, such as a "
-       "closing quotation mark or bracket. The text is cut after them. "
-       "Empty: nothing may stand there.",
-       empty=True, decided="2026-11-27", steps=("split",),
+       "closing quotation mark or bracket. The text is cut after them. At "
+       "the end of a page's text they may follow the mark too, and stage 3 "
+       "still sets a footnote after it. In stages 3 and 4 a change takes "
+       "effect when the stage runs again. Empty: nothing may stand there.",
+       empty=True, decided="2026-11-27", steps=("split",), stages=(3, 4),
        where="sentences.py",
        title="Characters that close a sentence"),
     _r("sentence_openers", "flow", "Chunks", "chars",
@@ -627,7 +636,7 @@ RULES = (
        "next sentence: an opening quotation mark or bracket, or a dash. A "
        "list mark of the rule for list marks may stand there too. Empty: "
        "only a list mark may stand there.",
-       empty=True, decided="2026-11-27", steps=("split",),
+       empty=True, decided="2026-11-27", steps=("split",), stages=(4,),
        where="sentences.py",
        title="Characters that open a sentence"),
     _r("sentence_starts", "flow", "Chunks", "chars",
@@ -636,7 +645,8 @@ RULES = (
        "end only where one of these follows, so text that goes on in lower "
        "case is not cut there. Add the capitals of another language or "
        "other kinds of digits.",
-       decided="2026-11-27", steps=("split",), where="sentences.py",
+       decided="2026-11-27", steps=("split",), stages=(4,),
+       where="sentences.py",
        title="Characters a sentence begins with"),
     _r("language_words", "flow", "Documents", "map",
        "The words that tell the language of a document, for each language "

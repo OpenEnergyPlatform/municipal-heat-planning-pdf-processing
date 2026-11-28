@@ -85,12 +85,16 @@ def sha(data: bytes) -> str:
 
 # -- 1. what a save means for a harvest -------------------------------------
 
-def stage_of(rule):
-    return {"refine_max_attempts": 4, "vision_max_attempts": 5}.get(rule)
+def read_by(rule):
+    """A rule of a stage is read by its stage alone; a rule of another tab
+    by the harvest and by the stages whose code reads it too."""
+    return {"refine_max_attempts": (False, [4]),
+            "vision_max_attempts": (False, [5]),
+            "sentence_marks": (True, [3, 4])}.get(rule, (True, []))
 
 
 def effect(path, answer, documents=165):
-    return changes.effect_of(path, answer, lambda: documents, stage_of)
+    return changes.effect_of(path, answer, lambda: documents, read_by)
 
 
 def wrote(**more):
@@ -122,10 +126,17 @@ def test_a_rule_of_a_stage_names_its_stage_and_a_mixed_save_names_both():
     mixed = effect("/api/rules/save", rows("quote_min_chars",
                                            "refine_max_attempts"))
     assert (mixed["harvest"], mixed["stages"]) == (True, [4])
+    # a rule of another tab that stages read too names them beside the
+    # harvest (owner request 2026-11-28)
+    assert effect("/api/rules/save", rows("sentence_marks")) == {
+        "harvest": True, "documents": 165, "stages": [3, 4]}
+    assert effect("/api/rules/save", rows("sentence_marks",
+                                          "vision_max_attempts")
+                  )["stages"] == [3, 4, 5]
     # broken by construction: a variant that takes every rule for a harvest
     # rule gives no stage, so the promise above would fail for it
     flat = changes.effect_of("/api/rules/save", rows("refine_max_attempts"),
-                             lambda: 165, lambda name: None)
+                             lambda: 165, lambda name: (True, []))
     assert flat["stages"] == [] and flat["harvest"] is True
 
 
@@ -143,7 +154,7 @@ def test_a_save_that_wrote_nothing_or_was_refused_says_nothing():
     # and the answer is not changed where there is nothing to say
     same = {"saved": False}
     assert changes.with_effect("/api/flow/save", same, lambda: 1,
-                               stage_of) is same
+                               read_by) is same
 
 
 # the server adds it in one place, for the real rules of a real profile
@@ -180,6 +191,11 @@ def test_the_server_adds_the_effect_to_a_real_save_in_one_place(served):
         app, profile, quote_min_chars=values["quote_min_chars"] + 1)
     assert got["saved"] and got["effect"] == {
         "harvest": True, "documents": 3, "stages": []}
+    # the sentence marks of the flow are read by stages 3 and 4 too (owner
+    # request 2026-11-28)
+    status, got = rules_save(app, profile, sentence_marks=".!")
+    assert got["saved"] and got["effect"] == {
+        "harvest": True, "documents": 3, "stages": [3, 4]}
 
 
 def test_a_refused_real_save_carries_no_effect(served):

@@ -23,7 +23,9 @@ A footnote at the foot of a page (a text block Stage 2 labelled
 text segment marked `"footnote": true`. Where the page's text breaks off
 in a sentence that runs on to the next page, the footnote waits for the
 end of that sentence, so no sentence is cut by it (owner decision
-2026-11-17: "wir sollten die Fußnoten behalten").
+2026-11-17: "wir sollten die Fußnoten behalten"). Where a page's text
+ends a sentence, the sentence rules of the flow say (`sentences.closes`,
+owner request 2026-11-28).
 
 A table's or figure's caption is settled during assembly, where the
 section text and its placeholder are both available: resolve_title
@@ -42,7 +44,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Optional
 
-from .. import rules
+from .. import rules, sentences
 from .config import (
     SECTIONS_JSON,
     caption_like,
@@ -71,20 +73,6 @@ def _block_is_footnote(block: Block) -> bool:
     """True when the block is the text of a footnote at the foot of a page
     (Stage 2 keeps it, labelled, owner decision 2026-11-17)."""
     return block.layout_label in rules.get("footnote_classes")
-
-
-def _sentence_end():
-    """The end of a sentence: a mark of the rule `sentence_end_marks`, then
-    only what closes it."""
-    return rules.derived("stage_sections:sentence_end", lambda: re.compile(
-        "[" + "".join(re.escape(mark) for mark
-                      in rules.get("sentence_end_marks")) + "]"
-        + r"[\"'”“»)\]]*$"))
-
-
-def _ends_sentence(text: str) -> bool:
-    """Does *text* end a sentence, so that a footnote may follow it?"""
-    return bool(_sentence_end().search((text or "").rstrip()))
 
 
 def _rect(bbox) -> Optional[list[float]]:
@@ -526,14 +514,14 @@ def build_sections(pages: list[PageData], column_layout: str = "auto") -> list[S
                 # in, which a paragraph running on to the next page ends
                 # there; at the end of a sentence it follows at once.
                 held.append((block.content, pg.page_number, _rect(block.bbox)))
-                if not pending or _ends_sentence(pending[-1][0]):
+                if not pending or sentences.closes(pending[-1][0]):
                     _flush_text()
                     _emit_footnotes()
                 continue
 
             if block.type == "text" and block.content:
                 pending.append((block.content, pg.page_number, _rect(block.bbox)))
-                if held and _ends_sentence(block.content):
+                if held and sentences.closes(block.content):
                     _flush_text()
                     _emit_footnotes()
 
