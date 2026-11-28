@@ -19,6 +19,7 @@ import importlib.util
 import sys
 import types
 
+from docpipe import rules
 from docpipe.preprocessing.models import Block, PageData
 from docpipe.preprocessing.sections import build_sections
 
@@ -94,6 +95,36 @@ def test_a_footnote_waits_for_the_end_of_a_sentence_that_runs_on():
     assert sections[-1].content == (
         "Der Bedarf liegt bei rund 1.234 GWh im Jahr 2020.\n"
         "¹ Witterungsbereinigt\nDanach sinkt er.")
+
+
+def test_the_end_of_a_pages_text_is_a_sentence_end_by_the_rules_of_the_flow():
+    # stage 3 reads the marks and the closers of the flow's sentence rules
+    # (owner request 2026-11-28, "Ja mach das")
+    def content(end):
+        return build_sections([
+            page(1, title("t", 50, "Wärmebedarf"),
+                 text("a", 100, "Der Bedarf sinkt" + end),
+                 text("f", 700, "¹ Witterungsbereinigt", "footnote")),
+            page(2, text("b", 100, "Danach steigt er."))],
+            "single")[-1].content
+
+    def follows(end):
+        return (f"Der Bedarf sinkt{end}\n¹ Witterungsbereinigt\n"
+                "Danach steigt er.")
+
+    def waits(end):
+        return (f"Der Bedarf sinkt{end} Danach steigt er.\n"
+                "¹ Witterungsbereinigt")
+
+    assert content("!") == follows("!")
+    assert content("!»") == follows("!»")
+    # the failure by construction: marks and closers of stage 3's own would
+    # not move with the rules of the flow
+    with rules.overlaid(sentence_marks=".?"):
+        assert content("!") == waits("!")
+    with rules.overlaid(sentence_closers=""):
+        assert content("!»") == waits("!»")
+        assert content("!") == follows("!")
 
 
 def test_a_table_or_a_new_section_ends_the_wait():

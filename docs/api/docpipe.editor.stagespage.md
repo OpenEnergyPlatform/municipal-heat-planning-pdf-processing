@@ -26,6 +26,17 @@ def group_of(stage: dict) -> str
 
 The group of the stage's rules on the tab "stages".
 
+### stages_reading
+
+```python
+def stages_reading(one) -> list
+```
+
+The stages that read the rule *one*: for a rule of the tab "stages"
+the stage whose group it stands in, and every stage its `stages` name,
+whose code reads it too (owner request 2026-11-28: stage 3 reads the
+sentence rules of the flow).
+
 ### prompts_of
 
 ```python

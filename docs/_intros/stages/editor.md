@@ -134,8 +134,11 @@ carries it (`docpipe/editor/changes.py`, `effect_of`) and the page writes it
 under the save, after every save of every tab: whether documents read from now
 on are read with the change, how many harvested documents keep their reading
 (a stamp rests on the spec alone, so only the Spec tab says which documents an
-edit makes stale), and the stages whose next rebuild takes a rule of that
-stage. A counter of the saves (`lib/saves.ts`) lets the other tabs notice a
+edit makes stale), and the stages whose next rebuild takes the rule: the stage
+of a rule of the Stages tab, and every stage whose code reads a rule of another
+tab too, as the rule names them (`Rule.stages`; the sentence marks of the flow
+are read by stage 3 for its footnotes and by stage 4 for its cuts, owner
+request 2026-11-28, `tests/test_rule_stages.py`). A counter of the saves (`lib/saves.ts`) lets the other tabs notice a
 save made in one of them: a tab that is not edited is loaded again, and a tab
 that holds edits keeps them and says "Saved elsewhere, reload" instead of
 showing the older state without a word. A tab that cannot load shows the

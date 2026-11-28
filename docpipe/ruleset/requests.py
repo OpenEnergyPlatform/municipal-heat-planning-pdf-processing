@@ -159,7 +159,8 @@ RULES: tuple = (
          "against while the server reports none. A server that reports its "
          "window is believed instead. A larger number lets requests grow; "
          "one the server refuses is lost.", least=1,
-         env="EXTRACT_MAX_MODEL_LEN", where="runner.py (model_window)",
+         env="EXTRACT_MAX_MODEL_LEN", stages=(6,),
+         where="runner.py (model_window), chunking/context.py",
          title="Assumed window of the model"),
     # -- answer room ----------------------------------------------------------
     rule("prompt_chars_per_token", _FLOW, _WINDOW, "number",
@@ -249,7 +250,7 @@ RULES: tuple = (
          "the vectors of every table and figure change, which `--step "
          "sync` finds and embeds again. Off, the standard: nothing is "
          "asked and the text of a table or figure is as it always was.",
-         decided="2026-11-17",
+         decided="2026-11-17", stages=(6,),
          where="chunking/context.py (ask_all, attach), "
                "chunking/chunking.py (build_embedding_inputs)",
          title="Context sentence per table or figure"),

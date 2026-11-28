@@ -149,7 +149,7 @@ RULES: tuple = (
        "The characters that mark an item of a list. A line is split before "
        "such a character when a space follows it, and a sentence may begin "
        "with one. Empty: no character marks a list item.", empty=True,
-       steps=("split",),
+       steps=("split",), stages=(4,),
        where="units.py (_bullet), sentences.py (sentence_end)",
        title="Marks of list items"),
     _r("split_bullets", "flow", "Chunks", "switch",
@@ -162,21 +162,21 @@ RULES: tuple = (
     _r("split_ordinals", "flow", "Chunks", "switch",
        "Whether a point after a short number, as in \"3. October\", ends a "
        "sentence like any other point. Off: such a point ends no sentence.",
-       steps=("split",),
+       steps=("split",), stages=(4,),
        where="sentences.py (_ordinal)",
        title="Point after number ends sentence"),
     _r("ordinal_max_digits", "flow", "Chunks", "whole",
        "The most digits a number may have before a point so that the point "
        "ends no sentence, as in \"3. October\" or \"12. Section\". A larger "
        "number keeps more such points within a sentence.", least=1,
-       steps=("split",),
+       steps=("split",), stages=(4,),
        where="sentences.py (_ordinal)",
        title="Longest number before an ordinal point"),
     _r("abbreviation_lookahead_chars", "flow", "Chunks", "whole",
        "How many characters after a point the run looks at to recognize an "
        "abbreviation of two parts, such as \"z. B.\", whose first part ends "
        "a text. A longer look recognizes longer second parts.", least=0,
-       steps=("split",),
+       steps=("split",), stages=(4,),
        where="sentences.py (ends)",
        title="Look-ahead for two-part abbreviations"),
     _r("cells_by_bar", "flow", "Chunks", "switch",

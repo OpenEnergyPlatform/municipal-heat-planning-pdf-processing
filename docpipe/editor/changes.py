@@ -9,8 +9,9 @@ checks a value of the pipeline:
 * `effect_of` says, for the answer of a save, what the save does to a harvest
   that already exists: a rule, prompt, flow, graph or chat is read by the
   documents that are read from now on, the harvested ones keep their reading
-  (a stamp rests on the spec alone); a rule of a stage takes effect when
-  that stage is rebuilt. The Spec tab tells its own affected list and is
+  (a stamp rests on the spec alone); a rule takes effect in a stage that
+  reads it when that stage is rebuilt, a rule of another tab too (owner
+  request 2026-11-28). The Spec tab tells its own affected list and is
   left out. The page turns the answer into a sentence.
 * `listing`, `diff_of` and `revert` read git through the callables the server
   hands in (its own helper, so nothing here starts a process of its own) and
@@ -52,13 +53,15 @@ def _written(path: str, answer) -> bool:
 
 
 def effect_of(path: str, answer, documents: Callable[[], Optional[int]],
-              stage_of: Callable[[str], Optional[int]]) -> Optional[dict]:
+              read_by: Callable[[str], tuple]) -> Optional[dict]:
     """What the save at *path* that was answered with *answer* does to a
     harvest that exists, or None where it says nothing: {"harvest": whether
     documents read from now on are read with it, "documents": how many
     harvested documents keep their reading (None where there is no harvest),
-    "stages": the stages whose next rebuild takes it}. *stage_of(rule)* is
-    the stage a rule of a stage belongs to, None for any other rule."""
+    "stages": the stages whose next rebuild takes it}. *read_by(rule)* is
+    (whether the documents read from now on read the rule, the stages that
+    read it): a rule of a stage is read by its stage, a rule of another
+    tab by the harvest and by every stage whose code reads it too."""
     if path not in HARVEST_SAVES and path not in APPLIES:
         return None
     if not _written(path, answer):
@@ -70,18 +73,18 @@ def effect_of(path: str, answer, documents: Callable[[], Optional[int]],
         names = [row.get("name") for row in rows if isinstance(row, dict)]
         if not names:                   # no rule differs: nothing to say
             return None
-        stages = sorted({stage_of(name) for name in names
-                         if stage_of(name) is not None})
-        harvest = any(stage_of(name) is None for name in names)
+        read = [read_by(name) for name in names]
+        stages = sorted({stage for _harvest, of in read for stage in of})
+        harvest = any(harvest for harvest, _of in read)
     return {"harvest": harvest,
             "documents": documents() if harvest else None,
             "stages": stages}
 
 
 def with_effect(path: str, answer, documents: Callable[[], Optional[int]],
-                stage_of: Callable[[str], Optional[int]]):
+                read_by: Callable[[str], tuple]):
     """*answer* with its "effect" where the save has one."""
-    found = effect_of(path, answer, documents, stage_of)
+    found = effect_of(path, answer, documents, read_by)
     return answer if found is None else {**answer, "effect": found}
 
 

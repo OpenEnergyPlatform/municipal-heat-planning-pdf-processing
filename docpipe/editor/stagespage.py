@@ -84,6 +84,16 @@ def group_of(stage: dict) -> str:
         f"docpipe.ruleset.{stage['rules']}").GROUP
 
 
+def stages_reading(one) -> list:
+    """The stages that read the rule *one*: for a rule of the tab "stages"
+    the stage whose group it stands in, and every stage its `stages` name,
+    whose code reads it too (owner request 2026-11-28: stage 3 reads the
+    sentence rules of the flow)."""
+    own = [stage["n"] for stage in STAGES
+           if one.tab == "stages" and group_of(stage) == one.group]
+    return sorted(set(own) | set(one.stages))
+
+
 def prompts_of(stage: dict, listed: set) -> list:
     """The prompts the stage asks with that the profile has: those it names,
     or for a stage that writes a request log every prompt its requests are

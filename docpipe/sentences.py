@@ -10,7 +10,10 @@ unless the text before the mark ends in an abbreviation (rule
 text at its sentence ends takes the cuts from `ends`: the numbered lines of
 a document (`extraction/units.py`), the halves of a list entry that does not
 fit a request (`extraction/addressed.py`) and the cuts of a section that is
-too long for one request of stage 4 (`refinement/split.py`).
+too long for one request of stage 4 (`refinement/split.py`). Whether a text
+ends a sentence where nothing of what follows is known, the end of a page's
+text before a footnote of stage 3 (`preprocessing/sections.py`), is
+`closes`, with the same marks and closers (owner request 2026-11-28).
 
 Nothing here imports the extraction or the refinement at load time, so both
 may import it.
@@ -65,6 +68,28 @@ def sentence_end():
             + r"\s+(?=" + (r"[" + re.escape(before) + r"]?" if before else "")
             + r"[" + re.escape(rules.get("sentence_starts")) + r"])")
     return rules.derived("sentences.end", made)
+
+
+def closing():
+    """The end of a text that ends a sentence: a mark of the rule
+    `sentence_marks`, then only characters of `sentence_closers`."""
+    def made():
+        closers = rules.get("sentence_closers")
+        return re.compile(
+            r"[" + re.escape(rules.get("sentence_marks")) + r"]"
+            + (r"[" + re.escape(closers) + r"]*" if closers else "")
+            + r"$")
+    return rules.derived("sentences.closing", made)
+
+
+def closes(text: str) -> bool:
+    """Does *text* end a sentence: does it end, but for spaces, with a mark
+    that ends a sentence and after it only characters that close one?
+    What follows the text is not known here, so neither the start of the
+    next sentence nor an abbreviation counts. Stage 3 sets a footnote
+    after the text of its page only where it does
+    (`preprocessing/sections.py`)."""
+    return bool(closing().search((text or "").rstrip()))
 
 
 def ends_abbreviated(text: str, after: str = "") -> bool:
