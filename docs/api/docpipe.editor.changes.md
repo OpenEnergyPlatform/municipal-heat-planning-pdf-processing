@@ -45,7 +45,8 @@ harvested documents keep their reading (None where there is no harvest),
 "stages": the stages whose next rebuild takes it}. *read_by(rule)* is
 (whether the documents read from now on read the rule, the stages that
 read it): a rule of a stage is read by its stage, a rule of another
-tab by the harvest and by every stage whose code reads it too.
+tab by the harvest, and each by whatever else its code reads it in
+(`Rule.stages`, `Rule.harvest`).
 
 ### with_effect
 

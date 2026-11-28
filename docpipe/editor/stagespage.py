@@ -86,12 +86,22 @@ def group_of(stage: dict) -> str:
 
 def stages_reading(one) -> list:
     """The stages that read the rule *one*: for a rule of the tab "stages"
-    the stage whose group it stands in, and every stage its `stages` name,
-    whose code reads it too (owner request 2026-11-28: stage 3 reads the
-    sentence rules of the flow)."""
+    the stage whose group it stands in, and for a rule of any tab every
+    stage its `stages` name, whose code reads it too (owner request
+    2026-11-28: stage 3 reads the sentence rules of the flow, stage 6 the
+    attempts of stage 4)."""
     own = [stage["n"] for stage in STAGES
            if one.tab == "stages" and group_of(stage) == one.group]
     return sorted(set(own) | set(one.stages))
+
+
+def harvest_reads(one) -> bool:
+    """Whether the documents read from now on read the rule *one*: what
+    the rule says (`harvest`), else by its tab, a rule of the tab "stages"
+    no and any other yes (owner request 2026-11-28: the context sentence
+    is read by stage 6 alone, the picture size by the search of the
+    harvest too)."""
+    return one.tab != "stages" if one.harvest is None else one.harvest
 
 
 def prompts_of(stage: dict, listed: set) -> list:

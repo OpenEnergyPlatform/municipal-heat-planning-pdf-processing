@@ -250,7 +250,7 @@ RULES: tuple = (
          "the vectors of every table and figure change, which `--step "
          "sync` finds and embeds again. Off, the standard: nothing is "
          "asked and the text of a table or figure is as it always was.",
-         decided="2026-11-17", stages=(6,),
+         decided="2026-11-17", stages=(6,), harvest=False,
          where="chunking/context.py (ask_all, attach), "
                "chunking/chunking.py (build_embedding_inputs)",
          title="Context sentence per table or figure"),

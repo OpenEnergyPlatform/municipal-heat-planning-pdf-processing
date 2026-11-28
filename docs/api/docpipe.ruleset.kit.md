@@ -40,6 +40,7 @@ Fields:
 - `where: str = ""`: where the code applies it
 - `steps: tuple = ()`: the kinds of steps that read it
 - `stages: tuple = ()`: the stages before the harvest whose
+- `harvest: Optional[bool] = None`: whether the documents read from now
 - `machine: bool = False`: a value of the machine (a server's
 - `secret: bool = False`: a key: set at the start only (.env),
 - `title: str = ""`: its name in words, as the page shows

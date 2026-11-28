@@ -262,14 +262,15 @@ RULES: tuple = (
          "citations and read by the model. Changing it leaves earlier "
          "results with the old title, so rebuild stage 3 and the stages "
          "after it for the documents that were read. Takes effect when "
-         "stage 3 runs again.", where="sections.py (build_sections)",
+         "stage 3 runs again.", stages=(4,),
+         where="sections.py (build_sections), refinement/refine.py",
          title="Title of the section before the first heading"),
     rule("part_section_title", "stages", GROUP, "text",
          "The title of a part of a section that was split and has no "
          "title of its own. It is stored with the part and shown in "
          "citations. Changing it leaves earlier results with the old "
          "title. Takes effect when stage 4 runs again.",
-         where="split.py (apply_cuts)",
+         stages=(4,), where="split.py (apply_cuts)",
          title="Title of an untitled part of a section"),
     rule("normalize_unicode_nfkc", "stages", GROUP, "switch",
          "On: text is brought to the compatible normal form of Unicode "

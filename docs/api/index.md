@@ -111,7 +111,7 @@ is for and what it hands to what; this is the reference.
 - [docpipe.editor.sourcespage](docpipe.editor.sourcespage.md): Where a profile's ontology, shapes and graph come from, as `docpipe edit` shows, fetches and applies them, and what they say differently from the spec. (17 functions)
 - [docpipe.editor.specs](docpipe.editor.specs.md): What the editor does with a profile's extraction spec. (1 class, 22 functions)
 - [docpipe.editor.staged](docpipe.editor.staged.md): A recorded request of stage 4 or 5, put together again from the prompt files and sent once more. (7 functions)
-- [docpipe.editor.stagespage](docpipe.editor.stagespage.md): The Stages tab: the stages before the harvest as a picture. (5 functions)
+- [docpipe.editor.stagespage](docpipe.editor.stagespage.md): The Stages tab: the stages before the harvest as a picture. (6 functions)
 - [docpipe.editor.start](docpipe.editor.start.md): `docpipe edit` itself: it starts the server, and starts it again with the profile the page switches to. (7 functions)
 - [docpipe.editor.statsview](docpipe.editor.statsview.md): what the newest statistics file of a harvest says, for the Spec tab of `docpipe edit` (owner request 2026-11-27, point 6). (2 functions)
 - [docpipe.editor.trying](docpipe.editor.trying.md): A recorded request sent once more with a changed prompt, and what the new answer is worth. (1 class, 12 functions)

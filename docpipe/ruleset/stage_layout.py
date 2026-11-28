@@ -99,7 +99,7 @@ RULES: tuple = (
          "its own after the text of its page. Empty: no region is read as a "
          "footnote. Takes effect when stage 2 runs again; stage 3 places "
          "the footnotes when it runs again.",
-         choices=LABELS, empty=True,
+         choices=LABELS, empty=True, stages=(3,),
          where="layout_blocks.py (process_page), sections.py "
                "(_block_is_footnote)",
          title="Kinds of region that are footnotes"),
@@ -127,7 +127,7 @@ RULES: tuple = (
          "section of the document in stage 3. A kind you add opens "
          "sections; one you take out is read as plain text. Takes effect "
          "when stage 2 runs again; stage 3 builds the sections when it "
-         "runs again.", choices=LABELS,
+         "runs again.", choices=LABELS, stages=(3,),
          where="layout_blocks.py, layout_captions.py, headings.py, "
                "sections.py",
          title="Kinds of region that are headings"),

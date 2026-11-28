@@ -135,10 +135,14 @@ under the save, after every save of every tab: whether documents read from now
 on are read with the change, how many harvested documents keep their reading
 (a stamp rests on the spec alone, so only the Spec tab says which documents an
 edit makes stale), and the stages whose next rebuild takes the rule: the stage
-of a rule of the Stages tab, and every stage whose code reads a rule of another
-tab too, as the rule names them (`Rule.stages`; the sentence marks of the flow
+of a rule of the Stages tab, and every other stage whose code reads the rule
+too, of any tab, as the rule names them (`Rule.stages`; the sentence marks of the flow
 are read by stage 3 for its footnotes and by stage 4 for its cuts, owner
-request 2026-11-28, `tests/test_rule_stages.py`). A counter of the saves (`lib/saves.ts`) lets the other tabs notice a
+request 2026-11-28, `tests/test_rule_stages.py`). Whether the documents read
+from now on read it follows the code in the same way: by its tab, unless the
+rule says otherwise (`Rule.harvest`; the context sentence is read by stage 6
+alone, the picture size and the instruction of stage 6 by the search of the
+harvest too). A counter of the saves (`lib/saves.ts`) lets the other tabs notice a
 save made in one of them: a tab that is not edited is loaded again, and a tab
 that holds edits keeps them and says "Saved elsewhere, reload" instead of
 showing the older state without a word. A tab that cannot load shows the

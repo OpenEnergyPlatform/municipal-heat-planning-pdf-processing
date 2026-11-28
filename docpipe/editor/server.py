@@ -480,7 +480,8 @@ class App:
         one = rule_files.registry(self.profile).get(name)
         if one is None:
             return True, []
-        return one.tab != "stages", stagespage.stages_reading(one)
+        return (stagespage.harvest_reads(one),
+                stagespage.stages_reading(one))
 
     # -- endpoints --
 
