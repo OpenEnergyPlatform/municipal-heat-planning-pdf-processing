@@ -556,8 +556,8 @@ planning threads each asking for its own probes, every probe
 loaded another copy of the 8B model onto the same card: five fit into 80 GB,
 the sixth died of CUDA OOM, and with it all sixteen documents.
 
-The double check is not decoration — eight threads reach this together on
-the first probe, and without the lock they would each build one.
+Eight threads reach this together on the first probe: one builds, the
+others wait for it (`threads.Once`), so only one model is built.
 
 ### make_shared_content
 

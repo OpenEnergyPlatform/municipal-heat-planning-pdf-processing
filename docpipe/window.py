@@ -30,9 +30,13 @@ Author: Felix Vossel
 from __future__ import annotations
 
 import logging
-import threading
 from dataclasses import dataclass, field
 from typing import Callable, Optional, Sequence
+
+import httpx
+from PIL import Image
+
+from . import shared
 
 log = logging.getLogger(__name__)
 
@@ -54,9 +58,9 @@ class Window:
     picture: Optional[Callable[[str], int]] = None
     # Texts counted exactly, kept: a text is asked once however often a
     # split looks at it.
-    _counted: dict = field(default_factory=dict, repr=False, compare=False)
-    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False,
-                                  compare=False)
+    _counted: shared.PerKey = field(
+        default_factory=lambda: shared.PerKey("counted texts"), repr=False,
+        compare=False)
 
     def room(self, pictures: Sequence = ()) -> int:
         """The tokens left for the text of a request with *pictures*."""
@@ -76,15 +80,12 @@ class Window:
         size = len((text or "").encode("utf-8"))
         if self.count is None or (room is not None and size <= room):
             return size
-        with self._lock:
-            known = self._counted.get(text)
+        known = self._counted.peek(text)
         if known is None:
             counted = self.count(text)
             if counted is None:
                 return size
-            known = int(counted)
-            with self._lock:
-                self._counted[text] = known
+            known = self._counted.put(text, int(counted))
         return known
 
     def fits(self, text: str, pictures: Sequence = ()) -> bool:
@@ -215,7 +216,6 @@ def served_limit(base_url: str, model: str = "", api_key: str = "",
     url = root_of(base_url) + "/v1/models"
     try:
         if get is None:
-            import httpx
             answer = httpx.get(url, headers=_headers(api_key),
                                timeout=timeout)
             answer.raise_for_status()
@@ -246,7 +246,6 @@ def server_counter(base_url: str, model: str, api_key: str = "",
     def ask(body: dict) -> dict:
         if post is not None:
             return post(url, body)
-        import httpx
         answer = httpx.post(url, json=body, headers=_headers(api_key),
                             timeout=timeout)
         answer.raise_for_status()
@@ -288,7 +287,6 @@ def server_frame(base_url: str, model: str, messages: list,
         if post is not None:
             data = post(url, body)
         else:
-            import httpx
             answer = httpx.post(url, json=body, headers=_headers(api_key),
                                 timeout=timeout)
             answer.raise_for_status()
@@ -309,7 +307,6 @@ def picture_tokens(path: str, factor: int, most: Optional[int] = None) -> int:
     (the processor's own cap, where known); where the picture cannot be read,
     *most*."""
     try:
-        from PIL import Image
         with Image.open(path) as image:
             width, height = image.size
     except Exception:

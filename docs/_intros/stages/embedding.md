@@ -121,11 +121,11 @@ one call as concurrent requests, one chat each, and the server batches them;
 ### Embedding with a resident local model
 
 `LocalEmbedder.__init__` stores `model` and `max_length` (falling back to
-`config.*`) and sets `self._resident` to `None`; nothing loads yet. On the
-first call to `embed()`, a double-checked lock (check, acquire
-`self._lock`, check again) constructs
-`docpipe.chunking.qwen3_vl_embedding.MultiGPUEmbedder`; later calls reuse
-that instance. `embed()` then calls `self._resident.process(list(items))`,
+`config.*`) and holds the model in a `docpipe.shared.Once`; nothing loads
+yet. The first call to `embed()` constructs
+`docpipe.chunking.qwen3_vl_embedding.MultiGPUEmbedder` in that thread, every
+other thread asking meanwhile waits for it, and later calls reuse that
+instance. `embed()` then calls `self._resident.process(list(items))`,
 not `.embed()` (`MultiGPUEmbedder` speaks `process()` and returns a tensor
 in its device's precision, bf16 on a GPU and fp32 on the CPU), converting
 the result with `.detach().float().cpu().tolist()`.
@@ -226,14 +226,11 @@ error raised anywhere (`docpipe/chunking/config.py:13` to `16`).
   a server of one's own; only a hosted API that answers "not now" is asked
   again, in the `input` form (`docpipe/embedding/api.py:133` to `152`).
 - Two or more threads calling `LocalEmbedder.embed()` before the model has
-  ever loaded are serialized by the double-checked lock, so only the first
-  thread through constructs `MultiGPUEmbedder`; without the second check
-  inside the lock, concurrent threads could each start their own load
-  (`docpipe/embedding/local.py:48` to `58`).
-- `ApiEmbedder.client()` builds `self._client` the same lazily-checked
-  way, but with no lock: two threads calling `embed()` before any client
-  exists could each construct their own `OpenAI` client
-  (`docpipe/embedding/api.py:127` to `131`).
+  ever loaded wait for the first one's load (`docpipe.shared.Once`), so only
+  one `MultiGPUEmbedder` is constructed; a load that raises leaves nothing
+  behind, and the next call loads again.
+- `ApiEmbedder.client()` builds its client the same way, once, whole before
+  any other thread uses it.
 - A single replica's forward pass raising inside `MultiGPUEmbedder.process()`
   is captured per thread; once every thread joins, the first captured
   exception is re-raised on the main thread and the whole call fails
@@ -283,8 +280,8 @@ not redeclared, by `docpipe/chunking/config.py`,
 `docpipe/inference/faiss_store.py` and `docpipe/app/config.py`.
 
 `docpipe/embedding/local.py` implements `LocalEmbedder`, the GPU-resident
-backend that lazily constructs and holds one `MultiGPUEmbedder` behind a
-double-checked lock, translating its `process()`/tensor interface into
+backend that constructs one `MultiGPUEmbedder` on first use and holds it
+(`docpipe.shared.Once`), translating its `process()`/tensor interface into
 this package's `embed()`/list-of-floats contract. It is used directly by
 `docpipe/extraction/runner.py` and, through `get_embedder()`, by
 `docpipe/app/app.py`.

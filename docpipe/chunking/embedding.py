@@ -36,6 +36,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional
 
+import faiss
 import numpy as np
 
 from .config import EMBEDDING_MODEL, EMBEDDING_DIM, EMBEDDING_BATCH_SIZE, MAX_TOKEN_LENGTH
@@ -95,7 +96,6 @@ def load_or_create_index(index_path: Path) -> tuple[faiss.Index, int]:
     Returns (index, next_id). next_id is only a floor derived from ntotal —
     reconcile it with next_faiss_id(db) before allocating.
     """
-    import faiss
     if index_path.exists():
         log.info("Loading existing FAISS index: %s", index_path)
         index = faiss.read_index(str(index_path))
@@ -119,7 +119,6 @@ def index_ids(index: faiss.Index) -> list:
     id_map = getattr(index, "id_map", None)
     if id_map is None:                       # a plain, non-IDMap index
         return []
-    import faiss
     try:
         return [int(i) for i in faiss.vector_to_array(id_map)]
     except Exception:                        # a test double, or an empty map
@@ -130,7 +129,6 @@ def save_index(index: faiss.Index, index_path: Path) -> None:
     """Save the FAISS index to disk, written whole under a new name first: a
     job killed while the file is written leaves the last saved index, which
     the next run resumes from, and not a truncated one it cannot load."""
-    import faiss
     index_path = Path(index_path)
     index_path.parent.mkdir(parents=True, exist_ok=True)
     part = index_path.with_name(index_path.name + ".part")

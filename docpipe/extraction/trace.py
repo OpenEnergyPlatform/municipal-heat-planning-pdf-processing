@@ -69,7 +69,7 @@ import zlib
 from pathlib import Path
 from typing import Callable, Iterable, Iterator, Optional
 
-from .. import rules
+from .. import rules, shared
 from ..ruleset.passes import run_value
 
 log = logging.getLogger(__name__)
@@ -92,16 +92,17 @@ PIECE = "piece"
 DUMPS = ({"ensure_ascii": False, "indent": 2}, {"ensure_ascii": False},
          {"indent": 2}, {})
 
-_lock = threading.Lock()
-_files: dict = {}
-_written: dict = {}             # document id -> the pieces its file holds
-_root: Optional[Path] = None
-_name_of: Optional[Callable] = None
+# The open files ("files": document id -> file) and the pieces each holds
+# ("written": document id -> pieces). Every thread writes, so each write is
+# made under its lock.
+_open = shared.Shared({"files": {}, "written": {}}, "open traces")
+# (the folder traces go to, the function that names a file): set together,
+# so that no thread sees the new folder with the old function.
+_where = shared.Shared((None, None), "trace folder")
 _thread = threading.local()
 # The numbers given in each document so far: {document id: {"rid": n,
-# "sid": n}}.
-_numbers: dict = {}
-_number_lock = threading.Lock()
+# "sid": n}}. Every thread numbers, so each change is made under its lock.
+_numbers = shared.Shared({}, "trace numbers")
 # The search running where an event is written (`searching`): {"doc", "sid",
 # "vector"}, the places of the vector search by passage under "vector".
 _SEARCH: contextvars.ContextVar = contextvars.ContextVar("trace_search",
@@ -109,7 +110,6 @@ _SEARCH: contextvars.ContextVar = contextvars.ContextVar("trace_search",
 # What makes the head of a document's trace (`set_head`), and the head it
 # made, made once a run.
 _head_maker: Optional[Callable] = None
-_head: Optional[dict] = None
 # The fields that say which request an event reports: a request asked again
 # (`AGAIN`) follows the last one of its thread with the same of them.
 SAME_REQUEST = ("parameter", "owner", "value", "coordinate", "box", "chunk",
@@ -118,20 +118,32 @@ SAME_REQUEST = ("parameter", "owner", "value", "coordinate", "box", "chunk",
 BLANKED = "(blanked)"
 
 
+def _make_head() -> dict:
+    return dict(_head_maker() or {})
+
+
+# Made by the first trace opened, whole before any other thread sees it.
+_head = shared.Once(_make_head, "head of the traces")
+
+
+def _root_of() -> Optional[Path]:
+    """The folder traces go to, None before one is opened."""
+    return _where.copy()[0]
+
+
 def open_trace(directory, name_of: Callable) -> None:
     """Start writing traces under `directory`, naming files via `name_of(id)`."""
-    global _root, _name_of
     if not enabled():
         return
     # A file opened under an earlier directory would go on taking the events
     # of its document, and this directory would never see them.
     close()
-    _root = Path(directory)
-    _root.mkdir(parents=True, exist_ok=True)
-    _name_of = name_of
+    root = Path(directory)
+    _where.set((root, name_of))
+    root.mkdir(parents=True, exist_ok=True)
 
 
-def _handle(document_id: int):
+def _handle(held: dict, document_id: int):
     """The open file for this document, started anew the first time it is
     asked for.
 
@@ -139,17 +151,18 @@ def _handle(document_id: int):
     a document being redone, and a trace holding both attempts cannot be
     counted without knowing which line belongs to which.
     """
-    handle = _files.get(document_id)
+    handle = held["files"].get(document_id)
     if handle is not None:
         return handle
-    name = (_name_of(document_id) if _name_of else None) or f"doc{document_id}"
-    path = _root / f"{name}{SUFFIX if compressed() else PLAIN}"
+    root, name_of = _where.copy()
+    name = (name_of(document_id) if name_of else None) or f"doc{document_id}"
+    path = root / f"{name}{SUFFIX if compressed() else PLAIN}"
     # What an earlier run traced is kept, not truncated (archive.py); one it
     # wrote under the other name (plain or compressed) is kept the same way
     # and then replaced, as a trace of this name always was.
     from . import archive
     archive.keep(path)
-    earlier = _root / f"{name}{PLAIN if compressed() else SUFFIX}"
+    earlier = root / f"{name}{PLAIN if compressed() else SUFFIX}"
     if earlier.is_file():
         archive.keep(earlier)
         earlier.unlink()
@@ -157,9 +170,9 @@ def _handle(document_id: int):
         handle = gzip.open(path, "wt", encoding="utf-8")
     else:
         handle = open(path, "wt", encoding="utf-8", newline="\n")
-    _files[document_id] = handle
-    _written[document_id] = set()
-    _write_head(handle, document_id)
+    held["files"][document_id] = handle
+    held["written"][document_id] = set()
+    _write_head(held, handle, document_id)
     return handle
 
 
@@ -257,8 +270,10 @@ def set_head(maker: Optional[Callable]) -> None:
     """What every document's trace starts with: *maker()* -> {field: value},
     made once a run, the first time a trace is opened (`run`). None: no
     head."""
-    global _head_maker, _head
-    _head_maker, _head = maker, None
+    global _head_maker
+    with _open.changing():
+        _head_maker = maker
+        _head.reset()
 
 
 def blanked(values: dict, known: Optional[dict] = None) -> dict:
@@ -283,24 +298,22 @@ def blanked(values: dict, known: Optional[dict] = None) -> dict:
     return out
 
 
-def _write_head(handle, document_id: int) -> None:
+def _write_head(held: dict, handle, document_id: int) -> None:
     """The head of a document's trace, its long texts as pieces. A head that
     could not be made is left out: the trace goes on without it."""
-    global _head
     if _head_maker is None:
         return
     try:
-        if _head is None:
-            _head = dict(_head_maker() or {})
+        head = _head.get()
         pieces: dict = {}
         record = {"t": "run", "doc": document_id}
-        for name, value in _head.items():
+        for name, value in head.items():
             text = json.dumps(value, ensure_ascii=False, default=str,
                               sort_keys=True)
             ref = _ref(text, pieces) if isinstance(value, (dict, list)) \
                 else None
             record[name] = {"piece": ref} if ref is not None else value
-        written = _written[document_id]
+        written = held["written"][document_id]
         for key, text in pieces.items():
             handle.write(json.dumps({"t": PIECE, "doc": document_id,
                                      "id": key, "text": text},
@@ -314,8 +327,8 @@ def _write_head(handle, document_id: int) -> None:
 
 def _number(document_id: int, what: str) -> int:
     """The next number of *what* ("rid", "sid") in the document, from 1."""
-    with _number_lock:
-        held = _numbers.setdefault(document_id, {})
+    with _numbers.changing() as numbers:
+        held = numbers.setdefault(document_id, {})
         held[what] = held.get(what, 0) + 1
         return held[what]
 
@@ -334,7 +347,7 @@ def exchanged(request: dict, response=None, error=None, *,
     None where no queue held the request; *once* says the answer is that of
     the same request sent before and nothing was sent
     (`scheduler.Once`)."""
-    if not enabled() or _root is None:
+    if not enabled() or _root_of() is None:
         return
     if not rules.get("trace_requests"):
         # The step that sent it does not record its requests: whatever
@@ -413,7 +426,7 @@ def searching(document_id: Optional[int], /, **about):
     if current is not None and current["doc"] == document_id:
         yield current["sid"]
         return
-    if not enabled() or _root is None or document_id is None:
+    if not enabled() or _root_of() is None or document_id is None:
         yield None
         return
     sid = _number(document_id, "sid")
@@ -450,7 +463,7 @@ def in_search(kind: str, document_id: Optional[int], /, **fields) -> None:
     """An event of the search running here, under its number; one written
     where no search of the document runs begins a search of its own
     (`searching`) and is written under that."""
-    if not enabled() or _root is None or document_id is None:
+    if not enabled() or _root_of() is None or document_id is None:
         return
     current = search_state(document_id)
     if current is not None:
@@ -477,7 +490,7 @@ def event(kind: str, document_id: Optional[int] = None, /, **fields) -> None:
     if reports:
         pending = getattr(_thread, "exchange", None)
         _thread.exchange = None
-    if not enabled() or _root is None or document_id is None:
+    if not enabled() or _root_of() is None or document_id is None:
         return
     try:
         record = {"t": kind, "doc": document_id}
@@ -493,9 +506,9 @@ def event(kind: str, document_id: Optional[int] = None, /, **fields) -> None:
             if once:
                 record["once"] = True
         line = json.dumps(record, ensure_ascii=False, default=str)
-        with _lock:
-            handle = _handle(document_id)
-            written = _written[document_id]
+        with _open.changing() as held:
+            handle = _handle(held, document_id)
+            written = held["written"][document_id]
             for key, text in pieces.items():
                 if key not in written:
                     handle.write(json.dumps(
@@ -509,11 +522,12 @@ def event(kind: str, document_id: Optional[int] = None, /, **fields) -> None:
 
 def flush(document_id: Optional[int] = None) -> None:
     """Push what is buffered to disk, for one document or for all of them."""
-    if not enabled() or _root is None:
+    if not enabled() or _root_of() is None:
         return
-    with _lock:
-        targets = ([_files[document_id]] if document_id in _files
-                   else list(_files.values()) if document_id is None else [])
+    with _open.changing() as held:
+        files = held["files"]
+        targets = ([files[document_id]] if document_id in files
+                   else list(files.values()) if document_id is None else [])
         for handle in targets:
             try:
                 handle.flush()
@@ -531,16 +545,16 @@ def close_stage() -> None:
 
 def close() -> None:
     """Close every open trace. Safe to call twice."""
-    with _lock:
-        for handle in _files.values():
+    with _open.changing() as held:
+        for handle in held["files"].values():
             try:
                 handle.close()
             except Exception:                     # pragma: no cover - defensive
                 pass
-        _files.clear()
-        _written.clear()
-    with _number_lock:
-        _numbers.clear()
+        held["files"].clear()
+        held["written"].clear()
+    with _numbers.changing() as numbers:
+        numbers.clear()
 
 
 # -- a request, without what repeats --------------------------------------------

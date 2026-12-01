@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import pytest
 
+from docpipe import shared
 from docpipe import phrases as phrase_files
 from docpipe.editor import phrases as editor_phrases
 from docpipe.inference import kg_route, wording
@@ -123,7 +124,9 @@ def test_the_kwp_picker_names_a_plans_version_in_the_profiles_words(
         words["version_old"])
     # broken by construction: the label follows other words of the profile
     changed = {**wording.chat_words(KWP), "version_current": "(neu)"}
-    monkeypatch.setitem(wording._chat_checked, KWP.name, changed)
+    own = shared.PerKey("chat words")
+    own.put(KWP.name, changed)
+    monkeypatch.setattr(wording, "_chat_checked", own)
     assert load_catalog(KWP).label(row).endswith("(neu)")
 
 

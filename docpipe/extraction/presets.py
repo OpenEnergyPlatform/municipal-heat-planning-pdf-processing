@@ -21,7 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .addressed import PICTURE
-from .blocks import PER_REQUEST, RULE, SWITCH, Setting
+from .blocks import PER_REQUEST, RULE, SWITCH, Setting, _Registry
 
 
 @dataclass(frozen=True)
@@ -109,7 +109,7 @@ LINES_AROUND = Setting("lines_around", RULE, "sentences around the value",
                        "number gives the model more context and makes each "
                        "request longer.")
 
-PRESETS = {preset.name: preset for preset in (
+PRESETS = _Registry({preset.name: preset for preset in (
     Preset(
         "transcribe", "Write out the figures",
         "The model looks at the picture of each figure once and writes it "
@@ -440,9 +440,10 @@ PRESETS = {preset.name: preset for preset in (
         values={"fetch": True},
         attached=ASKING, decided="2026-11-08, 2026-11-12", spec="names",
         rules_as="names"),
-)}
+)})
 
-for _preset in PRESETS.values():
+# dict's own read: at import the library must not be asked to fill itself.
+for _preset in dict.values(PRESETS):
     assert _preset.request, _preset.name
 
 
@@ -456,7 +457,7 @@ def preset(name: str):
 
 def register(one: Preset) -> None:
     """A preset of a profile (`profiles/<name>/blocks.py: PRESETS`)."""
-    held = PRESETS.get(one.name)
+    held = dict.get(PRESETS, one.name)   # not waiting: the library fills it
     if held is not None and held.profile != one.profile:
         raise ValueError(f"profile {one.profile!r} has a preset "
                          f"{one.name!r}, which {held.profile or 'the core'} "

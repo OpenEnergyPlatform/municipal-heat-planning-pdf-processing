@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from docpipe import shared
 from docpipe import rules
 from docpipe.extraction import scheduler
 from docpipe.inference import answer, chunker, compare, config, db, llm_client, pool
@@ -64,7 +65,9 @@ def wide(monkeypatch):
     def build(client):
         places(monkeypatch, ("a", "b"), 2)
         made = pool.Pool(client, ("a", "b"), 2)
-        monkeypatch.setattr(pool, "_pool", made)
+        own = shared.PerKey("request pool")
+        own.put("pool", made)
+        monkeypatch.setattr(pool, "_pool", own)
         return made
     return build
 

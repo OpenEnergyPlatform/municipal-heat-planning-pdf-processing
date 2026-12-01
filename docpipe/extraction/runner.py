@@ -60,9 +60,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable, Optional, Sequence
 
+import httpx
+import jsonschema
+from PIL import Image
+
 from docpipe import prompts
 from docpipe import providers
 from docpipe import rules
+from docpipe import shared as threads
 from docpipe.providers.governor import status_of
 from docpipe import usage as token_usage
 from docpipe.llm_preflight import (assert_serving, assert_step_models,
@@ -593,19 +598,16 @@ def code_rounds() -> int:
 
 # How many code runs the sandbox takes at a time, for the whole run (rule
 # `code_slots`). A code run waiting for its turn stands on the sandbox's own
-# timeout otherwise. One semaphore per size the rule has had.
-_SANDBOX: dict = {}
-_SANDBOX_LOCK = threading.Lock()
+# timeout otherwise. One semaphore per size the rule has had (built once per
+# size, whole before any thread sees it).
+_SANDBOX = threads.PerKey("sandbox slots")
 
 
 def sandbox_slots() -> threading.BoundedSemaphore:
     """The semaphore of the code runs the sandbox takes at once, as the rule
     `code_slots` says it now."""
     size = int(rules.get("code_slots"))
-    with _SANDBOX_LOCK:
-        if size not in _SANDBOX:
-            _SANDBOX[size] = threading.BoundedSemaphore(size)
-        return _SANDBOX[size]
+    return _SANDBOX.get(size, lambda: threading.BoundedSemaphore(size))
 
 
 def attach_images() -> bool:
@@ -654,15 +656,16 @@ NODE_CHECK_PROMPT_ID = "extraction/node_check"
 # and EXTRACT_SEARCH_CHUNKS win over the flow's file for a run.
 # A search that only the end of the document stops: every piece is shown.
 REST_TO_END = 1_000_000
-# Set by a pass that reads to the end (`read_to_end`).
-TO_END = False
+# Set by a pass that reads to the end (`read_to_end`), in a worker thread
+# while other threads read it: threads change it, so it goes
+# through docpipe.shared.
+_TO_END = threads.Shared(False, "read to end")
 
 
 def read_to_end() -> None:
     """Every search from here on shows every piece of its document, so a
     coordinate ends read or `unstated` and never `exhausted`."""
-    global TO_END
-    TO_END = True
+    _TO_END.set(True)
 
 
 _flow_logged: Optional[tuple] = None
@@ -727,8 +730,13 @@ def numbers() -> flow_map.Numbers:
 # Retrieval: probe text -> ranked unseen owners of one document
 # ---------------------------------------------------------------------------
 
-_EMBEDDER = None
-_EMBEDDER_LOCK = threading.Lock()
+def _build_embedder():
+    from docpipe.embedding import get_embedder
+    return get_embedder()
+
+
+# Built once, whole before any thread sees it.
+_EMBEDDER = threads.Once(_build_embedder, "embedder")
 
 
 def embedder():
@@ -740,16 +748,10 @@ def embedder():
     loaded another copy of the 8B model onto the same card: five fit into 80 GB,
     the sixth died of CUDA OOM, and with it all sixteen documents.
 
-    The double check is not decoration — eight threads reach this together on
-    the first probe, and without the lock they would each build one.
+    Eight threads reach this together on the first probe: one builds, the
+    others wait for it (`threads.Once`), so only one model is built.
     """
-    global _EMBEDDER
-    if _EMBEDDER is None:
-        with _EMBEDDER_LOCK:
-            if _EMBEDDER is None:
-                from docpipe.embedding import get_embedder
-                _EMBEDDER = get_embedder()
-    return _EMBEDDER
+    return _EMBEDDER.get()
 
 
 class Coalescer:
@@ -864,23 +866,13 @@ def make_shared_content(limit: Optional[int] = None) -> Callable:
     # 252,909), so a run reads each owner once; past the bound the oldest
     # goes, so a larger corpus cannot grow into it.
     bound = rules.get("content_cache_owners") if limit is None else limit
-    lock = threading.Lock()
-    seen: dict = {}
+    seen = threads.PerKey("owner content",
+                         kept=bound if bound > 0 else None)
 
     def fetch(conn, owner_kind: str, owner_id: int):
-        key = (owner_kind, owner_id)
-        try:
-            return seen[key]
-        except KeyError:
-            pass
-        with lock:
-            if key not in seen:
-                content = inference_db.fetch_owner_content(conn, owner_kind,
-                                                           owner_id)
-                if bound > 0 and len(seen) >= bound:
-                    seen.pop(next(iter(seen)))
-                seen[key] = content
-            return seen[key]
+        return seen.get((owner_kind, owner_id),
+                        lambda: inference_db.fetch_owner_content(
+                            conn, owner_kind, owner_id))
 
     return fetch
 
@@ -1346,26 +1338,25 @@ def make_more_sources(db_path: Path, index, id_to_pos: dict,
 
     local = threading.local()
     shared = content or make_shared_content()
-    # The word index, opened at the first search that asks it: [index or
-    # None] once opened.
-    word_index: list = []
-    word_lock = threading.Lock()
-    # The page index likewise: [index or None] once opened.
-    page_index: list = []
+    # The word index, opened at the first search that asks it (built once,
+    # whole before any thread sees it).
+    def _open_words():
+        from docpipe.inference import lexical
+        return lexical.connect(db_path)
+
+    word_index = threads.Once(_open_words, "word index")
+    # The page index likewise.
+    def _open_pages():
+        from docpipe.inference import pages
+        return pages.connect(db_path)
+
+    page_index = threads.Once(_open_pages, "page index")
 
     def pages_of() -> Optional[object]:
-        with word_lock:
-            if not page_index:
-                from docpipe.inference import pages
-                page_index.append(pages.connect(db_path))
-            return page_index[0]
+        return page_index.get()
 
     def words_of() -> Optional[object]:
-        with word_lock:
-            if not word_index:
-                from docpipe.inference import lexical
-                word_index.append(lexical.connect(db_path))
-            return word_index[0]
+        return word_index.get()
 
     def worded(document_id: int, queries: list, exclude: set) -> list:
         """[(kind, id)] of the passages of *document_id* the word index
@@ -1419,15 +1410,19 @@ def make_more_sources(db_path: Path, index, id_to_pos: dict,
 
     def connections():
         if getattr(local, "conn", None) is None:
-            local.conn = sqlite3.connect(readonly_uri(db_path), uri=True)
-            local.conn.row_factory = sqlite3.Row
-            local.cache = query_cache.connect(cache_path, create=False)
+            conn = sqlite3.connect(readonly_uri(db_path), uri=True)
+            conn.row_factory = sqlite3.Row
+            cache = query_cache.connect(cache_path, create=False)
             # One per thread, so the document's sub-index and the score
             # matrix survive from one round to the next; built per call they
             # were rebuilt for every round of every coordinate.
-            local.retrieve = make_retrieve(local.conn, index, id_to_pos,
-                                           local.cache, shared)
+            local.cache = cache
+            local.retrieve = make_retrieve(conn, index, id_to_pos,
+                                           cache, shared)
             local.rerank = reranker() if reranker is not None else None
+            # The mark that it is built comes last: a build that failed
+            # leaves nothing the next call takes for whole.
+            local.conn = conn
         return local.retrieve
 
     def more_sources(document_id: int, queries: list, exclude: set,
@@ -2536,15 +2531,14 @@ def make_asks(profile=None) -> Optional[addressed_map.Asks]:
     def optional(kind: str) -> Optional[Callable]:
         return asker(kind) if kind in loaded else None
 
-    own_cut: dict = {}
+    own_cut = threads.PerKey("own prompt parts")
 
     def own_parts(prompt):
         # A general step's prompt: a prompt file of the profile, or a text
         # of the step's own, cut at its markers like every prompt.
         key = json.dumps(prompt, sort_keys=True, ensure_ascii=False)
-        if key not in own_cut:
-            own_cut[key] = thread_map.cut(own_prompt(prompt, profile))
-        return own_cut[key]
+        return own_cut.get(
+            key, lambda: thread_map.cut(own_prompt(prompt, profile)))
 
     def general_ask(prompt, payload, document_id, /, shape, example,
                     follow=False, kind=None, **noted):
@@ -2634,7 +2628,7 @@ def search_budget() -> tuple:
     of figures, 15 of text, 5 a request), from the run's flow (`NUMBERS`);
     a pass that reads to the end shows every piece (`read_to_end`)."""
     taken = numbers()
-    pieces = REST_TO_END if TO_END else taken.search_pieces
+    pieces = REST_TO_END if _TO_END.copy() else taken.search_pieces
     return pieces, taken.shares(), taken.search_per_request
 
 
@@ -2829,8 +2823,8 @@ def watch_server(on_dead: Callable, *, probe: Callable = probe_server,
     return thread
 
 
-_SHARED_HTTP = None
-_SHARED_HTTP_LOCK = threading.Lock()
+# The one client, built once (key "client"), whole before any thread sees it.
+_HTTP = threads.PerKey("shared http client")
 
 
 def shared_http(limit=None):
@@ -2846,17 +2840,15 @@ def shared_http(limit=None):
     run may have open at once (*limit*, the run's `LIMIT`), holds no more
     connections than requests in flight. Made once, with the first client.
     """
-    global _SHARED_HTTP
-    with _SHARED_HTTP_LOCK:
-        if _SHARED_HTTP is None:
-            import httpx
-            most = rules.get("http_connections") or getattr(
-                limit if limit is not None else LIMIT, "maximum", None)
-            _SHARED_HTTP = httpx.Client(
-                limits=httpx.Limits(max_connections=most,
-                                    max_keepalive_connections=most),
-                timeout=llm_timeout())
-        return _SHARED_HTTP
+    def build():
+        most = rules.get("http_connections") or getattr(
+            limit if limit is not None else LIMIT, "maximum", None)
+        return httpx.Client(
+            limits=httpx.Limits(max_connections=most,
+                                max_keepalive_connections=most),
+            timeout=llm_timeout())
+
+    return _HTTP.get("client", build)
 
 
 def _client():
@@ -2927,7 +2919,8 @@ def _loads_object(raw_text, document_id=None, where: str = "",
 _DECODER = json.JSONDecoder()
 
 
-_UNPARSABLE_SHOWN = 0
+# How many were shown; threads count it, so it goes through docpipe.shared.
+_UNPARSABLE = threads.Shared({"shown": 0}, "unparsable replies shown")
 
 
 def _unparsable(reply) -> str:
@@ -2938,10 +2931,11 @@ def _unparsable(reply) -> str:
     cut off mid-reasoning, or returned nothing at all. Bounded: the point is a
     handful of examples, not a second copy of the run in the log.
     """
-    global _UNPARSABLE_SHOWN
-    if _UNPARSABLE_SHOWN >= rules.get("show_unparsable"):
-        return ""
-    _UNPARSABLE_SHOWN += 1
+    most = rules.get("show_unparsable")
+    with _UNPARSABLE.changing() as count:
+        if count["shown"] >= most:
+            return ""
+        count["shown"] += 1
     message = getattr(reply, "message", None)
     content = (getattr(message, "content", None) or "")
     reasoning = (getattr(message, "reasoning_content", None) or "")
@@ -3131,8 +3125,12 @@ def _parameter_payload(parameter) -> dict:
     return payload
 
 
-_IMAGES: dict = {}
-_IMAGES_LOCK = threading.Lock()
+# Crops made, built once per key (bound: rule `image_cache_crops`, set at use).
+_IMAGES = threads.PerKey("image crops")
+
+
+class _CropFailed(Exception):
+    """The crop could not be attached (logged where it happened)."""
 
 
 def _image_data_url(path: str,
@@ -3165,42 +3163,45 @@ def _image_data_url(path: str,
     side, kind = image_max_side(), rules.get("image_format")
     region = tuple(region) if region else None
     key = (path, side, kind, region)
-    with _IMAGES_LOCK:
-        if key in _IMAGES:
-            return _IMAGES[key]
+    hit = _IMAGES.peek(key)
+    if hit is not None:
+        return hit
+
+    def build() -> str:
+        try:
+            img = Image.open(path)
+            if region:
+                width, height = img.size
+                left, top, right, bottom = region
+                box = (width * left // 1000, height * top // 1000,
+                       max(width * right // 1000, width * left // 1000 + 1),
+                       max(height * bottom // 1000, height * top // 1000 + 1))
+                img = img.crop(box)
+                if max(img.size) < side:
+                    scale = side / max(img.size)
+                    img = img.resize((max(1, round(img.size[0] * scale)),
+                                      max(1, round(img.size[1] * scale))),
+                                     Image.LANCZOS)
+            if max(img.size) > side:
+                img.thumbnail((side, side))
+            if kind == "jpeg" and img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
+            buf = io.BytesIO()
+            img.save(buf, format=kind.upper())
+        except Exception as exc:
+            log.warning("   crop not attachable (%s): %s", path, exc)
+            raise _CropFailed() from exc
+        return (f"data:image/{kind};base64,"
+                + base64.b64encode(buf.getvalue()).decode())
+
+    most = rules.get("image_cache_crops")
     try:
-        from PIL import Image
-        img = Image.open(path)
-        if region:
-            width, height = img.size
-            left, top, right, bottom = region
-            box = (width * left // 1000, height * top // 1000,
-                   max(width * right // 1000, width * left // 1000 + 1),
-                   max(height * bottom // 1000, height * top // 1000 + 1))
-            img = img.crop(box)
-            if max(img.size) < side:
-                scale = side / max(img.size)
-                img = img.resize((max(1, round(img.size[0] * scale)),
-                                  max(1, round(img.size[1] * scale))),
-                                 Image.LANCZOS)
-        if max(img.size) > side:
-            img.thumbnail((side, side))
-        if kind == "jpeg" and img.mode not in ("RGB", "L"):
-            img = img.convert("RGB")
-        buf = io.BytesIO()
-        img.save(buf, format=kind.upper())
-    except Exception as exc:
-        log.warning("   crop not attachable (%s): %s", path, exc)
+        if not most:
+            return build()
+        _IMAGES.kept = most
+        return _IMAGES.get(key, build)
+    except _CropFailed:
         return None
-    url = (f"data:image/{kind};base64,"
-           + base64.b64encode(buf.getvalue()).decode())
-    with _IMAGES_LOCK:
-        most = rules.get("image_cache_crops")
-        while most and len(_IMAGES) >= most:
-            _IMAGES.pop(next(iter(_IMAGES)))
-        if most:
-            _IMAGES[key] = url
-    return url
 
 
 def _image_part(path: str,
@@ -3805,8 +3806,8 @@ def make_chooser(profile, tree: Optional[list] = None) -> Optional[Callable]:
     return choose
 
 
-_COMPUTE_POOLS: dict = {}
-_COMPUTE_POOLS_LOCK = threading.Lock()
+# One pool per size, built once, whole before any thread sees it.
+_COMPUTE_POOLS = threads.PerKey("compute pools")
 
 
 def compute_pool() -> ThreadPoolExecutor:
@@ -3814,11 +3815,8 @@ def compute_pool() -> ThreadPoolExecutor:
     as many as the rule `compute_parallel` says now (one pool for each size
     it has had)."""
     size = int(rules.get("compute_parallel"))
-    with _COMPUTE_POOLS_LOCK:
-        if size not in _COMPUTE_POOLS:
-            _COMPUTE_POOLS[size] = ThreadPoolExecutor(
-                max_workers=size, thread_name_prefix="compute")
-        return _COMPUTE_POOLS[size]
+    return _COMPUTE_POOLS.get(size, lambda: ThreadPoolExecutor(
+        max_workers=size, thread_name_prefix="compute"))
 
 
 def make_computer(profile, passages_of: Optional[Callable] = None,
@@ -4331,69 +4329,69 @@ def make_locate(db_path: Path, pdf_root: Optional[Path]) -> Optional[Callable]:
     # for every single one of them — a file open, an xref parse and a page
     # layout per quote, over NFS. Bounded, so a corpus run cannot grow into
     # them: a page's words are some tens of kilobytes.
+    # The lock keeps MuPDF to one thread at a time. The three caches are
+    # built once per key, whole before any thread sees them.
     lock = threading.Lock()
-    documents: dict = {}
-    section_pages: dict = {}
-    # (pdf path, page) -> words. Bounded: a page's words are some tens of
-    # kilobytes. Not an lru_cache, because that cannot say whether a key is
-    # in it without calling through, and the call is what needs the lock.
-    pages: dict = {}
+    documents = threads.PerKey("document files")
+    section_pages = threads.PerKey("section pages")
+    # (pdf path, page) -> words. Bounded (rule `locate_cache_pages`, set at
+    # use): a page's words are some tens of kilobytes. Built once per key.
+    pages = threads.PerKey("page words")
 
     def words_of(pdf_path, page: int) -> list:
-        """A hit is a dict lookup and waits for nobody. Only a miss enters
-        MuPDF, under the lock, and checks again first: sixty-four documents
-        finish together, and every hit of theirs used to queue behind
-        whichever miss was laying out a page."""
+        """A hit waits for nobody. Only a miss enters MuPDF, under the
+        lock: sixty-four documents finish together, and every hit of theirs
+        used to queue behind whichever miss was laying out a page."""
         key = (str(pdf_path), page)
-        words = pages.get(key)
+        words = pages.peek(key)
         if words is not None:
             return words
-        with lock:
-            words = pages.get(key)
-            if words is None:
-                words = page_words(pdf_path, page)
-                while len(pages) >= rules.get("locate_cache_pages"):
-                    pages.pop(next(iter(pages)))
-                pages[key] = words
-        return words
 
-    def _lookup(document_id: int, owner_kind: str, owner_id: int) -> tuple:
-        with lock:
-            known = document_id in documents
-            filename = documents.get(document_id)
-            pages = section_pages.get((owner_kind, owner_id))
-        if known and (owner_kind != "section" or pages is not None):
-            return filename, pages or []
+        def lay_out() -> list:
+            with lock:
+                return page_words(pdf_path, page)
+
+        pages.kept = rules.get("locate_cache_pages")
+        return pages.get(key, lay_out)
+
+    def _filename(document_id: int):
         conn = sqlite3.connect(readonly_uri(db_path), uri=True)
         try:
-            if not known:
-                row = conn.execute(
-                    "SELECT filename FROM Documents WHERE id = ?",
-                    (document_id,)).fetchone()
-                filename = row[0] if row else None
-            if owner_kind == "section" and pages is None:
-                # SectionPages.page is a foreign key to Pages.id, not a page
-                # number. The old query asked SectionPages for page_number,
-                # raised "no such column" every single time, and the except
-                # below booked it as "this schema has no SectionPages" — so a
-                # section that runs over a page break only ever had its first
-                # page tried.
-                try:
-                    pages = [int(r[0]) for r in conn.execute(
-                        "SELECT pg.page_number FROM SectionPages sp "
-                        "JOIN Pages pg ON sp.page = pg.id "
-                        "WHERE sp.section = ? ORDER BY pg.page_number",
-                        (owner_id,))]
-                except sqlite3.OperationalError as exc:
-                    log.warning("section pages unavailable (%s)", exc)
-                    pages = []
+            row = conn.execute(
+                "SELECT filename FROM Documents WHERE id = ?",
+                (document_id,)).fetchone()
         finally:
             conn.close()
-        with lock:
-            documents[document_id] = filename
-            if owner_kind == "section":
-                section_pages[(owner_kind, owner_id)] = pages or []
-        return filename, pages or []
+        return row[0] if row else None
+
+    def _section_pages(owner_id: int) -> list:
+        conn = sqlite3.connect(readonly_uri(db_path), uri=True)
+        try:
+            # SectionPages.page is a foreign key to Pages.id, not a page
+            # number. The old query asked SectionPages for page_number,
+            # raised "no such column" every single time, and the except
+            # below booked it as "this schema has no SectionPages" — so a
+            # section that runs over a page break only ever had its first
+            # page tried.
+            try:
+                return [int(r[0]) for r in conn.execute(
+                    "SELECT pg.page_number FROM SectionPages sp "
+                    "JOIN Pages pg ON sp.page = pg.id "
+                    "WHERE sp.section = ? ORDER BY pg.page_number",
+                    (owner_id,))]
+            except sqlite3.OperationalError as exc:
+                log.warning("section pages unavailable (%s)", exc)
+                return []
+        finally:
+            conn.close()
+
+    def _lookup(document_id: int, owner_kind: str, owner_id: int) -> tuple:
+        filename = documents.get(document_id,
+                                 lambda: _filename(document_id))
+        if owner_kind != "section":
+            return filename, []
+        return filename, section_pages.get(
+            (owner_kind, owner_id), lambda: _section_pages(owner_id))
 
     def locate(source: Source, quote: str) -> Optional[list]:
         document_id = source.provenance.get("document_id")
@@ -4984,6 +4982,10 @@ def finish_document(report, name: str, out_dir: Path, spec_sha: str,
     return True
 
 
+# Validators per spec, built once per key, whole before any thread sees them.
+_VALIDATORS = threads.PerKey("harvest validators")
+
+
 def _harvest_validators(spec):
     """One validator per branch of the harvest schema, or None.
 
@@ -5002,18 +5004,14 @@ def _harvest_validators(spec):
     # checked against the first one's schema, and every row of it would be
     # reported invalid.
     key = tuple(p.uri for p in spec.parameters)
-    cache = getattr(_harvest_validators, "_cached", None)
-    if cache is None:
-        cache = _harvest_validators._cached = {}
-    if key not in cache:
-        try:
-            import jsonschema
 
+    def compile_validators():
+        try:
             from .schema import build
             harvest = build(spec)["harvest"]
             defs = harvest["$defs"]
             base = {"$schema": harvest["$schema"], "$defs": defs}
-            cache[key] = {
+            return {
                 branch_key: jsonschema.Draft202012Validator(
                     {**base, **defs[branch]})
                 for branch_key, branch in
@@ -5024,8 +5022,9 @@ def _harvest_validators(spec):
                    for p in spec.parameters]}
         except Exception as exc:              # pragma: no cover - defensive
             log.warning("extraction: no schema check (%s)", exc)
-            cache[key] = False
-    return cache[key] or None
+            return False
+
+    return _VALIDATORS.get(key, compile_validators) or None
 
 
 def check_against_schema(report, name: str, spec,
@@ -6118,25 +6117,24 @@ def _main(argv: Optional[list], stack: ExitStack) -> int:
     # stored harvest re-read a coordinate with as well.
     pages_of = make_page_count(args.db)
     every = make_rest_of_document(args.db, content=content)
-    specs: dict = {}
-    specs_lock = threading.Lock()
+    specs = threads.PerKey("document specs")
 
     def spec_for(document_id: int) -> Spec:
         """The spec with the lists this document closes, made once per
         document (`fill_dynamic_axes`, as `closed_spec` below)."""
         if document_axes is None:
             return spec
-        with specs_lock:
-            if document_id in specs:
-                return specs[document_id]
-        conn = sqlite3.connect(readonly_uri(args.db), uri=True)
-        conn.row_factory = sqlite3.Row
-        try:
-            made = fill_dynamic_axes(spec, document_axes(conn, document_id))
-        finally:
-            conn.close()
-        with specs_lock:
-            return specs.setdefault(document_id, made)
+
+        def make() -> Spec:
+            conn = sqlite3.connect(readonly_uri(args.db), uri=True)
+            conn.row_factory = sqlite3.Row
+            try:
+                return fill_dynamic_axes(spec,
+                                         document_axes(conn, document_id))
+            finally:
+                conn.close()
+
+        return specs.get(document_id, make)
 
     def rank(document_id: int, probes: list, exclude: set) -> list:
         """The whole plan, best first for a search's sentences."""

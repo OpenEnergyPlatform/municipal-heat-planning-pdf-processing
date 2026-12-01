@@ -72,6 +72,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Mapping, Optional
 
+import yaml
+
+from . import shared
 from .profile import ENV_VAR, Profile, active_profile
 
 VERSION_FILE = ".prompt_versions.json"
@@ -222,14 +225,13 @@ def per_profile(read):
     its --help, before anybody has named a profile. Read once, so one run
     works with one prompt.
     """
-    cache: dict = {}
+    # Read once per profile, whole before any thread sees it (`shared`).
+    cache = shared.PerKey(f"the prompts of {getattr(read, '__name__', '?')}")
 
     @functools.wraps(read)
     def reader():
         key = os.environ.get(ENV_VAR)
-        if key not in cache:
-            cache[key] = read()
-        return cache[key]
+        return cache.get(key, read)
 
     return reader
 
@@ -309,7 +311,6 @@ def _split(raw: str) -> tuple:
     match = _FRONT_MATTER.match(raw)
     if not match:
         return {}, raw
-    import yaml  # only prompts that carry front matter need it
     meta = yaml.safe_load(match.group(1)) or {}
     if not isinstance(meta, dict):
         raise ValueError("prompt front matter must be a mapping")
@@ -805,7 +806,6 @@ def _composed(prompt_id: str, profile: Profile, owner: Profile, path: Path,
                 if key not in LOADER_KEYS}
     front = _FRONT_MATTER.match(raw).group(1)
     kept = _front_without(front, LOADER_KEYS)
-    import yaml
     if (yaml.safe_load(kept) or {}) != meta_out:
         raise ctx.fail(f"the front matter cannot be written without "
                        f"{list(LOADER_KEYS)} line by line, so the "
@@ -831,14 +831,13 @@ class _PutBack(_MappingABC):
     nothing for what only the render tool shows."""
 
     def __init__(self, labels: list, make):
-        self._labels, self._make, self._made = tuple(labels), make, {}
+        self._labels, self._make = tuple(labels), make
+        self._made = shared.PerKey("the texts with a block put back")
 
     def __getitem__(self, label: str) -> str:
         if label not in self._labels:
             raise KeyError(label)
-        if label not in self._made:
-            self._made[label] = self._make(label)
-        return self._made[label]
+        return self._made.get(label, lambda: self._make(label))
 
     def __iter__(self):
         return iter(self._labels)

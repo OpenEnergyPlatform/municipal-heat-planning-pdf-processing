@@ -49,10 +49,6 @@ NOT_VALUES: dict = {
         "the exit code of a run that SIGTERM stopped, a fact of the shell",
     ("docpipe/extraction/runner.py", "REST_TO_END"):
         "stands for no limit where a search shows every piece of its plan",
-    ("docpipe/extraction/runner.py", "TO_END"):
-        "the state of the process: a pass that reads to the end set it",
-    ("docpipe/extraction/runner.py", "_UNPARSABLE_SHOWN"):
-        "a count of the process of the replies shown so far in the log",
     ("docpipe/extraction/flow.py", "LOADED_KEPT"):
         "the size of a cache of loaded files that changes no result",
 }

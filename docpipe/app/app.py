@@ -51,7 +51,7 @@ import streamlit as st
 from streamlit.runtime.scriptrunner import (
     add_script_run_ctx, get_script_run_ctx)
 
-from docpipe import prompts
+from docpipe import prompts, shared
 from docpipe.app import config, pdf_link
 from docpipe.extraction import gold, trust
 from docpipe.extraction.verify import canonical_number
@@ -75,7 +75,8 @@ T: dict = {}
 # Streamlit refuses two widgets of one identity in a run, and two citations of
 # one document are two download buttons of the same label: each takes a key.
 _downloads = itertools.count()
-_EMBEDDING = threading.Lock()
+# one embedding at a time (threads of the chat ask at once)
+_EMBEDDING = shared.Locks("query embedding")
 
 
 # ---------------------------------------------------------------------------
@@ -215,7 +216,7 @@ def embed_query(item: dict, cache_conn, cache_key: str):
         return cached, True
     # One after the other, on one card. Whoever waited here may find the
     # vector of the same words already there.
-    with _EMBEDDING:
+    with _EMBEDDING.held("embedder"):
         cached = query_cache.get(cache_conn, cache_key)
         if cached is not None:
             return cached, True
@@ -452,8 +453,11 @@ def _spinner(label: str):
 # UI
 # ---------------------------------------------------------------------------
 def main() -> None:
-    T.clear()
-    T.update(wording.ui(WORDS_PROFILE))
+    # Never empty, so that a thread of another run does not meet it so.
+    words = wording.ui(WORDS_PROFILE)
+    T.update(words)
+    for gone in [key for key in list(T) if key not in words]:
+        T.pop(gone, None)
     title = (config.PROFILE.display_title if config.PROFILE
              else T["title_fallback"])
     st.set_page_config(page_title=title, layout="wide")

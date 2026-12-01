@@ -321,7 +321,7 @@ document? Told once per step (rule `show_title_page`, "first").
 #### Plan.key_lock
 
 ```python
-def key_lock(self, key) -> threading.Lock
+def key_lock(self, key)
 ```
 
 #### Plan.measuring
@@ -1700,6 +1700,15 @@ by its words (rule `answer_with`) whose words stand in no shown line is
 looked for in every passage of *passages*, the document's, where the
 rule `check_quote_shown` is off (owner decision 2026-11-12); an address
 is never: the rule is about the quote.
+
+### write_whole
+
+```python
+def write_whole(path: Path, text: str) -> None
+```
+
+Write *path* under a name of its own and put it in place, so that a
+thread or process reading it never finds it half written.
 
 ### repeating
 

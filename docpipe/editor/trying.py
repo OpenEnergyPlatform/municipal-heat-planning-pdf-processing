@@ -43,7 +43,7 @@ from types import SimpleNamespace
 from typing import Callable, Optional
 from urllib.parse import urlsplit
 
-from .. import rules
+from .. import rules, shared
 from . import prompts
 
 # What one click sends at most where the rule cannot be read: the default
@@ -310,31 +310,31 @@ def role_of(trace) -> str:
 
 # The tries that run, by the name the page gave each: `stop` asks one to
 # end after the request it is sending.
-_RUNNING: dict = {}
-_RUNNING_LOCK = threading.Lock()
+# (threads of the page start, stop and end tries at once)
+_RUNNING = shared.Shared({}, "running tries")
 
 
 def begin(name: str) -> threading.Event:
     """The flag that stops the try *name* between two requests."""
     flag = threading.Event()
-    with _RUNNING_LOCK:
-        _RUNNING[name] = flag
+    with _RUNNING.changing() as running:
+        running[name] = flag
     return flag
 
 
 def stop(name: str) -> bool:
     """Stop the try *name* after the request it is sending; False where no
     try of that name runs."""
-    with _RUNNING_LOCK:
-        flag = _RUNNING.get(name)
+    with _RUNNING.changing() as running:
+        flag = running.get(name)
     if flag is not None:
         flag.set()
     return flag is not None
 
 
 def end(name: str) -> None:
-    with _RUNNING_LOCK:
-        _RUNNING.pop(name, None)
+    with _RUNNING.changing() as running:
+        running.pop(name, None)
 
 
 def run(profile, trace, indexes: list, edits: dict, read: Callable, *,

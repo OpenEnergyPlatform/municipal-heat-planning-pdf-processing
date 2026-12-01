@@ -49,6 +49,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
+import faiss
 import numpy as np
 
 from docpipe.artifacts import document_dirs
@@ -418,7 +419,6 @@ def drop_from_index(path: Path, ids) -> int:
     """Take *ids* out of the index file *path*, written whole under a new name
     first; a re-embedding's record beside it then says it is incomplete.
     Returns how many vectors went."""
-    import faiss
     path = Path(path)
     ids = sorted({int(i) for i in ids})
     if not ids:

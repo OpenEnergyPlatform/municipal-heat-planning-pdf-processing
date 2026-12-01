@@ -42,8 +42,11 @@ import threading
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
+import faiss
+import fitz
 import numpy as np
 
+from .. import shared
 from ..store import schema as store_schema
 from ..store.schema import readonly_uri
 
@@ -93,7 +96,6 @@ def _fingerprint(corpus: sqlite3.Connection, model: str, dpi: int) -> str:
 def render_page(pdf: Path, page_number: int, dpi: int):
     """The image of page *page_number* (from 1) of *pdf*, as the
     preprocessing renders a page (`rendering.render_page_to_pil`)."""
-    import fitz
     from ..preprocessing import rendering
     with rendering.FITZ_LOCK:
         with fitz.open(str(pdf)) as doc:
@@ -120,7 +122,6 @@ def build(db_path, *, pdf_root, dpi: int = DEFAULT_DPI, embedder=None,
     """Build the page index of a corpus database. Returns what it holds:
     `documents`, `pages`, `skipped` (documents with no PDF, by file name)
     and `failed` (pages the embedder could not serve)."""
-    import faiss
     db_path = Path(db_path)
     out = Path(out) if out is not None else path_for(db_path)
     faiss_out = Path(faiss_out) if faiss_out is not None \
@@ -287,22 +288,23 @@ class PageIndex:
         # *index* has `reconstruct(i)`; *rows* is {document: [(page, vector)]}.
         self._index = index
         self._rows = rows
-        self._matrices: dict = {}
+        # Built once per document, whole before any thread sees it; one
+        # faiss read at a time, as before.
+        self._matrices = shared.PerKey("page matrices")
         self._lock = threading.Lock()
 
     def documents(self) -> list:
         return sorted(self._rows)
 
     def _matrix(self, document: int):
-        with self._lock:
-            if document not in self._matrices:
+        def build():
+            with self._lock:
                 rows = self._rows.get(document, [])
-                self._matrices[document] = (
-                    [page for page, _ in rows],
-                    np.vstack([np.asarray(self._index.reconstruct(int(v)),
-                                          dtype=np.float32)
-                               for _, v in rows]) if rows else None)
-            return self._matrices[document]
+                return ([page for page, _ in rows],
+                        np.vstack([np.asarray(self._index.reconstruct(int(v)),
+                                              dtype=np.float32)
+                                   for _, v in rows]) if rows else None)
+        return self._matrices.get(document, build)
 
     def search(self, vectors: Sequence, document: int,
                most: int) -> list:
@@ -334,7 +336,6 @@ def connect(db_path, index_path: Optional[Path] = None, *,
                     "use page images. `docpipe pages %s` builds it.",
                     index_path, found, db_path)
         return None
-    import faiss
     index = faiss.read_index(str(faiss_path))
     store = sqlite3.connect(readonly_uri(index_path), uri=True)
     try:

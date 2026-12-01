@@ -421,6 +421,50 @@ column, `'stage'` kept, `'section_text'` replaced; the resume logic
 reads the same column: without `force=True` a row already marked is
 skipped (`docpipe/chunking/database.py:237-240,251,268`).
 
+### Building what the threads of a stage share
+
+Every stage works on its documents in threads, and a thing built the first
+time it is asked for (a client, the library of steps with the presets of
+the profiles, a flow or the rules read from their files, an index opened on
+the first search) is asked for by several of them at once. Built without
+care, a second thread sees it before it is whole: on 2026-11-25 a thread of
+Stage 4 found the module `httpx` half imported, and on 2026-12-01 the
+embedding of the scenarios pre-run found the library of steps marked as
+loaded before the presets of the scenario profile were in it. Every such
+thing is built through `docpipe/shared.py`, by five rules:
+
+1. A thing built once is built by one thread; every other thread asking
+   meanwhile waits, and sees it only when it is whole (`Once`, `PerKey`).
+2. A build that fails leaves nothing behind: the next thread to ask builds
+   it again and meets the failure itself.
+3. A build that asks for itself fails at once (`BuiltFromItself`).
+4. State several threads change is changed under one lock, and a reader gets
+   a copy taken under it (`Shared`); what two threads must not do at once for
+   the same key, they do one after the other (`Locks`).
+5. A library a thread uses is imported at the top of its module, not inside
+   the function a thread runs.
+
+`PerKey` keeps at most `kept` things, the oldest dropped first (0 keeps
+nothing; `by_use` drops the one asked for least recently). A thread that
+waits for the build of another longer than `WAIT_SAID` (300 s) says so in
+the log, with what is built and the thread building it, and again each time
+as long, so that a build that does not end shows itself.
+`tests/test_shared_structure.py` reads the code and refuses a function that
+builds a module-level name lazily, fills a module-level memo per key, or
+imports a library a thread could import first, each outside this structure;
+what must stay as it is goes on a list there with its reason.
+
+### Standing in for the model servers
+
+`python -m docpipe.standin` serves what the jobs ask of their servers without
+a model: `/v1/models` with the window it is given, `/tokenize`, chat
+completions that answer with the least value of the reply schema of the
+request, embeddings as deterministic unit vectors of the given size,
+`/rerank`, `/metrics` and `/health`, and a JSON Lines log of every request.
+Only the server is replaced: the client, the requests and everything the run
+does with an answer are the code under test. It lets every step of a job run
+on the CPU before the job gets a card.
+
 ## Data model
 
 `Prompt` (`docpipe/prompts.py:126-137`) is a frozen dataclass: `id`
@@ -670,6 +714,16 @@ from a PDF can carry one of them, which `json.dumps(ensure_ascii=False)` writes
 as it is: read with `splitlines()`, that record would become two broken ones.
 Every reader of a harvest, of the decisions file and of a cassette goes through
 it.
+
+`shared.py` holds what the threads of a stage share: `Once` (one thing built
+once), `PerKey` (one thing per key, bounded), `Locks` (one lock per key) and
+`Shared` (state threads change), with the five rules above. Every module
+that builds something on first use, keeps a memo per key or changes state
+from threads keeps it in one of them at module level.
+
+`standin.py` stands in for the model servers (above), so that every step of a
+job can run once on the CPU before the job gets a card;
+`tests/test_standin.py` holds it to what the servers answer.
 
 `rules.py` gathers every value a run follows (quote minimum length, decimal
 mark, year range, span words, request letters, retry waits, image size, country

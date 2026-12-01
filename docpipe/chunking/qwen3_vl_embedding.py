@@ -22,8 +22,12 @@ from transformers.utils import TransformersKwargs
 from transformers.cache_utils import Cache
 from qwen_vl_utils.vision_process import process_vision_info
 
-from docpipe import rules, usage
+from docpipe import rules, shared, usage
 from docpipe.embedding.config import EMBEDDING_MAX_TOKEN_LENGTH, IMAGE_FACTOR
+
+# A tokenizer keeps padding state while it runs: the replica's worker and
+# the threads that count tokens (`window`) take turns, one lock per processor.
+_TOKENIZING = shared.Locks("tokenizer")
 
 logger = logging.getLogger(__name__)
 
@@ -328,12 +332,14 @@ class Qwen3VLEmbedder:
         # index splits an entry that does not fit (`chunking.fit_inputs`), so
         # an input over the window here is a split that went wrong, and it is
         # an error that names it, not a vector of its beginning.
-        inputs = self.processor(
-            text=text, images=images, videos=videos, video_metadata=video_metadata,
-            truncation=False, padding=True,
-            do_resize=False, return_tensors='pt',
-            **video_kwargs
-        )
+        with _TOKENIZING.held(id(self.processor)):
+            inputs = self.processor(
+                text=text, images=images, videos=videos,
+                video_metadata=video_metadata,
+                truncation=False, padding=True,
+                do_resize=False, return_tensors='pt',
+                **video_kwargs
+            )
 
         if inputs["input_ids"].shape[1] > self.max_length:
             over = [(i, int(inputs["attention_mask"][i].sum()))
@@ -360,11 +366,15 @@ class Qwen3VLEmbedder:
             [self.format_model_input(text=".")], add_generation_prompt=True,
             tokenize=False)[0]
         tokenizer = self.processor.tokenizer
-        frame_tokens = len(tokenizer(frame, add_special_tokens=False)["input_ids"])
+
+        def tokens(text: str) -> int:
+            with _TOKENIZING.held(id(self.processor)):
+                return len(tokenizer(text, add_special_tokens=False)["input_ids"])
+        frame_tokens = tokens(frame)
         most = self.max_pixels // (IMAGE_FACTOR * IMAGE_FACTOR) + 2
         return Window(
             limit=self.max_length, frame=frame_tokens,
-            count=lambda text: len(tokenizer(text, add_special_tokens=False)["input_ids"]),
+            count=tokens,
             picture=lambda path: picture_tokens(path, IMAGE_FACTOR, most))
 
     @staticmethod

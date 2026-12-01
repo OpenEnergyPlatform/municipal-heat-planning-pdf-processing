@@ -304,7 +304,7 @@ def test_the_conversations_are_cleared_only_above_the_rule(caplog):
         assert events == []                 # three held: one more than kept
         with caplog.at_level(logging.WARNING):
             fourth = talk(reader, "d")      # one more asked: all cleared
-        assert fourth == [] and list(reader._talks) == [(1, "p", "d")]
+        assert fourth == [] and list(reader._talks.copy()) == [(1, "p", "d")]
         assert talk(reader, "a") is not first
         (cleared,) = [e for e in events if e[0] == "conversations_cleared"]
         assert cleared[2] == {"values": 3}

@@ -45,6 +45,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
+import yaml
+
 from .. import prompts as prompt_files
 from . import sentences as by_sentence
 from . import specs
@@ -390,7 +392,6 @@ def _loose(text: str) -> list:
 def _made(profile, prompt_id: str, owner, path: Path, raw: str):
     """The prompt *raw* would be, with what the loader says where it
     refuses it."""
-    import yaml
     try:
         return prompt_files.made(prompt_id, profile, owner, path, raw)
     except yaml.YAMLError as exc:

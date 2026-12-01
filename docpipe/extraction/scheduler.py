@@ -50,7 +50,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from types import SimpleNamespace
 from typing import Callable, Optional
 
-from docpipe import providers, rules
+from docpipe import providers, rules, shared
 
 from . import trace
 
@@ -110,18 +110,23 @@ class Lane:
         self.limit = limit
         self.open = 0
         self.heap: list = []
-        self.pool: Optional[ThreadPoolExecutor] = None
         self.workers = 0
+        # Built once, whole before a thread uses it; made anew when the
+        # lane has grown.
+        self._pool = shared.Once(self._make_pool, f"threads of lane {key}")
+
+    def _make_pool(self) -> ThreadPoolExecutor:
+        self.workers = max(1, self.limit)
+        return ThreadPoolExecutor(
+            max_workers=self.workers,
+            thread_name_prefix=f"llm-lane-{self.key}"[:40])
 
     def sender(self) -> ThreadPoolExecutor:
         """The threads that send this lane's requests, as many as the lane
         has places, so that no other lane or the shared limit starves it."""
-        if self.pool is None or self.workers < self.limit:
-            self.workers = max(1, self.limit)
-            self.pool = ThreadPoolExecutor(
-                max_workers=self.workers,
-                thread_name_prefix=f"llm-lane-{self.key}"[:40])
-        return self.pool
+        if self._pool.built() and self.workers < self.limit:
+            self._pool.reset()
+        return self._pool.get()
 
 
 def lane_of() -> Optional[tuple]:

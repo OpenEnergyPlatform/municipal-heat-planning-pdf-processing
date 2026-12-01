@@ -17,6 +17,7 @@ from typing import Any
 
 import pandas as pd
 
+from docpipe import shared
 from docpipe.ingest.models import Source, SourceDoc
 
 from . import store
@@ -147,14 +148,16 @@ class KwwSource(Source):
 
     def __init__(self, excel_file: Path):
         self.excel_file = Path(excel_file)
-        self._rows = None
-        self._group_keys: dict = {}
+        # The rows and their group keys, built together once: whole before
+        # any thread sees either.
+        self._whole = shared.Once(self._read, "the KWW register")
+
+    def _read(self):
+        rows = load_and_filter_excel(self.excel_file).to_dict("records")
+        return rows, group_keys_by_filename(rows)
 
     def _load(self):
-        if self._rows is None:
-            self._rows = load_and_filter_excel(self.excel_file).to_dict("records")
-            self._group_keys = group_keys_by_filename(self._rows)
-        return self._rows
+        return self._whole.get()[0]
 
     def __len__(self):
         return len(self._load())
@@ -184,7 +187,7 @@ class KwwSource(Source):
             # is the group's smallest ags, not this row's (group_keys_by_filename).
             # The map comes from the whole sheet, which documents() has loaded;
             # a single row on its own can only speak for itself.
-            group_key=self._group_keys.get(filename, str(ags)),
+            group_key=self._whole.peek(([], {}))[1].get(filename, str(ags)),
             published=published,
             meta={"organisation_unit": orga_id, "municipality_ags": ags},
             payload={"row": row, "ags": ags, "orga_id": orga_id},

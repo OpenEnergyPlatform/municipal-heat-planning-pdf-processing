@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional, Sequence
 
+from .. import shared
 from . import wording
 
 
@@ -49,18 +50,17 @@ def format_published(published: Any) -> str:
 class Catalog:
     """The generic catalog: the core Documents table and nothing else."""
 
-    # The profile's UI table, read once; see `_words`.
-    _ui: Optional[dict] = None
-
     def __init__(self, profile=None):
         self.profile = profile
+        # The profile's UI table: built once, whole before any thread sees
+        # it; see `_words`.
+        self._ui = shared.Once(lambda: wording.ui(self.profile),
+                               "catalog words")
 
     def _words(self) -> dict:
         """What the picker says, in the profile's words. Without a profile
         they are those of the profile the package brings itself."""
-        if self._ui is None:
-            self._ui = wording.ui(self.profile)
-        return self._ui
+        return self._ui.get()
 
     @property
     def facets(self) -> Sequence:

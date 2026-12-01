@@ -24,6 +24,7 @@ import logging
 import shutil
 from pathlib import Path
 
+from .. import shared
 from ..store import documents as docs
 from ..store import schema
 from . import pdf_info
@@ -38,16 +39,17 @@ CREATED = "created"
 class FolderSource(Source):
     def __init__(self, folder: Path):
         self.folder = Path(folder).expanduser()
-        self._files: list = []
-        self._read = False
+        # The list of files, built once and whole before any thread sees it.
+        self._found = shared.PerKey("folder files")
 
     @classmethod
     def default_location(cls, data_dir):
         return Path(data_dir)
 
     def _load(self, data_dir: Path = None) -> list:
-        if self._read:
-            return self._files
+        return self._found.get("files", lambda: self._scan(data_dir))
+
+    def _scan(self, data_dir) -> list:
         if not self.folder.is_dir():
             raise SystemExit(f"{self.folder} is not a folder")
         inside = data_dir is not None and _same(self.folder, data_dir)
@@ -68,7 +70,6 @@ class FolderSource(Source):
                 "a document is known by its file name, and these names "
                 "occur more than once under " + str(self.folder) + ":\n"
                 + "\n".join(lines))
-        self._files, self._read = files, True
         return files
 
     def prepare(self, data_dir) -> None:

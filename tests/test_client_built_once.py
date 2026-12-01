@@ -57,7 +57,9 @@ def _at_once(ask) -> None:
 
 
 def _own_server(monkeypatch, library) -> None:
+    # the library as the module reads it: imported at its top
     monkeypatch.setitem(sys.modules, "openai", library)
+    monkeypatch.setattr(providers, "openai", library)
     monkeypatch.setattr(providers, "provider",
                         lambda role: providers.OPENAI_COMPATIBLE)
 

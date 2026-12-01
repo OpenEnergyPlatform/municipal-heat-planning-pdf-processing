@@ -50,6 +50,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Optional
 
+from . import shared
+
 FILE = "rules.json"
 DEFAULT_NAME = "default"
 DEFAULT = Path(__file__).resolve().parent / "builtin" / DEFAULT_NAME / FILE
@@ -1069,8 +1071,12 @@ def line(profile) -> list:
     return out
 
 
-_loaded: dict = {}
 _LOADED_KEPT = 16
+# The rules read, once per state of their files and whole before any thread
+# sees them (`shared`): the stages read rules from the threads of their
+# documents.
+_loaded = shared.PerKey("the rules read from their files",
+                        kept=_LOADED_KEPT)
 
 
 def _merged(profile, skip_own: bool = False) -> tuple:
@@ -1109,8 +1115,13 @@ def _merged(profile, skip_own: bool = False) -> tuple:
     key = (skip_own, tuple(known), tuple(
         (str(path), path.stat().st_mtime_ns, path.stat().st_size)
         for _, path, _needed in present))
-    if key in _loaded:
-        return _loaded[key]
+    return _loaded.get(key, lambda: _merge(known, present))
+
+
+def _merge(known: dict, present: list) -> tuple:
+    """(values, owners, files, sha256) of the rules files *present*
+    ([(owner, path, the rules it must name)], farthest first), read now
+    (`_merged`)."""
     if not present or present[0][1] != DEFAULT:
         raise RuleError(f"{DEFAULT} is missing: the rules start from it")
     values: dict = {}
@@ -1128,12 +1139,8 @@ def _merged(profile, skip_own: bool = False) -> tuple:
     sha = hashlib.sha256(json.dumps(values, ensure_ascii=False,
                                     sort_keys=True).encode("utf-8")
                          ).hexdigest()
-    made = (values, owners, tuple((name, path) for name, path, _ in present),
-            sha)
-    while len(_loaded) >= _LOADED_KEPT:
-        _loaded.pop(next(iter(_loaded)))
-    _loaded[key] = made
-    return made
+    return (values, owners,
+            tuple((name, path) for name, path, _ in present), sha)
 
 
 def load(profile=None, environ=None) -> Rules:
@@ -1185,9 +1192,11 @@ def default() -> Rules:
 _lock = threading.Lock()
 # What a run took (`use`): (ambient profile name, Rules).
 _taken: Optional[tuple] = None
-# The ambient profile's rules, by (its name, the settings that win).
-_ambient: dict = {}
-_derived: dict = {}
+# The ambient profile's rules, by (its name, the settings that win); read
+# once per key, whole before any thread sees them (`shared`).
+_ambient = shared.PerKey("the ambient profile's rules", kept=32)
+# What was made of the rules (`derived`), once per key (`shared`).
+_derived = shared.PerKey("what is made of the rules", kept=512)
 ENVS = tuple(one.env for one in RULES if one.env)
 
 
@@ -1223,18 +1232,17 @@ def current() -> Rules:
     if taken is not None and taken[0] == ambient:
         return taken[1]
     key = (ambient, tuple(os.environ.get(env) for env in ENVS))
-    made = _ambient.get(key)
-    if made is None:
+
+    def read() -> Rules:
         from .profile import active_profile
-        made = load(active_profile())
-        with _lock:
-            if len(_ambient) > 32:
-                _ambient.clear()
-            _ambient[key] = made
-    return made
+        return load(active_profile())
+
+    return _ambient.get(key, read)
 
 
-_owned: dict = {}
+# The rules of a profile that names itself as owner (`get`), once per key
+# (`shared`).
+_owned = shared.PerKey("the rules of an owner profile")
 
 
 # -- the values of a step -----------------------------------------------------
@@ -1352,13 +1360,12 @@ def get(name: str, owner: Optional[str] = None):
     if owner is None or name in rules.values:
         return rules[name]
     key = (owner, tuple(os.environ.get(env) for env in ENVS))
-    made = _owned.get(key)
-    if made is None:
+
+    def read() -> Rules:
         from .profile import load_profile
-        made = load(load_profile(owner))
-        with _lock:
-            _owned[key] = made
-    return made[name]
+        return load(load_profile(owner))
+
+    return _owned.get(key, read)[name]
 
 
 def derived(key: str, build: Callable):
@@ -1367,14 +1374,7 @@ def derived(key: str, build: Callable):
     of words."""
     step = STEP.get()
     slot = (key, current().state, step.state if step is not None else "")
-    made = _derived.get(slot)
-    if made is None:
-        made = build()
-        with _lock:
-            if len(_derived) > 512:
-                _derived.clear()
-            _derived[slot] = made
-    return made
+    return _derived.get(slot, build)
 
 
 def of_tab(tab: str, profile=None) -> list:

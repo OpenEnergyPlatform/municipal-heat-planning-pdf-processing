@@ -1,0 +1,399 @@
+"""
+standin.py: A server in place of the model servers, for a rehearsal of a
+job: every step of the job runs with the code and the data it will run with,
+and only the model's answers are not the model's.
+
+A job that dies after hours dies in a step that was never run with the code
+it ran: on 2026-12-01 the scenarios pre-run built the inputs of its
+embedding in threads that the checks before it never started. The checks
+had run what the change touched. A rehearsal runs every step of the job, on
+a few documents, against this server, which answers as vLLM answers:
+
+    GET  /v1/models            the served models, each with its window
+    POST /tokenize             a count of the tokens of a text or a chat
+    POST /v1/chat/completions  an answer; inside the reply schema where the
+                               request names one (the least the schema
+                               allows), else a short text
+    POST /v1/embeddings        a unit vector per input, the same for the
+                               same input (the OpenAI and the messages form)
+    POST /rerank, /v1/rerank   a score per document, the same for the same
+                               pair
+    GET  /metrics              the gauges the request limiter reads
+    GET  /health               200
+
+Only the server stands in: every request is built, sent and read by the
+code of the run, so a step that would not send a request sends none here
+either. Each request is written as one JSON line to the log (--log), so the
+rehearsal can say which steps asked what. A key (--api-key) is asked on the
+paths vLLM asks it on (/v1, /v2).
+
+    python -m docpipe.standin --port 9001 --model Qwen/X --window 262144 \
+        --embedding-dim 4096 --log requests.jsonl
+
+Author: Felix Vossel
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Optional
+
+REPLY_TEXT = "Stand-in reply."
+PICTURE_TOKENS = 256
+
+
+# -- the least a schema allows -------------------------------------------------
+
+def least(schema: Any, defs: Optional[dict] = None, depth: int = 0) -> Any:
+    """The smallest value *schema* (JSON Schema) allows: the required
+    properties of an object, the fewest items of an array, the first entry
+    of a list of options, the lowest number, the shortest string."""
+    if depth > 40 or not isinstance(schema, dict):
+        return None
+    defs = defs if defs is not None else {
+        **(schema.get("definitions") or {}), **(schema.get("$defs") or {})}
+    if "$ref" in schema:
+        name = str(schema["$ref"]).rsplit("/", 1)[-1]
+        return least(defs.get(name, {}), defs, depth + 1)
+    if "const" in schema:
+        return schema["const"]
+    if schema.get("enum"):
+        return schema["enum"][0]
+    for key in ("anyOf", "oneOf"):
+        options = schema.get(key)
+        if options:
+            usable = [one for one in options
+                      if not (isinstance(one, dict)
+                              and one.get("type") == "null")]
+            return least((usable or options)[0], defs, depth + 1)
+    if schema.get("allOf"):
+        merged: dict = {}
+        for one in schema["allOf"]:
+            value = least(one, defs, depth + 1)
+            if isinstance(value, dict):
+                merged.update(value)
+        return merged
+    kind = schema.get("type")
+    if isinstance(kind, list):
+        kind = next((one for one in kind if one != "null"),
+                    kind[0] if kind else None)
+    if kind == "object" or (kind is None and "properties" in schema):
+        properties = schema.get("properties") or {}
+        return {name: least(properties.get(name, {}), defs, depth + 1)
+                for name in schema.get("required") or ()}
+    if kind == "array":
+        item = schema.get("items") or {}
+        prefix = schema.get("prefixItems") or []
+        count = int(schema.get("minItems") or 0)
+        out = [least(one, defs, depth + 1) for one in prefix[:count]]
+        out += [least(item, defs, depth + 1)
+                for _ in range(max(0, count - len(out)))]
+        return out
+    if kind == "string":
+        return "x" * int(schema.get("minLength") or 0)
+    if kind in ("integer", "number"):
+        low = schema.get("minimum")
+        if low is None and schema.get("exclusiveMinimum") is not None:
+            low = schema["exclusiveMinimum"] + 1
+        value = low if low is not None else 0
+        return int(value) if kind == "integer" else float(value)
+    if kind == "boolean":
+        return False
+    return None
+
+
+def reply_schema(body: dict) -> Optional[dict]:
+    """The schema a chat request asks its reply inside, None for none."""
+    shape = body.get("response_format") or {}
+    if isinstance(shape, dict) and shape.get("type") == "json_schema":
+        inner = shape.get("json_schema") or {}
+        return inner.get("schema") or {}
+    extra = body.get("guided_json") or (
+        body.get("structured_outputs") or {}).get("json")
+    if isinstance(extra, str):
+        try:
+            extra = json.loads(extra)
+        except ValueError:
+            extra = None
+    return extra if isinstance(extra, dict) else None
+
+
+# -- counts and vectors ----------------------------------------------------------
+
+def tokens_of_text(text: str) -> int:
+    """About the tokens of *text*: a token for every four bytes."""
+    return max(1, len(text.encode("utf-8")) // 4)
+
+
+def tokens_of_messages(messages: list) -> int:
+    count = 0
+    for message in messages or ():
+        content = message.get("content") if isinstance(message, dict) else ""
+        if isinstance(content, str):
+            count += tokens_of_text(content)
+            continue
+        for part in content or ():
+            if not isinstance(part, dict):
+                continue
+            if part.get("type") == "text":
+                count += tokens_of_text(part.get("text") or "")
+            else:
+                count += PICTURE_TOKENS
+    return count + 4 * len(messages or ())
+
+
+def unit_vector(seed: str, dim: int) -> list:
+    """A unit vector of *dim* numbers, the same for the same *seed*."""
+    out: list = []
+    counter = 0
+    while len(out) < dim:
+        digest = hashlib.sha256(f"{seed}|{counter}".encode("utf-8")).digest()
+        out.extend((byte - 127.5) / 127.5 for byte in digest)
+        counter += 1
+    out = out[:dim]
+    norm = math.sqrt(sum(value * value for value in out)) or 1.0
+    return [value / norm for value in out]
+
+
+def score_of(query: Any, document: Any) -> float:
+    digest = hashlib.sha256(json.dumps([query, document], sort_keys=True,
+                                       default=str).encode("utf-8")).digest()
+    return int.from_bytes(digest[:4], "big") / 2 ** 32
+
+
+# -- the server -------------------------------------------------------------------
+
+class StandIn:
+    """What the server answers and counts."""
+
+    def __init__(self, models: list, window: int, embedding_dim: int,
+                 api_key: str = "", log_path: Optional[str] = None,
+                 delay: float = 0.0):
+        self.models = list(models)
+        self.window = int(window)
+        self.embedding_dim = int(embedding_dim)
+        self.api_key = api_key
+        self.delay = float(delay)
+        self.running = 0
+        self.asked = 0
+        self._lock = threading.Lock()
+        self._log = open(log_path, "a", encoding="utf-8") if log_path \
+            else None
+
+    def note(self, record: dict) -> None:
+        with self._lock:
+            self.asked += 1
+            if self._log is not None:
+                self._log.write(json.dumps(record, ensure_ascii=False) + "\n")
+                self._log.flush()
+
+    def model_of(self, body: dict) -> str:
+        return str(body.get("model") or (self.models[0] if self.models
+                                         else "stand-in"))
+
+    def cards(self) -> dict:
+        return {"object": "list", "data": [
+            {"id": model, "object": "model", "created": 0,
+             "owned_by": "stand-in", "root": model,
+             "max_model_len": self.window} for model in self.models]}
+
+    def tokenize(self, body: dict) -> dict:
+        count = (tokens_of_messages(body["messages"]) if "messages" in body
+                 else tokens_of_text(str(body.get("prompt") or "")))
+        self.note({"path": "/tokenize", "model": self.model_of(body),
+                   "tokens": count})
+        return {"count": count, "max_model_len": self.window, "tokens": []}
+
+    def chat(self, body: dict) -> dict:
+        schema = reply_schema(body)
+        text = (json.dumps(least(schema), ensure_ascii=False)
+                if schema is not None else REPLY_TEXT)
+        prompt = tokens_of_messages(body.get("messages") or [])
+        answer = tokens_of_text(text)
+        shape = (body.get("response_format") or {}).get("json_schema") or {}
+        self.note({"path": "/v1/chat/completions",
+                   "model": self.model_of(body),
+                   "schema": shape.get("name") if schema is not None else None,
+                   "max_tokens": body.get("max_tokens"),
+                   "prompt_tokens": prompt})
+        count = max(1, int(body.get("n") or 1))
+        return {"id": f"chatcmpl-standin-{self.asked}",
+                "object": "chat.completion", "created": int(time.time()),
+                "model": self.model_of(body),
+                "choices": [{"index": i, "message": {
+                    "role": "assistant", "content": text},
+                    "finish_reason": "stop", "logprobs": None}
+                    for i in range(count)],
+                "usage": {"prompt_tokens": prompt,
+                          "completion_tokens": answer,
+                          "total_tokens": prompt + answer}}
+
+    def embeddings(self, body: dict) -> dict:
+        if "messages" in body:
+            inputs = [json.dumps(body["messages"], sort_keys=True,
+                                 default=str)]
+            prompt = tokens_of_messages(body["messages"])
+        else:
+            given = body.get("input")
+            inputs = given if isinstance(given, list) else [given]
+            inputs = [json.dumps(one, sort_keys=True, default=str)
+                      for one in inputs]
+            prompt = sum(tokens_of_text(one) for one in inputs)
+        self.note({"path": "/v1/embeddings", "model": self.model_of(body),
+                   "inputs": len(inputs), "prompt_tokens": prompt})
+        return {"object": "list", "model": self.model_of(body),
+                "data": [{"object": "embedding", "index": i,
+                          "embedding": unit_vector(one, self.embedding_dim)}
+                         for i, one in enumerate(inputs)],
+                "usage": {"prompt_tokens": prompt, "total_tokens": prompt}}
+
+    def rerank(self, body: dict) -> dict:
+        documents = body.get("documents") or []
+        query = body.get("query")
+        prompt = tokens_of_text(json.dumps([query, documents], default=str))
+        self.note({"path": "/rerank", "model": self.model_of(body),
+                   "documents": len(documents), "prompt_tokens": prompt})
+        results = [{"index": i, "relevance_score": score_of(query, one),
+                    "document": one} for i, one in enumerate(documents)]
+        results.sort(key=lambda one: -one["relevance_score"])
+        return {"id": f"rerank-standin-{self.asked}",
+                "model": self.model_of(body), "results": results,
+                "usage": {"prompt_tokens": prompt, "total_tokens": prompt}}
+
+    def metrics(self) -> str:
+        rows = []
+        for model in self.models or ["stand-in"]:
+            label = f'{{model_name="{model}"}}'
+            rows += [f"vllm:num_requests_running{label} {float(self.running)}",
+                     f"vllm:num_requests_waiting{label} 0.0",
+                     f"vllm:kv_cache_usage_perc{label} 0.0",
+                     f"vllm:num_preemptions_total{label} 0.0",
+                     f"vllm:inter_token_latency_seconds_sum{label} 0.0",
+                     f"vllm:inter_token_latency_seconds_count{label} 0.0"]
+        return "\n".join(rows) + "\n"
+
+
+def handler_of(standin: StandIn):
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *args):     # the log is the request log
+            return
+
+        def _send(self, status: int, payload, kind="application/json"):
+            data = (payload if isinstance(payload, bytes)
+                    else (payload.encode("utf-8") if isinstance(payload, str)
+                          else json.dumps(payload).encode("utf-8")))
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _refused(self) -> bool:
+            path = self.path.split("?", 1)[0]
+            if not standin.api_key or not path.startswith(("/v1/", "/v2/")):
+                return False
+            if self.headers.get("Authorization") == \
+                    f"Bearer {standin.api_key}":
+                return False
+            self._send(401, {"error": "Unauthorized"})
+            return True
+
+        def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if self._refused():
+                return
+            if path in ("/health", "/ping"):
+                self._send(200, b"", "text/plain")
+            elif path == "/v1/models":
+                self._send(200, standin.cards())
+            elif path == "/metrics":
+                self._send(200, standin.metrics(), "text/plain")
+            elif path == "/version":
+                self._send(200, {"version": "stand-in"})
+            else:
+                self._send(404, {"error": f"no {path}"})
+
+        def do_POST(self):
+            path = self.path.split("?", 1)[0]
+            if self._refused():
+                return
+            size = int(self.headers.get("Content-Length") or 0)
+            try:
+                body = json.loads(self.rfile.read(size) or b"{}")
+            except ValueError:
+                self._send(400, {"error": "the body is no JSON"})
+                return
+            routes = {"/tokenize": standin.tokenize,
+                      "/v1/chat/completions": standin.chat,
+                      "/v1/embeddings": standin.embeddings,
+                      "/embeddings": standin.embeddings,
+                      "/rerank": standin.rerank, "/v1/rerank": standin.rerank,
+                      "/v2/rerank": standin.rerank}
+            route = routes.get(path)
+            if route is None:
+                self._send(404, {"error": f"no {path}"})
+                return
+            with standin._lock:
+                standin.running += 1
+            try:
+                if standin.delay:
+                    time.sleep(standin.delay)
+                self._send(200, route(body))
+            except Exception as exc:       # noqa: BLE001 - said to the client
+                self._send(500, {"error": f"{type(exc).__name__}: {exc}"})
+            finally:
+                with standin._lock:
+                    standin.running -= 1
+
+    return Handler
+
+
+def serve(standin: StandIn, host: str, port: int) -> ThreadingHTTPServer:
+    """The server, bound and not yet serving (`serve_forever`)."""
+    server = ThreadingHTTPServer((host, port), handler_of(standin))
+    server.daemon_threads = True
+    return server
+
+
+def main(argv: Optional[list] = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m docpipe.standin",
+        description="A server in place of the model servers (vLLM), for a "
+                    "rehearsal of a job.")
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--model", action="append", default=[],
+                        help="a served model name (repeatable)")
+    parser.add_argument("--window", type=int, default=262144,
+                        help="the window each model card reports")
+    parser.add_argument("--embedding-dim", type=int, default=4096)
+    parser.add_argument("--api-key", default="",
+                        help="the key asked on /v1 and /v2 (none: open)")
+    parser.add_argument("--log", default=None,
+                        help="a file each request is written to, one JSON "
+                             "line each")
+    parser.add_argument("--delay", type=float, default=0.0,
+                        help="seconds each answer waits")
+    args = parser.parse_args(argv)
+    standin = StandIn(args.model, args.window, args.embedding_dim,
+                      args.api_key, args.log, args.delay)
+    server = serve(standin, args.host, args.port)
+    print(f"stand-in serving {', '.join(args.model) or 'any model'} on "
+          f"{args.host}:{args.port}", file=sys.stderr, flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -420,8 +420,10 @@ def box_review(run, doc: Doc, node: dict) -> None:
                                           captured, flag))
     doc.read = True
     doc.reviewed = stats["reviewed"]
-    run.reviewed += stats["reviewed"]
-    if limit and run.reviewed >= limit:
+    with run.lock:          # documents run side by side: no count is lost
+        run.reviewed += stats["reviewed"]
+        reached = bool(limit) and run.reviewed >= limit
+    if reached:
         run.ended = True
 
 

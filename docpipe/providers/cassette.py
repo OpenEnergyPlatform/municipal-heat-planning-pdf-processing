@@ -45,7 +45,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional
 
-from .. import jsonl
+from PIL import Image
+
+from .. import jsonl, shared
 from . import base
 
 log = logging.getLogger(__name__)
@@ -78,7 +80,6 @@ def _picture(data: str) -> dict:
     head, marker, body = data.partition(";base64,")
     if head.startswith("data:") and marker:
         try:
-            from PIL import Image
             with Image.open(io.BytesIO(base64.b64decode(body))) as image:
                 image.load()
                 digest = hashlib.sha256(
@@ -210,6 +211,8 @@ class Player:
         self._chat: dict = {}
         self._embeddings: dict = {}
         self.replayed = self.missed = 0
+        # Threads count into them: one at a time (`shared`).
+        self._counting = shared.Locks("the replay counts")
         try:
             lines = jsonl.read(self.path)
         except OSError as exc:
@@ -232,7 +235,8 @@ class Player:
         self._lock = threading.Lock()
 
     def _miss(self, what: str, key: str):
-        self.missed += 1
+        with self._counting.held("count"):
+            self.missed += 1
         raise CassetteMiss(f"{self.path.name} holds no answer to this "
                            f"{what} ({key[:12]}): the run asks something "
                            f"the recorded one did not")
@@ -246,7 +250,8 @@ class Player:
                 if not held:
                     self._miss("request", key)
                 record = held.pop(0) if len(held) > 1 else held[0]
-                self.replayed += 1
+                with self._counting.held("count"):
+                    self.replayed += 1
             return base.reply(
                 record.get("content"), record.get("finish") or base.STOP,
                 prompt_tokens=record.get("prompt_tokens"),
@@ -269,7 +274,8 @@ class Player:
         record = self._embeddings.get(key)
         if record is None:
             self._miss("text to embed", key)
-        self.replayed += 1
+        with self._counting.held("count"):
+            self.replayed += 1
         return record["vector"]
 
     def window(self, model: Optional[str] = None) -> Optional[int]:
@@ -304,15 +310,12 @@ class ReplayEmbedder:
         return self.embed([item])[0]
 
 
-_players: dict = {}
-_players_lock = threading.Lock()
+# One player per file, made once for every thread (`shared`).
+_players = shared.PerKey("the players of the cassettes")
 
 
 def player(path: Optional[str] = None) -> Player:
     """The one player of a file: every stage of a run reads the same one,
     so an answer that was given is not given twice."""
     path = path or replaying()
-    with _players_lock:
-        if path not in _players:
-            _players[path] = Player(path)
-        return _players[path]
+    return _players.get(path, lambda: Player(path))

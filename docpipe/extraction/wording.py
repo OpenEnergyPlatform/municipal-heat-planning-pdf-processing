@@ -25,6 +25,7 @@ from __future__ import annotations
 from typing import Optional
 
 from .. import phrases as phrase_files
+from .. import shared
 from ..profile import ENV_VAR, Profile, active_profile
 
 MODULE = "extraction"
@@ -77,7 +78,18 @@ NOTES = {
     "image_for": "labels inside a request",
 }
 
-_checked: dict = {}
+# One table per profile, built once, whole before any thread reads it.
+_checked: shared.PerKey = shared.PerKey("the sentences of the extraction")
+
+
+def _table_of(profile: Profile) -> dict:
+    got = phrase_files.table(profile, MODULE)
+    missing = sorted(REQUIRED - set(got))
+    if missing:
+        raise LookupError(
+            f"the extraction sentences of profile {profile.name!r} are "
+            f"missing {missing} ({phrase_files.path_of(profile, MODULE)})")
+    return got
 
 
 def phrases(profile: Optional[Profile] = None) -> dict:
@@ -86,16 +98,7 @@ def phrases(profile: Optional[Profile] = None) -> dict:
     if profile is None:
         raise LookupError(f"the extraction stage needs a profile; set "
                           f"${ENV_VAR}")
-    if profile.name in _checked:
-        return _checked[profile.name]
-    got = phrase_files.table(profile, MODULE)
-    missing = sorted(REQUIRED - set(got))
-    if missing:
-        raise LookupError(
-            f"the extraction sentences of profile {profile.name!r} are "
-            f"missing {missing} ({phrase_files.path_of(profile, MODULE)})")
-    _checked[profile.name] = got
-    return got
+    return _checked.get(profile.name, lambda: _table_of(profile))
 
 
 def say(phrase: str, /, **values) -> str:

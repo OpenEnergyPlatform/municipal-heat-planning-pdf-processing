@@ -19,6 +19,8 @@ from typing import Optional
 
 import yaml
 
+from docpipe import shared
+
 HERE = Path(__file__).resolve().parent
 SCHEMA_PATH = HERE / "mhpkg_schema.yaml"
 # Where the refresh finds the schema in the OEKG repository.
@@ -108,21 +110,23 @@ class Shape:
         return {c for c in out if c}
 
 
-_SHAPE: list = []
-
-
-def load(path: Path = SCHEMA_PATH) -> Shape:
-    """The schema the last refresh pulled, parsed once per process."""
-    if path == SCHEMA_PATH and _SHAPE:
-        return _SHAPE[0]
+def _parse(path: Path) -> Shape:
     if not Path(path).is_file():
         raise FileNotFoundError(
             f"{path} missing: `python -m profiles.kwp.vocabulary --refresh` "
             f"pulls the MHPKG schema")
-    shape = Shape(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+    return Shape(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+
+
+# Built once, whole before any thread sees it; `forget` resets it.
+_SHAPE = shared.Once(lambda: _parse(SCHEMA_PATH), "the MHPKG schema")
+
+
+def load(path: Path = SCHEMA_PATH) -> Shape:
+    """The schema the last refresh pulled, parsed once per process."""
     if path == SCHEMA_PATH:
-        _SHAPE[:] = [shape]
-    return shape
+        return _SHAPE.get()
+    return _parse(path)
 
 
 def missing_terms(shape: Shape, terms: dict) -> list:

@@ -27,10 +27,12 @@ import contextvars
 import io
 import json
 import logging
+import os
 import re
-import threading
 import time
 from typing import Callable, Optional
+
+from PIL import Image
 
 from .config import (
     LLM_BASE_URL,
@@ -43,9 +45,9 @@ from .config import (
     LLM_STUB_MODE,
 )
 
-from docpipe import prompts, providers, reading, rules
+from docpipe import prompts, providers, reading, rules, shared
 from docpipe.llm_preflight import request_extras
-from docpipe.prompts import per_profile as prompts_per_profile
+from docpipe.profile import ENV_VAR
 
 from . import pool, replies, wording
 
@@ -82,19 +84,16 @@ _PROMPTS = {
 PROMPT_IDS = tuple(_PROMPTS.values())
 
 
-@prompts_per_profile
-def _texts() -> dict:
-    return {}
+# The texts read, per profile in force and prompt: built once, threads ask.
+_TEXTS = shared.PerKey("chat prompt texts")
 
 
 def _prompt(prompt_id: str) -> str:
     """One prompt of the profile in force, read once per profile; without
     one, of the built-in profile (`wording.chat_profile`)."""
-    texts = _texts()
-    if prompt_id not in texts:
-        texts[prompt_id] = prompts.load(prompt_id,
-                                        wording.chat_profile()).text
-    return texts[prompt_id]
+    return _TEXTS.get(
+        (os.environ.get(ENV_VAR), prompt_id),
+        lambda: prompts.load(prompt_id, wording.chat_profile()).text)
 
 
 def __getattr__(name: str):
@@ -132,8 +131,18 @@ def _w() -> dict:
 # ---------------------------------------------------------------------------
 # Client + parsing helpers
 # ---------------------------------------------------------------------------
-_client = None
-_client_lock = threading.Lock()
+def _build_client():
+    return pool.over(providers.client(
+        "llm",
+        base_url=LLM_BASE_URL,
+        api_key=LLM_API_KEY,
+        timeout=LLM_TIMEOUT,
+        max_retries=0,
+    ))
+
+
+# The chat client: built once, whole before any thread sees it.
+_client = shared.Once(_build_client, "chat client")
 
 
 # A client of its own for the requests of one context (`answered_by`): the
@@ -161,17 +170,7 @@ def get_client():
     own = _OWN_CLIENT.get()
     if own is not None:
         return own
-    global _client
-    with _client_lock:
-        if _client is None:
-            _client = pool.over(providers.client(
-                "llm",
-                base_url=LLM_BASE_URL,
-                api_key=LLM_API_KEY,
-                timeout=LLM_TIMEOUT,
-                max_retries=0,
-            ))
-        return _client
+    return _client.get()
 
 
 # Why a request of the chat ended without its reply: a cause of the shared
@@ -502,8 +501,10 @@ def grounded_quote(quote, chunk_item: dict) -> Optional[str]:
 # What the server says about its window, kept for as long as it says it; a
 # server that did not answer is asked again after `window.ASK_AGAIN_S`, not
 # at every turn.
-_WINDOW_LOCK = threading.Lock()
-_WINDOW: dict = {}
+# Threads change it; one lookup of the server at a time, so that a thread
+# that comes meanwhile waits for its answer instead of sending unchecked.
+_WINDOW = shared.Shared({}, "chat window")
+_WINDOW_LOOKUP = shared.Locks("chat window lookup")
 
 
 def _chat_window():
@@ -515,23 +516,29 @@ def _chat_window():
     from docpipe.llm_preflight import served_window
     if LLM_STUB_MODE:
         return None
-    with _WINDOW_LOCK:
-        known = _WINDOW.get("window")
-        asked = _WINDOW.get("asked", 0.0)
-        if known is not None \
-                or time.monotonic() - asked < windows.ASK_AGAIN_S:
-            return known
-        _WINDOW["asked"] = time.monotonic()
-    limit = served_window("llm") or windows.served_limit(
-        LLM_BASE_URL, LLM_MODEL, LLM_API_KEY, timeout=5.0)
-    if not limit:
-        return None
-    made = windows.Window(
-        limit, frame=LLM_MAX_TOKENS,
-        count=windows.server_counter(LLM_BASE_URL, LLM_MODEL, LLM_API_KEY))
-    with _WINDOW_LOCK:
-        _WINDOW["window"] = made
-    return made
+    with _WINDOW.changing() as state:
+        known = state.get("window")
+    if known is not None:
+        return known
+    with _WINDOW_LOOKUP.held("chat"):
+        with _WINDOW.changing() as state:
+            known = state.get("window")
+            asked = state.get("asked", 0.0)
+            if known is not None \
+                    or time.monotonic() - asked < windows.ASK_AGAIN_S:
+                return known
+            state["asked"] = time.monotonic()
+        limit = served_window("llm") or windows.served_limit(
+            LLM_BASE_URL, LLM_MODEL, LLM_API_KEY, timeout=5.0)
+        if not limit:
+            return None
+        made = windows.Window(
+            limit, frame=LLM_MAX_TOKENS,
+            count=windows.server_counter(LLM_BASE_URL, LLM_MODEL,
+                                         LLM_API_KEY))
+        with _WINDOW.changing() as state:
+            state["window"] = made
+        return made
 
 
 def _window_in_force():
@@ -815,7 +822,6 @@ def _image_part(path: str, max_side: int = None, png: bool = False) -> Optional[
     from .config import ANSWER_IMAGE_MAX_SIDE
     max_side = max_side or ANSWER_IMAGE_MAX_SIDE
     try:
-        from PIL import Image
         img = Image.open(path)
         if max(img.size) > max_side:
             img.thumbnail((max_side, max_side))

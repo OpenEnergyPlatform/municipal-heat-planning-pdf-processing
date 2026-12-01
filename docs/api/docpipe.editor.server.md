@@ -138,6 +138,34 @@ def __init__(self, profile, harvest: Optional[Path] = None,
              home: Optional[Path] = None)
 ```
 
+#### App.spec_path
+
+```python
+@property
+def spec_path(self)
+```
+
+#### App.spec_path
+
+```python
+@spec_path.setter
+def spec_path(self, value) -> None
+```
+
+#### App.draft_path
+
+```python
+@property
+def draft_path(self)
+```
+
+#### App.draft_path
+
+```python
+@draft_path.setter
+def draft_path(self, value) -> None
+```
+
 #### App.shown
 
 ```python

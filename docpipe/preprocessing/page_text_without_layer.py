@@ -37,6 +37,9 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Optional
 
+import fitz
+from PIL import Image
+
 from docpipe import prompts, rules
 from docpipe.reading import Hole
 
@@ -327,10 +330,7 @@ def make_page_renderer(pdf_path, scratch_dir=None):
     import tempfile
     from pathlib import Path
 
-    import fitz
-    from PIL import Image
-
-    from .rendering import render_page_to_pil
+    from .rendering import FITZ_LOCK, render_page_to_pil
 
     pdf_path = Path(pdf_path)
     dpi = rules.get("page_transcribe_dpi")
@@ -345,14 +345,17 @@ def make_page_renderer(pdf_path, scratch_dir=None):
     def _doc():
         doc = getattr(local, "doc", None)
         if doc is None:
-            doc = local.doc = fitz.open(pdf_path)
+            with FITZ_LOCK:        # MuPDF opens and renders one at a time
+                doc = local.doc = fitz.open(pdf_path)
         return doc
 
     def render(page_number: int):
         out = pages_dir / f"p{page_number - 1}_page.png"
         if not out.exists():
-            image: Image.Image = render_page_to_pil(_doc()[page_number - 1],
-                                                     dpi)
+            doc = _doc()
+            with FITZ_LOCK:        # MuPDF opens and renders one at a time
+                image: Image.Image = render_page_to_pil(doc[page_number - 1],
+                                                         dpi)
             image.save(out, format="PNG")
         return out
 

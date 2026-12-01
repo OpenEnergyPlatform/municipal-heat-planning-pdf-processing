@@ -33,17 +33,15 @@ Author: Felix Vossel
 """
 from __future__ import annotations
 
-import collections
 import copy
 import json
 import logging
-import threading
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from .. import rules
+from .. import rules, shared
 from .lookup import continued
 from . import fields
 from . import flow as flow_map
@@ -200,9 +198,10 @@ class SurveyedHarvest:
         self.numbers = numbers or flow_map.default()
         self.each = each
         self.trace = trace
-        self._made: dict = {}
-        self._plans: collections.OrderedDict = collections.OrderedDict()
-        self._lock = threading.Lock()
+        # Built once per key, whole before any thread sees it; the plans
+        # kept are the ones asked for last (rule `plans_kept`, `plan_of`).
+        self._made = shared.PerKey("readers")
+        self._plans = shared.PerKey("plans", by_use=True)
 
     @property
     def chunk_units(self) -> int:
@@ -212,40 +211,33 @@ class SurveyedHarvest:
     def reader_of(self, spec):
         # The spec is held with what was made of it, so its id is not given
         # to another spec while the entry stands.
-        with self._lock:
-            key = id(spec)
-            if key not in self._made:
-                self._made[key] = (spec, self.make_reader(spec))
-            return self._made[key][1]
+        return self._made.get(
+            id(spec), lambda: (spec, self.make_reader(spec)))[1]
 
     def plan_of(self, document_id: int) -> tuple:
         """(the document's Plan, its Counts): its pieces, its figures'
         lines, what it settles and its years. A pass over a stored harvest
         asks several batches of one document and finds it made."""
-        with self._lock:
-            if document_id in self._plans:
-                self._plans.move_to_end(document_id)
-                return self._plans[document_id]
-        spec = self.spec_for(document_id)
-        sources = continued(self.passages_of(document_id))
-        # The document as the drawing of the flow prepares it: its figures
-        # transcribed, its pieces cut, its lists, what it settles
-        # (`engine.Engine.plan`).
-        plan, counts = self.reader_of(spec).engine.plan(
-            document_id, sources, self.transcripts, self.each, self.numbers)
         # How many plans the run keeps is the memory of the run, whatever
-        # step asks for a plan.
+        # step asks for a plan; a plan asked for again is the newest.
         with rules.in_step(None):
-            kept = rules.get("plans_kept")
-        with self._lock:
-            self._plans[document_id] = (plan, counts)
-            while len(self._plans) > kept:
-                self._plans.popitem(last=False)
-        return plan, counts
+            self._plans.kept = rules.get("plans_kept")
+
+        def build() -> tuple:
+            spec = self.spec_for(document_id)
+            sources = continued(self.passages_of(document_id))
+            # The document as the drawing of the flow prepares it: its
+            # figures transcribed, its pieces cut, its lists, what it
+            # settles (`engine.Engine.plan`).
+            return self.reader_of(spec).engine.plan(
+                document_id, sources, self.transcripts, self.each,
+                self.numbers)
+
+        # One thread makes the plan of a document, any other waits for it.
+        return self._plans.get(document_id, build)
 
     def forget(self, document_id: int) -> None:
-        with self._lock:
-            self._plans.pop(document_id, None)
+        self._plans.forget(document_id)
 
     def __call__(self, document_id: int, *, only=(), scope: str = "",
                  passages: Optional[list] = None,

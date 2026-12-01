@@ -36,6 +36,7 @@ from pathlib import Path
 
 import pytest
 
+from docpipe import shared
 from docpipe import sources as source_files
 from docpipe import upstream
 from docpipe.editor import server, sourcespage
@@ -181,7 +182,8 @@ def test_apply_writes_the_lists_and_the_lock_and_never_the_spec(
 def test_a_checked_new_entry_comes_with_the_ontology_s_name(
         tmp_path, profile, cache):
     app = make_app(tmp_path, profile, cache)
-    app._snapshot, app._loaded = pinned(NEW_TYPE, IAM), True
+    known = pinned(NEW_TYPE, IAM)
+    app._snapshot_once = shared.Once(lambda: known, "ontology snapshot")
     status, shown = app.call("GET", "/api/sources", {}, None)
     assert status == 200, shown
     rows = [row for field in shown["differences"]["fields"]

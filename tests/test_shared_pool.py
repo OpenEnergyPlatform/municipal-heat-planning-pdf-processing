@@ -10,21 +10,23 @@ from types import SimpleNamespace
 
 import pytest
 
+from docpipe import shared
 from docpipe import rules
 from docpipe.extraction import runner
 
 
 @pytest.fixture
 def fresh(monkeypatch):
-    monkeypatch.setattr(runner, "_SHARED_HTTP", None)
+    monkeypatch.setattr(runner, "_HTTP", shared.PerKey("http client"))
     monkeypatch.setattr(runner, "LIMIT", SimpleNamespace(maximum=18))
     monkeypatch.setattr(runner, "SCHEDULER", None)
     monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:9/v1")
     rules.reset()
     yield
     rules.reset()
-    if runner._SHARED_HTTP is not None:
-        runner._SHARED_HTTP.close()
+    made = runner._HTTP.peek("client")
+    if made is not None:
+        made.close()
 
 
 def made(monkeypatch):

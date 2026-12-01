@@ -68,6 +68,7 @@ import decimal
 import hashlib
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -77,7 +78,7 @@ from typing import Callable, Optional, Sequence
 
 import regex
 
-from .. import rules
+from .. import rules, shared
 from . import archive, fields, lookup, trace
 from . import flow as flow_map
 from .fields import (EXHAUSTED, NUMBER, OUT_OF_SLICE, READ, SAID_UNSTATED,
@@ -1037,6 +1038,19 @@ def resolve(shown: Shown, entry, passages: dict) -> Found:
 
 # -- the plan's figures, transcribed once ------------------------------------
 
+def write_whole(path: Path, text: str) -> None:
+    """Write *path* under a name of its own and put it in place, so that a
+    thread or process reading it never finds it half written."""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}."
+                         f"{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 class Transcripts:
     """figure -> its caption and its numbers, transcribed once per run and
     kept under the harvest (`transcripts/<document>.json`): a figure whose
@@ -1060,7 +1074,8 @@ class Transcripts:
         self._fingerprint = fingerprint
         self.image_key = image_key
         self.trace = trace
-        self._lock = threading.Lock()
+        # Two calls for one document change its file one after the other.
+        self._locks = shared.Locks("transcripts of a document")
 
     @property
     def fingerprint(self) -> str:
@@ -1098,6 +1113,15 @@ class Transcripts:
                  each: Optional[Callable] = None,
                  ask: Optional[Callable] = None,
                  told: Optional[dict] = None) -> tuple:
+        """The transcriptions of *figures* (`_transcribe`), one call at a
+        time for a document: the second finds what the first kept."""
+        with self._locks.held(document_id):
+            return self._transcribe(document_id, figures, each, ask, told)
+
+    def _transcribe(self, document_id: int, figures: list,
+                    each: Optional[Callable] = None,
+                    ask: Optional[Callable] = None,
+                    told: Optional[dict] = None) -> tuple:
         """({figure id: {"caption": [lines], "numbers": [lines]}}, asked)
         of *figures*: the kept ones read, the others asked (*each(jobs,
         run)* runs them side by side) and kept. *ask(source, document_id)*
@@ -1118,7 +1142,8 @@ class Transcripts:
                 f"{mark}|times={times}|temperature={temperature}".encode(
                     "utf-8")).hexdigest()[:16]
         kept = self._load(document_id)
-        merged: list = []
+        # The side-by-side jobs add to it.
+        merged = shared.Shared([], "repeated transcriptions")
         out: dict = {}
         wanted = []
         for source in figures:
@@ -1169,7 +1194,8 @@ class Transcripts:
             if not again:
                 return source, key, first
             lines, tally = merge_transcripts([first, *again])
-            merged.append({"repeats": len(again), **tally})
+            with merged.changing() as repeated:
+                repeated.append({"repeats": len(again), **tally})
             return source, key, lines
         done = (each(wanted, one) if each is not None
                 else [one(job) for job in wanted])
@@ -1183,11 +1209,11 @@ class Transcripts:
             changed = True
         path = self._path(document_id)
         if changed and path is not None:
-            with self._lock:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                archive.keep(path)
-                path.write_text(json.dumps(kept, ensure_ascii=False,
-                                           indent=1), encoding="utf-8")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            archive.keep(path)
+            write_whole(path, json.dumps(kept, ensure_ascii=False,
+                                         indent=1))
+        merged = merged.copy()
         if merged and self.trace is not None:
             self.trace("transcribed_again", document_id, times=times,
                        figures=len(merged),
@@ -1466,9 +1492,12 @@ class Plan:
         # a pass that skips it by the first value that asks its work.
         self.works_built = False
         self.lock = threading.Lock()
-        self._locks: dict = {}
-        self._headings: dict = {}
-        self._first: set = set()
+        # Threads of a document share these: one lock per key, the steps
+        # that have asked a first request, and what is built once per key
+        # (whole before any thread sees it).
+        self._locks = shared.Locks("keys of a plan")
+        self._headings = shared.PerKey("headings of a plan")
+        self._first = shared.Shared(set(), "steps with a first request")
         # Set while this context builds a request only to measure it.
         self._measure = contextvars.ContextVar("measuring", default=False)
         # Where each dimension was read for the values of a passage (owner
@@ -1478,7 +1507,7 @@ class Plan:
         self.read_at: dict = {}
         # {labels: {number: [(label, piece key)]}} of the text pieces that
         # print a label and number (`mentioning`), built on first use.
-        self._mentions: dict = {}
+        self._mentions = shared.PerKey("mentions of a plan")
         # The values of each field read and checked so far, as (their
         # entries, their number in the field's unit), for the conditions a
         # value is checked against (`engine.Engine.conditions`).
@@ -1511,19 +1540,17 @@ class Plan:
         document? Told once per step (rule `show_title_page`, "first")."""
         step = rules.STEP.get()
         key = step.ident if step is not None else ""
-        if self._measure.get():
-            # A request built to measure records nothing.
-            with self.lock:
-                return key not in self._first
-        with self.lock:
-            if key in self._first:
+        with self._first.changing() as first:
+            if self._measure.get():
+                # A request built to measure records nothing.
+                return key not in first
+            if key in first:
                 return False
-            self._first.add(key)
+            first.add(key)
             return True
 
-    def key_lock(self, key) -> threading.Lock:
-        with self.lock:
-            return self._locks.setdefault(key, threading.Lock())
+    def key_lock(self, key):
+        return self._locks.of(key)
 
     @contextlib.contextmanager
     def measuring(self):
@@ -1539,20 +1566,18 @@ class Plan:
         """[(Line, Source)] of the titles of every section up to a passage
         in reading order, its own last (`lookup.sections_up_to`); none is
         left out (owner decision 2026-11-17)."""
-        with self.lock:
-            if owner in self._headings:
-                return self._headings[owner]
-        got: list = []
-        for section in lookup.sections_up_to(self.sources, tuple(owner),
-                                             len(self.sources)):
-            title = lookup.title_of(section)
-            if title:
-                got.append((Line(len(got) + 1, title, (), "heading"),
-                            Source(section.owner_kind, section.owner_id,
-                                   title, section.provenance)))
-        with self.lock:
-            self._headings[owner] = got
-        return got
+        def build() -> list:
+            got: list = []
+            for section in lookup.sections_up_to(self.sources, tuple(owner),
+                                                 len(self.sources)):
+                title = lookup.title_of(section)
+                if title:
+                    got.append((Line(len(got) + 1, title, (), "heading"),
+                                Source(section.owner_kind, section.owner_id,
+                                       title, section.provenance)))
+            return got
+
+        return self._headings.get(owner, build)
 
     def chunk_of(self, owner: tuple, number: int,
                  numbers: Optional[bool] = None) -> Optional[Chunk]:
@@ -1607,19 +1632,18 @@ class Plan:
         own = label_and_number(title, labels, start=True)
         if own is None:
             return []
-        with self.lock:
-            index = self._mentions.get(labels)
-        if index is None:
-            index = {}
+        def build() -> dict:
+            made: dict = {}
             for chunk in self.chunks:
                 if chunk.owner[0] != "section":
                     continue
                 text = " ".join(chunk.passage.line(n).text
                                 for n in chunk.numbers)
                 for label, number in labels_and_numbers(text, labels):
-                    index.setdefault(number, []).append((label, chunk.key))
-            with self.lock:
-                self._mentions[labels] = index
+                    made.setdefault(number, []).append((label, chunk.key))
+            return made
+
+        index = self._mentions.get(labels, build)
         label, number = own
         keys: list = []
         for said, key in index.get(number, ()):
@@ -1965,8 +1989,8 @@ class Reader:
         self.known = known or (lambda claim, asked: {})
         # The conversations of the values of a document, by value
         # (`_talk`, the rule `conversation`).
-        self._talks: dict = {}
-        self._talk_lock = threading.Lock()
+        # Values are asked in threads, so each change is made under its lock.
+        self._talks = shared.Shared({}, "conversations of the values")
         # None: the rule `span_marks` as the step that runs reads it.
         self._span_marks = span_marks
         self.plan_fields = dict(plan_fields or {})
@@ -1983,8 +2007,8 @@ class Reader:
         # The drawing of the flow the document is read by (`engine.Engine`),
         # the default profile's where none is given.
         self.flow = flow
-        self._engine = None
-        self._engine_lock = threading.Lock()
+        # Built once, whole before any thread of a document uses it.
+        self._engine = shared.Once(self._make_engine, "the engine of a reading")
 
     @property
     def span_marks(self) -> dict:
@@ -2033,11 +2057,11 @@ class Reader:
     @property
     def engine(self):
         """The engine that does what the drawing says with this reading."""
-        with self._engine_lock:
-            if self._engine is None:
-                from .engine import Engine
-                self._engine = Engine(self, self.flow)
-            return self._engine
+        return self._engine.get()
+
+    def _make_engine(self):
+        from .engine import Engine
+        return Engine(self, self.flow)
 
     def follow_ups(self) -> int:
         """How often an answer that did not hold is asked again: the box
@@ -2062,12 +2086,11 @@ class Reader:
             return None
         key = (document_id, noted.get("parameter"), noted["value"])
         kept = int(rules.get("conversation_kept_values"))
-        with self._talk_lock:
-            cleared = (len(self._talks)
-                       if kept and len(self._talks) > kept else 0)
+        with self._talks.changing() as talks:
+            cleared = len(talks) if kept and len(talks) > kept else 0
             if cleared:
-                self._talks.clear()
-            talk = self._talks.setdefault(key, [])
+                talks.clear()
+            talk = talks.setdefault(key, [])
         if cleared:
             # Every value in progress restarts with an empty conversation:
             # said in the log and counted in the run's statistics.
@@ -2102,7 +2125,8 @@ class Reader:
             # The questions about the value so far and what they were
             # answered go before this one, each a message of its own (the
             # runner's `make_asks`).
-            payload = {**payload, "conversation": list(talk)}
+            with self._talks.changing():
+                payload = {**payload, "conversation": list(talk)}
         prompt = own_prompt(kind)
         if prompt is not None:
             reply = self.asks.own(prompt, payload, document_id, shape=shape,
@@ -2113,7 +2137,7 @@ class Reader:
                 payload, document_id, shape=shape,
                 example=shown_example(example), **noted)
         if talk is not None and isinstance(reply, dict):
-            with self._talk_lock:
+            with self._talks.changing():
                 talk.append({"asked": noted["coordinate"], "sent": sent,
                              "answer": reply})
         return reply
@@ -2133,7 +2157,8 @@ class Reader:
         sent = payload
         if talk:
             # The follow-up hangs on the conversation of its value.
-            payload = {**payload, "conversation": list(talk)}
+            with self._talks.changing():
+                payload = {**payload, "conversation": list(talk)}
         prompt = own_prompt(kind)
         if prompt is not None:
             reply = self.asks.own(prompt, payload, document_id, shape=shape,
@@ -2144,7 +2169,7 @@ class Reader:
                                      example=shown_example(example),
                                      **noted)
         if talk is not None and isinstance(reply, dict):
-            with self._talk_lock:
+            with self._talks.changing():
                 talk.append({"asked": noted["coordinate"], "follow_up": what,
                              "sent": sent, "answer": reply})
         return reply
@@ -3686,8 +3711,16 @@ class Orders:
         self.store = Path(store) if store else None
         self.trace = trace
         self.written = written
+        # Two calls for one document and scope write its file one after
+        # the other.
+        self._locks = shared.Locks("orders of a document")
 
     def __call__(self, plan: Plan, parameters: list, chunk_units: int,
+                 scope: str = "", chunks: Optional[list] = None) -> dict:
+        with self._locks.held((plan.document_id, scope)):
+            return self._ordered(plan, parameters, chunk_units, scope, chunks)
+
+    def _ordered(self, plan: Plan, parameters: list, chunk_units: int,
                  scope: str = "", chunks: Optional[list] = None) -> dict:
         chunks = list(plan.chunks if chunks is None else chunks)
         read_by = {numbers: set(plan.pieces(numbers))
@@ -3731,12 +3764,12 @@ class Orders:
             owners = list(dict.fromkeys(c.owner for c in chunks))
             path.parent.mkdir(parents=True, exist_ok=True)
             archive.keep(path)
-            path.write_text(json.dumps(
+            write_whole(path, json.dumps(
                 {"key": key, "complete": True,
                  "answers": [{"owner": list(o),
                               "parameters": [p.uri for p in parameters]}
                              for o in owners],
                  "order": {uri: [list(k) for k in keys]
                            for uri, keys in out.items()}},
-                ensure_ascii=False, default=str), encoding="utf-8")
+                ensure_ascii=False, default=str))
         return out

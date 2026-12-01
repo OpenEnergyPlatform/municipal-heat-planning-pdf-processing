@@ -32,6 +32,7 @@ import logging
 from typing import Optional
 
 from .. import phrases as phrase_files
+from .. import shared
 from ..profile import ENV_VAR, Profile, active_profile, load_profile
 
 MODULE = "inference"
@@ -145,7 +146,8 @@ NOTES = {
 }
 
 BUILT_IN = "default"
-_said_fallback: list = []
+# Threads change it: the fallback is said once, by the first to find it.
+_said_fallback = shared.Shared([], "fallback profile said")
 
 
 def chat_profile(profile: Optional[Profile] = None) -> Profile:
@@ -164,8 +166,11 @@ def chat_profile(profile: Optional[Profile] = None) -> Profile:
     if profile is not None:
         return profile
     profile = load_profile(BUILT_IN)
-    if not _said_fallback:
-        _said_fallback.append(profile.name)
+    with _said_fallback.changing() as said:
+        first = not said
+        if first:
+            said.append(profile.name)
+    if first:
         log.warning("chat: no profile is named, so the answer loop reads its "
                     "prompts and phrases from the built-in profile %r; name "
                     "another with --profile, `profile` in docpipe.toml or "
@@ -173,7 +178,9 @@ def chat_profile(profile: Optional[Profile] = None) -> Profile:
     return profile
 
 
-_checked: dict = {}
+# Complete tables per profile name: built once, whole before any thread sees
+# one.
+_checked = shared.PerKey("inference phrases")
 
 
 def phrases(profile: Optional[Profile] = None) -> dict:
@@ -183,20 +190,20 @@ def phrases(profile: Optional[Profile] = None) -> dict:
     check has nothing new to say the second time.
     """
     profile = chat_profile(profile)
-    key = profile.name
-    if key in _checked:
-        return _checked[key]
-    got = phrase_files.table(profile, MODULE)
-    missing = sorted(REQUIRED - set(got))
-    if missing:
-        raise LookupError(
-            f"the inference sentences of profile {profile.name!r} are "
-            f"missing {missing} ({phrase_files.path_of(profile, MODULE)})")
-    _checked[key] = got
-    return got
+
+    def build() -> dict:
+        got = phrase_files.table(profile, MODULE)
+        missing = sorted(REQUIRED - set(got))
+        if missing:
+            raise LookupError(
+                f"the inference sentences of profile {profile.name!r} are "
+                f"missing {missing} "
+                f"({phrase_files.path_of(profile, MODULE)})")
+        return got
+    return _checked.get(profile.name, build)
 
 
-_chat_checked: dict = {}
+_chat_checked = shared.PerKey("chat words")
 
 
 def chat_words(profile: Optional[Profile] = None) -> dict:
@@ -206,19 +213,20 @@ def chat_words(profile: Optional[Profile] = None) -> dict:
     starts on any corpus, and what it shows then is in English. A name of
     none of its families is refused: no page would show it."""
     profile = profile or active_profile() or load_profile(BUILT_IN)
-    if profile.name in _chat_checked:
-        return _chat_checked[profile.name]
-    got = phrase_files.table(profile, CHAT)
-    missing = sorted(CHAT_REQUIRED - set(got))
-    extra = sorted(key for key in got if key not in CHAT_REQUIRED
-                   and not key.startswith((AXIS_PREFIX, GRAPH_NOTE_PREFIX)))
-    if missing or extra:
-        raise LookupError(
-            f"the chat words of profile {profile.name!r} are missing "
-            f"{missing} and have {extra} no page uses "
-            f"({phrase_files.path_of(profile, CHAT)})")
-    _chat_checked[profile.name] = got
-    return got
+
+    def build() -> dict:
+        got = phrase_files.table(profile, CHAT)
+        missing = sorted(CHAT_REQUIRED - set(got))
+        extra = sorted(key for key in got if key not in CHAT_REQUIRED
+                       and not key.startswith((AXIS_PREFIX,
+                                               GRAPH_NOTE_PREFIX)))
+        if missing or extra:
+            raise LookupError(
+                f"the chat words of profile {profile.name!r} are missing "
+                f"{missing} and have {extra} no page uses "
+                f"({phrase_files.path_of(profile, CHAT)})")
+        return got
+    return _chat_checked.get(profile.name, build)
 
 
 def ui(profile: Optional[Profile] = None) -> dict:
