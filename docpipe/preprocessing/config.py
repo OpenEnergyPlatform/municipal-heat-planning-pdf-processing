@@ -28,9 +28,10 @@ LAYOUT_BATCH_SIZE = 12
 
 # Mixed precision for the detection forward pass: "bf16", "fp16" or "off".
 # OFF by default, from measurement: the forward pass is 4.7 of ~80 ms per page
-# (the rest is PyMuPDF rendering and the processor's resize, both CPU), and
-# autocast makes it 1.15x faster — 0.7% of the stage for a precision change on
-# box coordinates. Not a trade worth taking; the switch stays for the day the
+# (the rest was PyMuPDF rendering and the processor's resize, both on the CPU;
+# the resize runs on the model's device since 2026-12-01), and autocast makes
+# it 1.15x faster — 0.7% of the stage for a precision change on box
+# coordinates. Not a trade worth taking; the switch stays for the day the
 # CPU side gets faster.
 LAYOUT_AUTOCAST = os.environ.get("DOCPIPE_LAYOUT_AUTOCAST", "off").lower()
 

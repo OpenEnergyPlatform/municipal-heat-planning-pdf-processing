@@ -19,12 +19,12 @@ It runs as three steps, merge, then db, then embed, run in sequence but
 independently resumable and invocable through `--step`, plus three
 standalone, additive maintenance steps, `enrich-bbox`, `enrich-page-source` and
 `enrich-caption`, that backfill one column family on an already built corpus
-without touching sections, embeddings or the index (`pipeline.py:163`), and a
+without touching sections, embeddings or the index (`pipeline.py:178-198`), and a
 fourth standalone step, `reembed`, that embeds the whole corpus again into a new
 index file and writes the old index not at all and the database only to bring
-it to format 2 (`pipeline.py:186`), and a fifth, `sync`, that writes a plan processed again
+it to format 2 (`pipeline.py:200`), and a fifth, `sync`, that writes a plan processed again
 into the database under the numbers its entries already have and takes the
-vectors whose input changed out of the indexes (`pipeline.py:155`).
+vectors whose input changed out of the indexes (`pipeline.py:165`).
 Skipping this stage leaves a plan processed but absent from the database and
 index everything downstream reads.
 
@@ -51,10 +51,18 @@ index are read at query time instead, by [extraction](extraction.md) and the
 `main()` parses argv, resolves `--profile` into default `data_dir`, `db_path`
 and `index_path` when omitted, calls `run()`, and exits 1 with a logged
 traceback on any uncaught exception and with a logged `Embedding incomplete:`
-sentence when the embed step left inputs without a vector (`pipeline.py:423`).
+sentence when the embed step left inputs without a vector (`pipeline.py:511-513`).
+It exits 1 with one logged sentence, too, when a step had documents and every
+one of them failed (`outcome.check`, owner decision 2026-12-01): the merge
+when no document could be merged, the database step when the database has a
+row for none of the documents (`update_database` returns whether it took
+each), the embed step and the re-embedding when none has a row to hang its
+vectors on, after the index (and the record of the re-embedding) is saved,
+and the sync when none has a row, before it touches an index; a dry run only
+counts. Where only some failed, the step goes on as before.
 `run()` dispatches on
-`--step`: `sync` merges, then runs the sync, and returns (`pipeline.py:155`); the three `enrich-*` steps and `reembed` return after their own work; otherwise
-merge, db and embed run in order, or only the named step (`pipeline.py:125`).
+`--step`: `sync` merges, then runs the sync, and returns (`pipeline.py:165`); the three `enrich-*` steps and `reembed` return after their own work; otherwise
+merge, db and embed run in order, or only the named step (`pipeline.py:209`).
 
 ### Merge
 
@@ -170,7 +178,7 @@ line (the table `Embeddings`, below).
 When `--force` covers both the db and embed steps, `run()` first snapshots
 every candidate's current FAISS ids through `get_document_faiss_ids`, before
 the forced delete below removes the `Embeddings` rows that would otherwise name
-them (`pipeline.py:203`; `database.py:768`). `update_database` then resolves
+them (`pipeline.py:224-229`; `database.py:870`). `update_database` then resolves
 each directory to a `Documents.id`, skips it if `Sections` rows already exist
 and `--force` is unset, or under `--force` deletes and reinserts, then
 `_insert_sections` creates each `Pages` row via the get-or-create helper
@@ -255,7 +263,7 @@ section content and block id, recording the outcome in `caption_source`
 holds (`embedding.py:99`); `drop_embeddings_missing_from_index` deletes any
 `Embeddings` row whose `faiss_id` is absent from that set; `next_id` becomes
 the maximum of the index's count, the database's high-water mark, and one past
-the largest held id (`pipeline.py:245`; `database.py:796`). The step then takes
+the largest held id (`pipeline.py:269-270`; `database.py:932`). The step then takes
 the vectors of whole owners (`piece` NULL) out of the index, saves the index file,
 and only then deletes their `Embeddings` rows: the index first and the database
 after, as sync does, so a run killed between the two leaves no vector without a
@@ -297,13 +305,13 @@ nothing here.
 depth. `prepared_ahead` streams
 them through `prepare()` in a `ThreadPoolExecutor` bounded to
 `EMBED_PREPARE_WORKERS` threads, keeping at most `EMBED_PREPARE_AHEAD`
-documents' work in flight (`pipeline.py:105`). `prepare()` resolves the document
+documents' work in flight (`pipeline.py:115`). `prepare()` resolves the document
 id and fits `build_embedding_inputs`' output to the embedder's window (`fit_inputs`) and
 filters it against `get_existing_embeddings`; an unresolved document contributes nothing and is
-named in one warning at the run's end (`pipeline.py:273`, `321`). At
+named in one warning at the run's end (`pipeline.py:325-330`, `396`). At
 `EMBED_FLUSH_ITEMS` pending items, `create_embeddings` runs and the index saves
 past `EMBED_SAVE_VECTORS` growth; a final flush and save close the run
-(`pipeline.py:309-337`, `331`). `save_index` writes the whole file under
+(`pipeline.py:359-389`, `406`). `save_index` writes the whole file under
 `<name>.part` and renames it over the index, so a job killed mid-save leaves
 the last saved index for the resume to load, not a truncated file. One `Unembedded` tally runs through every
 flush, and `embedded` counts the vectors actually created, not the inputs
@@ -348,10 +356,10 @@ model's are, because the index is an inner-product index.
 embedder, because a vector compares only with vectors of the same model and the
 same implementation of it, and a move to a vLLM server (the messages form of
 [embedding](embedding.md)) changes all of them. `run()` hands it over before
-the merge, db and embed steps are considered (`pipeline.py:186`;
+the merge, db and embed steps are considered (`pipeline.py:200`;
 `run_reembed` in `docpipe/chunking/reembed.py`). `index_path` names a NEW file.
 Each item's vector goes into it under the FAISS id the database already gives
-that item, read per document by `embedding_ids` (`database.py:734` to `716`),
+that item, read per document by `embedding_ids` (`database.py:845`),
 so the `Embeddings` rows stay as they are. The old index file is not written.
 The database is written only to bring a database of format 1 to format 2 (its
 `Embeddings` table, `ensure_format`); nothing else in it changes. A run moves to
@@ -376,14 +384,16 @@ the server never waits for the slowest of a batch. An input the embedder could
 not serve, in the stream or in its batch, is tried again on its own; only that
 input is sent again, not the others of its batch. When any input is missed,
 the run saves the index and the record with `complete` false and ends with
-`IncompleteIndex`, and a rerun embeds exactly those.
+`IncompleteIndex`, and a rerun embeds exactly those. Where no document under
+the root has a `Documents` row, the run saves the index and its record too,
+and then ends with exit 1 (`outcome.check`, owner decision 2026-12-01).
 
 ### Standalone bbox backfill
 
 `enrich_bbox` reads a re-run Stage 3 `sections.json`, builds a lookup from
 block id and from (page, normalised text) to a bbox, and updates matching
 `Segments`, `Tables` and `Images` rows, by default only where `bbox` is unset,
-without touching embeddings, content or the index (`database.py:598`).
+without touching embeddings, content or the index (`database.py:664`).
 
 ## Data model
 
@@ -436,9 +446,9 @@ The FAISS index is one `IndexIDMap` wrapping an `IndexFlatIP` of dimension
 `EMBEDDING_DIM`, holding all six embedding types together, keyed by
 database-allocated ids rather than insertion position (`embedding.py:78`).
 `get_existing_embeddings` returns a document's embedded items as
-`(embedding_type, section_index, item_id_or_None)` tuples (`database.py:677`);
+`(embedding_type, section_index, item_id_or_None)` tuples (`database.py:743`);
 a flush's writeback records `(embedding_type, section_index, item_id,
-faiss_id)` tuples per document (`database.py:912`).
+faiss_id)` tuples per document (`database.py:1100`).
 
 ## Configuration
 
@@ -451,18 +461,18 @@ faiss_id)` tuples per document (`database.py:912`).
 | `EMBEDDING_INDEX_BACKEND` | env var | `local` | what builds the index: `local` makes `load_embedder` return a `MultiGPUEmbedder` on the visible GPUs; `api` makes it return an `ApiIndexEmbedder` over `docpipe.embedding.api.ApiEmbedder`, which needs an `EMBEDDING_BASE_URL` (or a hosted `EMBEDDING_PROVIDER`) and no GPU, and in the default OpenAI form of `EMBEDDING_API_FORMAT` takes text only and so leaves inputs that carry a picture out (the messages form embeds them); recorded in `Meta` as `embedding/backend` | `index_backend()` in `chunking/embedding.py`; declared in `docpipe/settings.py` |
 | `EMBEDDING_BACKEND` | env var | `local` | picks the query-time embedder in `docpipe.embedding`; `load_embedder` here does not read it, `EMBEDDING_INDEX_BACKEND` decides what builds the index | `embedding/config.py:19` |
 | `EMBEDDING_BATCH_SIZE` | code constant | `32` | items per model batch in `create_embeddings`; a same-named, env-driven constant in `embedding/config.py` (default `8`) is not read here, except by `ApiEmbedder` under the api backend, which splits each batch into requests of that size | `chunking/config.py:32` |
-| `EMBED_PREPARE_WORKERS` | code constant | `8` | threads reading merged JSON and querying the DB while the GPUs work | `chunking/config.py:38`; `pipeline.py:309` |
-| `EMBED_PREPARE_AHEAD` | code constant | `32` | documents' prepared input allowed to sit unconsumed | `chunking/config.py:45`; `pipeline.py:105` |
-| `EMBED_FLUSH_ITEMS` | code constant | `4096` | pending-item threshold for one `create_embeddings` call; checked only after a document's inputs are appended, so a flush can exceed it | `chunking/config.py:50`; `pipeline.py:315` |
-| `EMBED_SAVE_VECTORS` | code constant | `50000` | vectors added since the last save before the index file rewrites mid-run; the run's end saves once more | `chunking/config.py:57`; `pipeline.py:323`, `331` |
+| `EMBED_PREPARE_WORKERS` | code constant | `8` | threads reading merged JSON and querying the DB while the GPUs work | `chunking/config.py:38`; `pipeline.py:359` |
+| `EMBED_PREPARE_AHEAD` | code constant | `32` | documents' prepared input allowed to sit unconsumed | `chunking/config.py:45`; `pipeline.py:115` |
+| `EMBED_FLUSH_ITEMS` | code constant | `4096` | pending-item threshold for one `create_embeddings` call; checked only after a document's inputs are appended, so a flush can exceed it | `chunking/config.py:50`; `pipeline.py:367` |
+| `EMBED_SAVE_VECTORS` | code constant | `50000` | vectors added since the last save before the index file rewrites mid-run; the run's end saves once more | `chunking/config.py:57`; `pipeline.py:375`, `406` |
 | `FAISS_INDEX_FILE` | code constant | `faiss_index.bin` | declared but unread elsewhere; the real filename comes from the CLI argument or `Profile.index_path`, hardcoding the same literal separately | `chunking/config.py:59`; `docpipe/profile.py:324` |
-| `--step` | CLI flag | none (merge, db, embed) | restrict the run to one of `merge`, `db`, `embed`, `enrich-bbox`, `enrich-page-source`, `enrich-caption`, `reembed` (writes `index_path` as a new file, see Reembed), `sync` (see Sync) | `pipeline.py:383-406` |
-| `--also` | CLI flag, repeatable | none | with `--step sync`: a further index built under the database's ids, such as a reembed's file, to take the same vectors out of; each must exist | `pipeline.py:407` |
-| `--dry-run` | CLI flag | off | with `--step sync`: count what would change, without merging and without writing | `pipeline.py:411` |
-| `--force` | CLI flag | off | merge: ignore the cache. db: delete and reinsert. embed: evict old vectors instead of skipping. enrich-*: re-derive already-answered rows. | `pipeline.py:415`; used throughout |
-| `--profile` / `DOCPIPE_PROFILE` | CLI flag / env var | none / unset | supplies default `data_dir`, `db_path`, `index_path` when a positional argument is omitted | `profile.py:314-324`, `417`; `pipeline.py:414`, `436-439` |
-| `--log-level` | CLI flag | `INFO` | logging level for the run | `pipeline.py:416-419`, `428-432` |
-| `data_dir`, `db_path`, `index_path` | positional args | none (fall back to the profile's paths) | processed root, database path, index path | `pipeline.py:376-382`, `436-439` |
+| `--step` | CLI flag | none (merge, db, embed) | restrict the run to one of `merge`, `db`, `embed`, `enrich-bbox`, `enrich-page-source`, `enrich-caption`, `reembed` (writes `index_path` as a new file, see Reembed), `sync` (see Sync) | `pipeline.py:438-462` |
+| `--also` | CLI flag, repeatable | none | with `--step sync`: a further index built under the database's ids, such as a reembed's file, to take the same vectors out of; each must exist | `pipeline.py:463` |
+| `--dry-run` | CLI flag | off | with `--step sync`: count what would change, without merging and without writing | `pipeline.py:467` |
+| `--force` | CLI flag | off | merge: ignore the cache. db: delete and reinsert. embed: evict old vectors instead of skipping. enrich-*: re-derive already-answered rows. | `pipeline.py:471`; used throughout |
+| `--profile` / `DOCPIPE_PROFILE` | CLI flag / env var | none / unset | supplies default `data_dir`, `db_path`, `index_path` when a positional argument is omitted | `profile.py:314-324`, `417`; `pipeline.py:470`, `490-495` |
+| `--log-level` | CLI flag | `INFO` | logging level for the run | `pipeline.py:472-475`, `484-488` |
+| `data_dir`, `db_path`, `index_path` | positional args | none (fall back to the profile's paths) | processed root, database path, index path | `pipeline.py:431-437`, `493-495` |
 
 ## Failure modes
 
@@ -483,7 +493,8 @@ The sync raises `FileNotFoundError` before it plans anything when the index file
 or an `--also` file does not exist, and the stage ends 1 with the fatal error
 logged. `--also` and `--dry-run` are accepted with any step but read only by
 `sync`. A directory with no `Documents` row is left out of a sync and counted as
-unregistered, not raised as an error. A sync killed after the indexes are
+unregistered, not raised as an error; where no directory has one, the sync
+ends with exit 1 before it writes an index (`outcome.check`). A sync killed after the indexes are
 written and before every document is committed leaves `Embeddings` rows whose
 vector is gone; the embed step drops them at its start and embeds the items
 again, and a rerun of the sync writes the remaining documents. Taking vectors
@@ -491,13 +502,13 @@ out of an `--also` file marks its record incomplete, so a reembed of that file
 is needed before it serves again.
 
 A directory whose `Documents` row cannot be resolved during the db step is
-skipped with a warning (`database.py:529`); reached during the embed step, it
+skipped with a warning (`database.py:592-598`); reached during the embed step, it
 contributes no inputs and is named in one end-of-run warning, so no GPU time
-is spent on unownable vectors (`pipeline.py:273`, `321`). `enrich_bbox` and
+is spent on unownable vectors (`pipeline.py:325-330`, `396`). `enrich_bbox` and
 `enrich_page_source` instead `continue` silently on the same case
-(`database.py:623`, `196`), and `enrich_bbox` reads `sections.json` with a
+(`database.py:689-690`, `207-208`), and `enrich_bbox` reads `sections.json` with a
 plain `open()`/`json.load()`, no per-directory `try`/`except`
-(`database.py:626`): a malformed file aborts the whole run rather than being
+(`database.py:692-693`): a malformed file aborts the whole run rather than being
 skipped for one document.
 
 Listing a crop directory raises for anything but a missing directory: only
@@ -514,7 +525,7 @@ and by document: nothing in the batch reaches the index or database, and the
 other batches are finished. The stage then saves the index with the vectors
 that were made and ends 1 with `Embedding incomplete: N input(s) of M
 document(s) have no vector (type=n, ...); a rerun embeds them`
-(`IncompleteIndex`, `embedding.py:273-278`; `pipeline.py:355`). Since no
+(`IncompleteIndex`, `embedding.py:273-278`; `pipeline.py:410-411`). Since no
 `Embeddings` row was written for those inputs, the next run picks up exactly
 them. The log line `Embedded %d new item(s) across %d/%d docs that had open
 items; %d item(s) failed` says how many, and `Embedding complete` is logged
@@ -529,29 +540,29 @@ needs `faiss` at its start, the lazy import freeing only the import of the
 package and of `create_embeddings`. A
 record whose owner row cannot be resolved in `EmbeddingWriter.write` is skipped
 and counted, though its vector is already indexed, and logged with per-type
-counts (`database.py:970-976`); that is a warning and the stage still ends 0, and
+counts (`database.py:1087-1097`); that is a warning and the stage still ends 0, and
 since the record has no `Embeddings` row a rerun embeds it again and adds
 another orphan vector. Writing for a `pdf_name` with no `Documents` row at
 all writes nothing and logs an error naming the orphaned vector count
-(`database.py:929-933`).
+(`database.py:1035-1047`).
 
 An `Embeddings` row whose `faiss_id` is absent from the loaded index, left by a
 crash between a batch's write and the next index save, is dropped at the start
-of every embed run and logged, so the item is redone (`database.py:796`). An
+of every embed run and logged, so the item is redone (`database.py:898`). An
 empty known-ids set is refused as a reconciliation base rather than read as
 "nothing is embedded", since that would delete every `Embeddings` row
-(`database.py:810`).
+(`database.py:912-916`).
 
 Unresolved `data_dir`, `db_path` or `index_path`, with no `--profile` given,
 raises `SystemExit` naming the missing argument, before `run()` is called
-(`pipeline.py:440`).
+(`pipeline.py:496-498`).
 
 ## Measured behaviour
 
 Reading a merged `document.json` and querying the database cost 6.6 seconds per
 document in the last full run, 91 of 184 minutes with every GPU idle, since
 all 800 documents were prepared before the first batch embedded
-(`pipeline.py:268`). That run's unbounded queue held roughly a million
+(`pipeline.py:315-319`). That run's unbounded queue held roughly a million
 `EmbeddingInput` records for 1078 plans, traced to an out-of-memory kill at 194
 GB peak resident memory, the reason `EMBED_PREPARE_AHEAD` exists
 (`chunking/config.py:40`).
@@ -564,7 +575,7 @@ thousand items each flush in chunks of 5000, not 4096.
 
 Two directories with no `Documents` row once put 1096 orphaned vectors into
 the index, before the check that skips an unresolved directory existed
-(`pipeline.py:279-282`; `database.py:923`).
+(`pipeline.py:325-331`; `database.py:1037`).
 
 Over one plan (Kassel), 15 of 89 tables were captioned with a rounding-footnote
 sentence instead of their real title (`docpipe/captions.py:8`); across its

@@ -19,7 +19,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, Sequence
 
-from docpipe import usage
+from docpipe import outcome, usage
 from docpipe.artifacts import document_dirs
 from docpipe.profile import add_profile_argument, program, resolve_profile
 from docpipe.store import schema as store_schema
@@ -165,7 +165,7 @@ def run(
     if step == "sync":
         from .sync import run_sync
         if not dry_run:
-            merge_batch(data_dir, force=force)
+            outcome.check("merge", merge_batch(data_dir, force=force))
             # Rule `context_sentence` on: each table and figure asked once for
             # its sentence (nothing when it is off); run_sync then finds the
             # entries whose sentence changed.
@@ -213,7 +213,7 @@ def run(
         log.info(sep)
         log.info("Step 1: Merging preprocessing + imageprocessing outputs")
         log.info(sep)
-        merge_batch(data_dir, force=force)
+        outcome.check("merge", merge_batch(data_dir, force=force))
 
     if "merge" in steps:
         # Rule `context_sentence` (off: nothing is asked).
@@ -233,7 +233,10 @@ def run(
         log.info(sep)
         log.info("Step 2: Updating database")
         log.info(sep)
-        update_database(db_path, data_dir, force=force)
+        # A database that has a row for none of the documents takes nothing
+        # of them: the step ends (`outcome`), not the steps after it.
+        outcome.check("database", update_database(db_path, data_dir,
+                                                  force=force))
         # Which of these documents are a reading of a reading. One JSON read
         # per directory, no model, and it has to happen here or the eleven
         # textless plans are indistinguishable from the other 1,071 the
@@ -397,10 +400,13 @@ def run(
                 "register them or remove the directory.",
                 len(unregistered), ", ".join(sorted(unregistered)[:5])
                 + (" …" if len(unregistered) > 5 else ""))
-
         # What was embedded is kept either way; only then is the run said to
-        # be incomplete.
+        # be incomplete, or to have failed where no document had a row to
+        # hang its vectors on (`outcome`).
         save_index(index, index_path)
+        skipped = set(unregistered)
+        outcome.check("embed", {d.name: d.name not in skipped
+                                for d in candidates})
         if missed:
             raise IncompleteIndex(missed.sentence())
         log.info("Embedding complete: %d total vectors in index", index.ntotal)
@@ -504,6 +510,9 @@ def main() -> None:
         sys.exit(0)
     except IncompleteIndex as e:
         log.error("Embedding incomplete: %s", e)
+        sys.exit(1)
+    except outcome.EveryDocumentFailed as e:
+        log.error("%s", e)
         sys.exit(1)
     except store_schema.MixedIndex as e:
         log.error("Embedding stopped: %s", e)

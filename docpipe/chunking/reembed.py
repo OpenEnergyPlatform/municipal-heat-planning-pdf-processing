@@ -38,6 +38,8 @@ from pathlib import Path
 
 import numpy as np
 
+from docpipe import outcome
+
 from .config import (DOCUMENT_JSON, EMBED_FLUSH_ITEMS, EMBED_PREPARE_WORKERS,
                      EMBED_SAVE_VECTORS, EMBEDDING_BATCH_SIZE, EMBEDDING_MODEL)
 from .embedding import (IncompleteIndex, Unembedded, _as_array, _item_of,
@@ -279,6 +281,11 @@ def run_reembed(data_dir: Path, db_path: Path, index_path: Path, *,
              report.embedded, index_path, index.ntotal,
              dict(report.no_input) or "none", dict(report.no_id) or "none",
              len(report.unregistered))
+    # After the file and its record are saved: a database with a row for none
+    # of the documents gave nothing to embed again (`outcome`).
+    skipped = set(report.unregistered)
+    outcome.check("reembed", {d.name: d.name not in skipped
+                              for d in candidates})
     if report.missed:
         raise IncompleteIndex(report.missed.sentence())
     return report

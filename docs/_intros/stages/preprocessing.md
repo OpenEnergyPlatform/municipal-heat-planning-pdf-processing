@@ -20,7 +20,7 @@ database through the merged `document.json`; only the standalone
 `enrich-bbox` step reads `sections.json` itself, for its geometry
 (`docpipe/refinement/pipeline.py:95`; `docpipe/visuals/pipeline.py:62-71`,
 193-196; `docpipe/chunking/merge.py:24-25`, `165-177`;
-`docpipe/chunking/database.py:626`).
+`docpipe/chunking/database.py:692-693`).
 
 Everything here is deterministic, PyMuPDF text extraction, the
 PP-DocLayoutV3 forward pass, and rule-based section assembly, with one
@@ -95,8 +95,12 @@ pixel-identical to an in-process render. With `DOCPIPE_LAYOUT_RENDER_PROCS` at
 0, a prefetch thread renders a batch ahead of the one running
 (`rendering.render_page_to_pil`, behind `FITZ_LOCK`). In both cases the
 prefetch thread builds the model's inputs for the batch
-(`layout_model.model_inputs`, resize and normalize, 0.018 s a page), while the
-previous batch runs through the model.
+(`layout_model.model_inputs`, resize and normalize), while the previous batch
+runs through the model. The inputs are built on the model's device: on a card
+the resize and the normalization run there, and only the pages' pixels cross
+to it (owner decision 2026-12-01, taken without a comparison; on the CPU a
+batch of 12 pages took 0.4 s, on a par with the model's own batch). The boxes
+may move by a rounding of the resize.
 
 `layout_model.infer_batch()` is a PP-DocLayoutV3 forward pass, a global
 confidence floor, per-class thresholds, per-class non-maximum suppression,
@@ -118,7 +122,7 @@ so at most two batches of crops are held. Once every batch has run,
 `headings.promote_headings_by_font()` upgrades heading-styled text to
 `paragraph_title`, and `layout_captions.resolve_captions()` attaches the
 nearest caption to each table or image
-(`docpipe/preprocessing/layout.py:279-281`).
+(`docpipe/preprocessing/layout.py:291-292`).
 
 A text block of the PDF's text layer that lies 90 percent or more inside a box
 of a suppressed class (header, footer, page number and their image forms) is
@@ -216,6 +220,12 @@ A page that failed does not change the exit code. The run says so once, in
 pages and documents, where it ends: `Page transcription: 5 page(s) in 2
 document(s) could not be read; page(s) by cause: cut_off 3, syntax 2; the next
 run with --transcribe-missing-text asks for them again`.
+
+A run in which every PDF failed ends with exit 1 (`outcome.check`, owner
+decision 2026-12-01): a folder whose every PDF's result is None, or one PDF
+whose result is None. Where only some failed, the run ends 0 as before, and a
+folder without a PDF has not failed. On 2026-12-01 a rehearsal's layout made
+none of its PDFs, OpenCV missing from its environment, and ended 0.
 
 ### Loading, invalidating, or rebuilding the Stage 3 cache
 
@@ -320,12 +330,12 @@ list of rectangles, to every segment kind where the geometry is known
 | `--report-columns` | CLI flag | off | read-only report of multi-column pages, changes nothing |
 | `--transcribe-missing-text` | CLI flag | off | turns on the vision-model fallback; needs a running vision server, which is asked before the first page that lacks its text, and the profile's reading sentences (`prompts/reading/phrases.json`, checked first); ignored by `--rebuild-stage3` |
 | `--pages START END` | CLI flag, 2 ints | whole document | 0-indexed, end-exclusive page range; single-PDF only |
-| `--glob` | CLI flag | `*.pdf` | pattern `run_folder()` matches PDFs against in folder mode (`pipeline.py:580`) |
+| `--glob` | CLI flag | `*.pdf` | pattern `run_folder()` matches PDFs against in folder mode (`pipeline.py:595-596`) |
 | `--profile` | CLI flag | `$DOCPIPE_PROFILE` | names the active profile |
-| `--log-level` | CLI flag | `INFO` | logging verbosity: `DEBUG`/`INFO`/`WARNING`/`ERROR` (`pipeline.py:583-584`) |
+| `--log-level` | CLI flag | `INFO` | logging verbosity: `DEBUG`/`INFO`/`WARNING`/`ERROR` (`pipeline.py:598-599`) |
 | `DOCPIPE_LAYOUT_AUTOCAST` | env var | `off` | `bf16`, `fp16`, or `off`: reduced-precision Stage 2 pass on CUDA |
-| `DOCPIPE_LAYOUT_PREFETCH` | env var | `1` | Stage 2 batches rendered, with the model's inputs built, ahead of the running forward pass, as `LAYOUT_PREFETCH_BATCHES` (`config.py:58`) |
-| `DOCPIPE_LAYOUT_RENDER_PROCS` | env var | CPUs the process may run on, less 2 | Worker processes that render Stage 2's pages at both resolutions in place of the prefetch thread (`rendering.py`), as `LAYOUT_RENDER_PROCS` (`config.py:82`); 0 keeps the thread. The model's inputs are built in the prefetch thread either way |
+| `DOCPIPE_LAYOUT_PREFETCH` | env var | `1` | Stage 2 batches rendered, with the model's inputs built, ahead of the running forward pass, as `LAYOUT_PREFETCH_BATCHES` (`config.py:41`) |
+| `DOCPIPE_LAYOUT_RENDER_PROCS` | env var | CPUs the process may run on, less 2 | Worker processes that render Stage 2's pages at both resolutions in place of the prefetch thread (`rendering.py`), as `LAYOUT_RENDER_PROCS` (`config.py:65`); 0 keeps the thread. The model's inputs are built in the prefetch thread either way |
 | `PAGE_TRANSCRIBE_WORKERS` / `PAGE_RENDER_WORKERS` | env vars | `64` / `4` | concurrent transcription calls and page renders in the fallback, bounded separately |
 
 The page layout is the rule `column_layout` (`auto`, `single` or `double`, default
@@ -360,7 +370,7 @@ A selection of the rules that tune detection and assembly (the stage rules, in t
 
 | Name | Default | Effect |
 |---|---|---|
-| `layout_detect_dpi` / `crop_render_dpi` | 150 / 300 | render resolution for the detection pass and for saved table/figure crops; a page is re-rendered only when the two differ (`layout.py:112-126,158`) |
+| `layout_detect_dpi` / `crop_render_dpi` | 150 / 300 | render resolution for the detection pass and for saved table/figure crops; a page is re-rendered only when the two differ (`layout.py:109-118,159-160`) |
 | `LAYOUT_BATCH_SIZE` | 12 | pages per Stage 2 forward pass |
 | `layout_min_score` / `layout_class_min_scores` | 0.4 / per kind of region, by its name, 0.40 to 0.85 | confidence floors before and after per-class filtering |
 | `layout_overlap_limit` | 0.5 | IoU above which two overlapping same-class (or cross-class table/image) boxes collapse to the higher-confidence one |
@@ -375,14 +385,14 @@ A selection of the rules that tune detection and assembly (the stage rules, in t
 | Condition | Behaviour |
 |---|---|
 | A Stage 1 page raises during extraction, or `n_failed > 0` after Stage 1/2 | the page is skipped and counted; `pages.json` is not written, so the next run retries extraction from scratch (`page_text.py:224-234`; `pipeline.py:128-136`) |
-| A Stage 2 batch's forward pass raises | recorded in `failed_batches`, its pages get no layout; once every batch has run, `detect_layout_all_pages` raises `LayoutDetectionFailed` naming the batch numbers and affected page count (`layout.py:258-263,301-308`) |
+| A Stage 2 batch's forward pass raises | recorded in `failed_batches`, its pages get no layout; once every batch has run, `detect_layout_all_pages` raises `LayoutDetectionFailed` naming the batch numbers and affected page count (`layout.py:266-274,306-319`) |
 | `LayoutDetectionFailed` reaches `run_folder`'s per-document handler | the document is marked `status="error"` in `_index.json` and the run continues; called directly, the exception propagates unhandled (`pipeline.py:267-292,632-656`) |
-| A page fails to render for Stage 2, its post-detection processing raises, or a crop fails to encode or write | logged and skipped; the page keeps its Stage-1-only data, and a written `Block` can still reference a failed crop (`layout.py:127-128,192-193`, `crops.py:75-89`) |
+| A page fails to render for Stage 2, its post-detection processing raises, or a crop fails to encode or write | logged and skipped; the page keeps its Stage-1-only data, and a written `Block` can still reference a failed crop (`layout.py:125-126,196-197`, `crops.py:75-89`) |
 | `pages.json` or `sections.json` is unreadable, or a Stage 3 cache was built while `n_failed` was set, or the input path is neither a `.pdf` file nor a directory | treated as absent and rebuilt, deleted before the cache-hit check runs, or `run()` raises `ValueError` and `main()` exits with status 1 (`pipeline.py:60-62,170-189,536,654-656`) |
 | No profile is active but a profile-gated function is called, or a profile is named after the stage was imported under another one | a `LookupError` propagates uncaught, or `resolve_profile` raises `SystemExit` (`page_text.py:41-43`; `profile.py:261-271,392-406,452-475`) |
 | A page's transcription ends in a hole (a reply that stayed unreadable, one cut off twice, a request refused or not answered, a page that could not be rendered, an error of the stage's own), returns an empty markdown string, or more candidates need transcription than `max_pages` | a hole is counted in `pages_failed` and listed in `failed_pages` with its cause, an empty string in `pages_empty`, and the exit code does not change; a run with candidates over `max_pages` is truncated with `pages_missing_text` still reporting the true total (`page_text_without_layer.py:204-212`); unreachable through the CLI or `run()`, since `_fill_missing_page_text()` never passes `max_pages` (`pipeline.py:406-412`) |
-| The vision server a page needs is not there, does not serve the model, has too small a window or refuses the page reply schema | the check `_assert_page_server` raises `PreflightError` before the first page that lacks its text; `run_folder` lets it through and `main` exits with status 1 (`pipeline.py:280-283,461-480,654-656`); a run in which no page lacks its text never asks |
-| The profile lacks a sentence of `prompts/reading/phrases.json`, with `--transcribe-missing-text` | `LookupError` from `reading.phrases()` before the first document, with a traceback and a non-zero exit (`pipeline.py:631-634`) |
+| The vision server a page needs is not there, does not serve the model, has too small a window or refuses the page reply schema | the check `_assert_page_server` raises `PreflightError` before the first page that lacks its text; `run_folder` lets it through and `main` exits with status 1 (`pipeline.py:280-283,461-480,673-675`); a run in which no page lacks its text never asks |
+| The profile lacks a sentence of `prompts/reading/phrases.json`, with `--transcribe-missing-text` | `LookupError` from `reading.phrases()` before the first document, with a traceback and a non-zero exit (`pipeline.py:646-649`) |
 | `find_gutters()` cannot support a confident column split | returns `[]`; the page reads as a single column, or, under `column_layout="double"`, falls back to a hard centre split (`columns.py:158-267`) |
 
 ## Measured behaviour
@@ -390,15 +400,15 @@ A selection of the rules that tune detection and assembly (the stage rules, in t
 - 30 pages in one Stage 2 batch asked for about 8 GiB and destabilized a
   third worker on a shared H100; `LAYOUT_BATCH_SIZE = 12` keeps that under
   about 3.5 GiB, since the forward pass is 6 percent of the stage
-  (`docpipe/preprocessing/config.py:40-45`). The pass measures 4.7 of about
+  (`docpipe/preprocessing/config.py:22-27`). The pass measures 4.7 of about
   80 ms per page; autocast is 1.15 times faster, a 0.7 percent stage-wide
   gain for a precision change on box coordinates, so `LAYOUT_AUTOCAST`
-  defaults to off (`config.py:47-53`). Its 8
+  defaults to off (`config.py:29-36`). Its 8
   mantissa bits make one representable step span several pixels on a
   roughly 1700-pixel page, enough to shift a crop's edge into neighbouring
   text, so Stage 2 casts `logits`/`pred_boxes` back to fp32 after autocast
   while leaving `out_masks`, its largest tensor, in the reduced dtype
-  (`layout_model.py:175-194`).
+  (`layout_model.py:176-196`).
 - Real text columns measure an aligned-left-edge fraction of at least 0.90,
   labels scattered around a chart at most 0.43, the gap
   `column_edge_tolerance_pt`/`column_min_aligned_share` are set to separate. A bulleted list on one

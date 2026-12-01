@@ -454,6 +454,23 @@ builds a module-level name lazily, fills a module-level memo per key, or
 imports a library a thread could import first, each outside this structure;
 what must stay as it is goes on a list there with its reason.
 
+### Ending a step in which every document failed
+
+`outcome.py` holds when a step over documents has failed (owner decision
+2026-12-01, "Ja, dann scheitern"): a step that had documents to work on and in
+which every one of them failed ends with an error, and the job stops there
+(`EveryDocumentFailed`, `check`). Where only some fail, the step ends as
+before and names them, and a later run takes them up (decision of
+2026-11-12); a step with no document to work on has not failed. Stages 1 to 3
+count a PDF whose result is None, the merge a document that could not be
+merged, the database, the embed step, the sync and the re-embedding a
+document the database has no row for. Stages 4 and 5 and the harvest end with an error already when any
+document failed, and the page index when it embedded no page. On 2026-12-01 a
+rehearsal's layout made none of its PDFs, OpenCV missing from its
+environment, and every step after it ended 0 until the database step stopped
+at a table nothing had made. `tests/test_outcome.py` holds the rule at each of
+these steps, with the step as it was for the case that breaks it.
+
 ### Standing in for the model servers
 
 `python -m docpipe.standin` serves what the jobs ask of their servers without
@@ -774,6 +791,11 @@ their role, and no loop sends a list to a server a step at a time; a place
 that stays as it is stands on a list with its reason. The one loop that does
 is the input form of the embedding endpoint, where one request carries a
 whole batch.
+
+`outcome.py` ends a step over documents in which every document failed
+(above, `check`, `EveryDocumentFailed`); called by Stages 1 to 3 and by the
+merge, the database, the embed step, the sync and the re-embedding;
+`tests/test_outcome.py` holds it.
 
 `standin.py` stands in for the model servers (above), so that every step of a
 job can run once on the CPU before the job gets a card;

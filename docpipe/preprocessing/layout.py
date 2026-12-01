@@ -225,7 +225,10 @@ def detect_layout_all_pages(
         exception that stopped them. Runs in the prefetch thread."""
         b_idx, chunk_pages, rendered = batch
         try:
-            inputs = layout_model.model_inputs(processor, [r[2] for r in rendered]) if rendered else None
+            # On the model's device: on a card the resize and the
+            # normalization run there (`layout_model.model_inputs`).
+            inputs = (layout_model.model_inputs(processor, [r[2] for r in rendered], device)
+                      if rendered else None)
         except Exception as e:                # noqa: BLE001 — the batch's failure
             inputs = e
         return b_idx, chunk_pages, rendered, inputs

@@ -118,6 +118,16 @@ Entry point: dispatches to run_single() or run_folder() depending on
 whether *input_path* is a file or a folder. With *rebuild_stage3*, ignores
 *input_path* and re-runs only Stage 3 over *output_dir*'s caches.
 
+### outcomes_of
+
+```python
+def outcomes_of(input_path, done) -> dict
+```
+
+{PDF: whether it came through} of a run over *input_path*: of a
+folder, each PDF of the index `run_folder` returns (None where it
+failed); of one PDF, that PDF (`run_single`'s None where it failed).
+
 ### main
 
 ```python

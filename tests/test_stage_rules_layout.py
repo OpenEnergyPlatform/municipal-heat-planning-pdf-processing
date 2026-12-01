@@ -136,7 +136,7 @@ def _model_run(monkeypatch, found, **overlaid):
     """`infer_batch` on one image, the model's own post-processing standing
     in with *found* = [(score, class id, box)]."""
     monkeypatch.setattr(layout_model, "model_inputs",
-                        lambda processor, images: {})
+                        lambda processor, images, device: {})
     monkeypatch.setattr(layout_model, "kept_detections",
                         lambda out, sizes, floor: [(
                             [s for s, _, _ in found], [i for _, i, _ in found],
@@ -176,7 +176,7 @@ def test_a_kind_that_is_not_listed_has_the_default_confidence(monkeypatch):
 def test_the_model_floor_is_asked_of_the_post_processing(monkeypatch):
     seen = []
     monkeypatch.setattr(layout_model, "model_inputs",
-                        lambda processor, images: {})
+                        lambda processor, images, device: {})
     monkeypatch.setattr(layout_model, "kept_detections",
                         lambda out, sizes, floor: seen.append(floor) or [
                             ([], [], [])])
@@ -393,7 +393,7 @@ def _run_document(tmp_path, monkeypatch, fail=(), pages=14):
     try:
         layout.detect_layout_all_pages(
             pages_, fitz_pages, tmp_path / "out",
-            (lambda images, return_tensors: {"pixel_values": _Tensor()},
+            (lambda images, return_tensors, device: {"pixel_values": _Tensor()},
              None, "cpu"))
     finally:
         doc_.close()

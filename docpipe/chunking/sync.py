@@ -52,6 +52,7 @@ from typing import Callable, Optional
 import faiss
 import numpy as np
 
+from docpipe import outcome
 from docpipe.artifacts import document_dirs
 from docpipe.captions import resolve_title
 
@@ -497,9 +498,11 @@ def run_sync(data_dir: Path, db_path: Path, index_paths, *,
     report = SyncReport()
     drop: set = set()
     to_write: list = []
+    registered: dict = {}
     with closing(connect(db_path)) as conn:
         for pdf_dir in document_dirs(data_dir, DOCUMENT_JSON):
             doc_id = _resolve_document_id(pdf_dir.name, conn)
+            registered[pdf_dir.name] = doc_id is not None
             if doc_id is None:
                 report.unregistered.append(pdf_dir.name)
                 continue
@@ -517,6 +520,9 @@ def run_sync(data_dir: Path, db_path: Path, index_paths, *,
              report.sentence())
     if dry_run:
         return report
+    # A database with a row for none of the documents takes nothing of them:
+    # the step ends before an index is touched (`outcome`).
+    outcome.check("sync", registered)
     for path in paths:
         report.removed[str(path)] = drop_from_index(path, drop)
     later: set = set()

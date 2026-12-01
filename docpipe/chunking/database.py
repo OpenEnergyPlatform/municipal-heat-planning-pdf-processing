@@ -560,20 +560,24 @@ def update_database(
     root_dir: Path,
     *,
     force: bool = False,
-) -> None:
+) -> dict:
     """
     Read merged output.json for each PDF and insert its sections, page
     provenance, tables and images into the database.
 
     Documents must already exist in the DB (created by fileprocessing).
+    Returns {document: whether it is in the database now}: False for a
+    document the database has no row for, whose content is not written
+    (`outcome.check`).
     """
     root_dir = Path(root_dir)
 
     candidates = document_dirs(root_dir, DOCUMENT_JSON)
+    written: dict = {}
 
     if not candidates:
         log.warning("No PDF directories with merged output found in '%s'.", root_dir)
-        return
+        return written
 
     log.info("Step 2: Inserting sections for %d documents", len(candidates))
 
@@ -590,8 +594,10 @@ def update_database(
                     "[%d/%d] Document not found in DB for '%s' – skipping",
                     i + 1, len(candidates), pdf_name,
                 )
+                written[pdf_name] = False
                 continue
 
+            written[pdf_name] = True
             if _sections_exist(doc_id, conn) and not force:
                 log.debug("[%d/%d] '%s' already populated – skipping", i + 1, len(candidates), pdf_name)
                 continue
@@ -615,6 +621,7 @@ def update_database(
 
     note_holes(db_path, root_dir)
     log.info("Step 2 complete.")
+    return written
 
 
 # ---------------------------------------------------------------------------
