@@ -236,11 +236,15 @@ def detect_layout_all_pages(
         batches = _prefetch(range(n_batches), lambda b: with_inputs(render_batch(b)),
                             LAYOUT_PREFETCH_BATCHES)
 
-    # A batch's crops are encoded and written in a thread while the next batch
-    # runs through the model: PNG encoding is 0.023 s a page on one core and
-    # lets go of the GIL. The main thread waits for one batch's writes before
-    # it hands over the next, so at most two batches of crops are held.
-    writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="stage2-crops")
+    # A batch's crops are encoded and written while the next batch runs
+    # through the model, side by side, as many at once as a batch has pages:
+    # PNG encoding lets go of the GIL (eight half pages at 300 dpi took 0.41 s
+    # on one thread and 0.06 s on eight, 2026-12-01), and with one thread the
+    # crops of a batch rich in tables took longer than the model's batch,
+    # which then waited for them. The main thread waits for one batch's writes
+    # before it hands over the next, so at most two batches of crops are held.
+    writer = ThreadPoolExecutor(max_workers=LAYOUT_BATCH_SIZE,
+                                thread_name_prefix="stage2-crops")
     writing: list = []
 
     def written_so_far(futures: list) -> int:

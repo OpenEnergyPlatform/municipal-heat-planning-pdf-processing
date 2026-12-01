@@ -138,7 +138,14 @@ output (see A window the server did not serve).
 
 `refine_sections` groups the bounded sections into consecutive windows of
 the rule `refine_window_sections` and submits each to `_ask_window`, which calls `_call_llm`, on a `ThreadPoolExecutor`
-sized to `LLM_NUM_PARALLEL`. Every window but the first also receives
+with a thread for each window, up to the places of the run (`refine.places`,
+`docpipe.inflight`): the requests of every document of a `--batch` run hold
+one of `DOC_PARALLEL` times `LLM_NUM_PARALLEL` places while they are out, so
+the server never gets more at once than it did, and a document left alone at
+the end of a run uses every place, not only its own share (before
+2026-12-01 each document had `LLM_NUM_PARALLEL` of its own, and the scenario
+rebuild ran its last 20 minutes with 2 to 5 requests open). `run_batch` takes
+the documents largest first, by the bytes of their `sections.json`. Every window but the first also receives
 `prev_ctx`, the previous window's last section shown whole and read-only, so the
 model can recognise a heading split across the boundary and mark the new
 window's first section `merge_into_previous` instead of a new section. A window
@@ -501,8 +508,8 @@ file layout).
 | `LLM_MODEL` | env, string | `Qwen/Qwen3.5-122B-A10B-FP8` | model name checked against the server's served models | `config.py` |
 | `LLM_API_KEY` | env, string | `EMPTY` | sent as the API key; ignored by vLLM | `config.py` |
 | `LLM_TIMEOUT` | env, seconds | `180` | per-request timeout of the OpenAI client | `config.py` |
-| `LLM_NUM_PARALLEL` | env, int | `8` | windows dispatched concurrently per document | `config.py` |
-| `DOC_PARALLEL` | env, int | `8` | documents refined concurrently in `--batch` mode | `pipeline.py` |
+| `LLM_NUM_PARALLEL` | env, int | `8` | each document's share of the places its run's requests hold: `DOC_PARALLEL` times this many requests are open at once at most, which one document may use alone | `config.py`, `refine.places` |
+| `DOC_PARALLEL` | env, int | `8` | documents refined concurrently in `--batch` mode, the largest first | `docpipe/inflight.py`, `pipeline.py` |
 | `refine_max_attempts` | rule, whole | `4` | attempts at one request (a window, a cut of a section; stage 6's sentence request too), a re-ask after an unreadable reply included | `refine.py`, `chunking/context.py` |
 | `refine_window_sections` | rule, whole; the setting `REFINE_WINDOW_SIZE` wins | `3` | sections sent to the LLM per call | `refine.py` |
 | `split_long_sections` | rule, switch | on | whether oversized sections are split at all | `config.py` |
@@ -713,9 +720,11 @@ is cut before windowing (see split.py), since a window has to echo
 every section it carries, and an oversized section could never be
 echoed.
 
-Windows are dispatched in parallel, up to LLM_NUM_PARALLEL requests
-at once, then assembled in the original order, since merging and
-splitting are positional. Every request sends its reply schema as the
+Windows are dispatched in parallel, as many at once as the places the
+run's documents share leave (`places`: DOC_PARALLEL documents with
+LLM_NUM_PARALLEL requests each, one count for all of them), then
+assembled in the original order, since merging and splitting are
+positional. Every request sends its reply schema as the
 grammar, and a reply is read as exactly one JSON object (see
 docpipe/reading.py): nothing is stripped, cut out or closed. A reply
 that is not that object is asked again with its cause named, up to

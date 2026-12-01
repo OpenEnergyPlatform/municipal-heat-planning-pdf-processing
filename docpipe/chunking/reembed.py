@@ -40,9 +40,9 @@ import numpy as np
 
 from .config import (DOCUMENT_JSON, EMBED_FLUSH_ITEMS, EMBED_PREPARE_WORKERS,
                      EMBED_SAVE_VECTORS, EMBEDDING_BATCH_SIZE, EMBEDDING_MODEL)
-from .embedding import (IncompleteIndex, Unembedded, _as_array, index_backend,
-                        index_ids, load_embedder, load_or_create_index,
-                        save_index)
+from .embedding import (IncompleteIndex, Unembedded, _as_array, _item_of,
+                        answered_batches, index_backend, index_ids,
+                        load_embedder, load_or_create_index, save_index)
 
 log = logging.getLogger(__name__)
 
@@ -109,13 +109,20 @@ def plan(inputs: list, ids: dict, done: set) -> tuple:
 
 
 def _vectors(embedder, inputs: list) -> np.ndarray:
-    items = []
-    for inp in inputs:
-        item: dict = {"text": inp.text}
-        if inp.image:
-            item["image"] = inp.image
-        items.append(item)
-    return _as_array(embedder.process(items))
+    return _as_array(embedder.process([_item_of(inp) for inp in inputs]))
+
+
+def _alone(embedder, one: tuple, missed: Unembedded):
+    """The vector of the (id, input) pair *one*, asked on its own; None, and
+    the input in *missed*, where that fails too."""
+    try:
+        return _vectors(embedder, [one[1]])[0]
+    except Exception as alone:
+        log.error("%s %s section %d item %s has no vector: %s",
+                  one[1].pdf_name, one[1].embedding_type,
+                  one[1].section_index, one[1].item_id, alone)
+        missed.add([one[1]])
+        return None
 
 
 def embed_into(index, pending: list, embedder, missed: Unembedded,
@@ -123,27 +130,31 @@ def embed_into(index, pending: list, embedder, missed: Unembedded,
     """Embeds *pending* (id, input) pairs in batches and adds each vector
     under its id; returns how many went in.
 
-    A batch the embedder cannot serve is tried again input by input, so one
-    input it cannot take does not cost the others their vectors; an input
-    that fails on its own goes to *missed*.
+    The inputs go out as the embed step sends them (`answered_batches`):
+    where each is a request of its own, as one stream that keeps a batch's
+    worth open, so the server never waits for the slowest of a batch. An
+    input the embedder could not serve, alone or in its batch, is tried
+    again on its own, so one input it cannot take does not cost the others
+    their vectors; an input that fails on its own goes to *missed*.
     """
     added = 0
-    for start in range(0, len(pending), batch_size):
-        batch = pending[start:start + batch_size]
-        try:
-            pairs = list(zip(batch, _vectors(embedder, [inp for _, inp in batch])))
-        except Exception as exc:
+    inputs = [inp for _, inp in pending]
+    for _idx, start, batch_inputs, got in answered_batches(
+            inputs, embedder, batch_size):
+        batch = pending[start:start + len(batch_inputs)]
+        if isinstance(got, BaseException):
             log.warning("batch of %d input(s) failed (%s); trying them one "
-                        "by one", len(batch), exc)
-            pairs = []
-            for one in batch:
-                try:
-                    pairs.append((one, _vectors(embedder, [one[1]])[0]))
-                except Exception as alone:
-                    log.error("%s %s section %d item %s has no vector: %s",
-                              one[1].pdf_name, one[1].embedding_type,
-                              one[1].section_index, one[1].item_id, alone)
-                    missed.add([one[1]])
+                        "by one", len(batch), got)
+            got = [got] * len(batch)
+        elif not isinstance(got, list):
+            got = list(_as_array(got))
+        pairs = []
+        for one, vector in zip(batch, got):
+            if isinstance(vector, BaseException):
+                vector = _alone(embedder, one, missed)
+                if vector is None:
+                    continue
+            pairs.append((one, vector))
         if not pairs:
             continue
         vectors = np.stack([vector for _, vector in pairs]).astype(np.float32)

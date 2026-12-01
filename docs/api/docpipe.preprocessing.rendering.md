@@ -35,6 +35,17 @@ def as_image(rendered: tuple) -> Image.Image
 A page `render_page` rendered in a worker, as `render_page_to_pil`
 returns it.
 
+### render_png
+
+```python
+def render_png(path: str, number: int, dpi: int, target: str) -> str
+```
+
+Page *number* (from 0) of *path* at *dpi*, rendered as
+`render_page_to_pil` renders it and saved as a PNG at *target*: "" when
+it is saved, else the text of the error that stopped it. For the page
+index, which sends each page's PNG to the embedder.
+
 ### render_page
 
 ```python

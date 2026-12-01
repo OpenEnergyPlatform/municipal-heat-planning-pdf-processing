@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Optional
 
-from docpipe import prompts, reading, usage
+from docpipe import inflight, prompts, reading, usage
 from docpipe.artifacts import document_dirs
 from docpipe.llm_preflight import assert_serving
 from docpipe.profile import add_profile_argument, program, require_profile
@@ -36,9 +36,11 @@ from .refine import reply_shapes, run_refine
 
 log = logging.getLogger(__name__)
 
-# Documents refined concurrently.
-# Total in-flight requests ≈ DOC_PARALLEL × LLM_NUM_PARALLEL.
-DOC_PARALLEL = int(os.environ.get("DOC_PARALLEL", "8"))
+# Documents refined concurrently. Their requests share DOC_PARALLEL ×
+# LLM_NUM_PARALLEL places (`refine.places`): a document may use every place
+# the others leave, so the last documents of a run are not held to their own
+# share.
+DOC_PARALLEL = inflight.DOC_PARALLEL
 
 
 # ---------------------------------------------------------------------------
@@ -92,7 +94,11 @@ def run_batch(root_dir: Path, *, force: bool = False,
     success boolean.
     """
     root_dir = Path(root_dir)
-    candidates = document_dirs(root_dir, SECTIONS_JSON)
+    # The largest first, by the bytes of what each reads: in folder order the
+    # last 20 minutes of the scenario rebuild ran with 2 to 5 requests open
+    # (2026-11-11).
+    candidates = inflight.largest_first(document_dirs(root_dir, SECTIONS_JSON),
+                                        SECTIONS_JSON)
 
     if not candidates:
         log.warning(

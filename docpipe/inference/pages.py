@@ -46,7 +46,7 @@ import faiss
 import fitz
 import numpy as np
 
-from .. import shared
+from .. import inflight, shared
 from ..store import schema as store_schema
 from ..store.schema import readonly_uri
 
@@ -58,7 +58,6 @@ DB_SUFFIX = ".pages.db"
 # input is a picture the processor scales down anyway, and 300 dpi (the
 # crops' size) is four times the pixels for nothing.
 DEFAULT_DPI = 150
-BATCH = 8
 
 
 def faiss_path_for(db_path) -> Path:
@@ -115,18 +114,159 @@ def _unit_rows(vectors) -> np.ndarray:
     return array / np.where(lengths == 0, 1.0, lengths)
 
 
+class NotRendered(Exception):
+    """A page that could not be rendered; the text is its error's."""
+
+
+def _vector_of(embedder, item: dict) -> np.ndarray:
+    """The unit vector of one page: a request of its own where the embedder
+    answers item by item (`process_one`), else a batch of one."""
+    one = getattr(embedder, "process_one", None)
+    if one is not None:
+        return _unit_rows(one(item))[0]
+    return _unit_rows(embedder.process([item]))[0]
+
+
+def _pages(documents, wanted: dict, pdf_root, held: dict):
+    """(document, file name, PDF, page number) of every page to embed, in
+    the order of the documents and their pages; a document without its PDF
+    is said and left out (`held["skipped"]`)."""
+    for document, filename in documents:
+        pdf = Path(pdf_root) / (filename or "")
+        numbers = wanted.get(document, [])
+        if not numbers:
+            continue
+        if not filename or not pdf.is_file():
+            held["skipped"].append(filename)
+            log.warning("pages: document %s (%s) has no PDF under %s: its "
+                        "pages are not in the index", document, filename,
+                        pdf_root)
+            continue
+        for number in numbers:
+            yield document, filename, pdf, number
+
+
+def _render_processes() -> int:
+    """How many worker processes render the pages: as many as Stage 2
+    renders with (DOCPIPE_LAYOUT_RENDER_PROCS, else the CPUs less two); 0
+    renders in this process."""
+    from ..preprocessing.config import LAYOUT_RENDER_PROCS
+    return LAYOUT_RENDER_PROCS
+
+
+def _embed_pages(pages, embedder, store, held: dict, *, scratch: Path,
+                 dpi: int, render: Optional[Callable], wanted: dict):
+    """Every page of *pages* rendered, embedded and written, in order; the
+    index, or None where no page was embedded.
+
+    The server is kept busy (`docpipe.inflight`): every page is a request of
+    its own, as many open at once as the embed step keeps open, and the next
+    goes out the moment one is answered. A page is rendered when it is taken
+    into that stream, ahead of its request: in the render workers, side by
+    side on as many cores as Stage 2 renders with, where no *render* of this
+    process is given. Before, the pages of a document were rendered one
+    after another in one thread, sent eight at a time, and the next eight
+    waited for the slowest; a page the embedder refused cost its eight. Now
+    it costs itself (owner decision 2026-11-17)."""
+    from ..chunking.config import EMBEDDING_BATCH_SIZE
+    procs = 0 if render is not None else _render_processes()
+    workers = None
+    if procs > 0:
+        from ..preprocessing import rendering
+        workers = rendering.pool(procs)
+    render = render or render_page
+
+    def taken(pages_):
+        """Each page with its PNG's path and, in the workers, its render
+        under way: started here, when the stream takes the page."""
+        for document, filename, pdf, number in pages_:
+            target = scratch / f"{document}_{number}.png"
+            ticket = (workers.submit(rendering.render_png, str(pdf),
+                                     number - 1, dpi, str(target))
+                      if workers is not None else None)
+            yield document, filename, pdf, number, target, ticket
+
+    def send(page) -> np.ndarray:
+        _document, _filename, pdf, number, target, ticket = page
+        try:
+            if ticket is None:
+                try:
+                    render(pdf, number, dpi).save(target)
+                except Exception as exc:
+                    raise NotRendered(str(exc)) from exc
+            else:
+                said = ticket.result()
+                if said:
+                    raise NotRendered(said)
+            return _vector_of(embedder, {"text": "", "image": str(target)})
+        finally:
+            Path(target).unlink(missing_ok=True)
+
+    index = None
+    vectors: list = []
+    rows: list = []
+    next_id = 0
+    current: Optional[tuple] = None        # (document, file name, kept)
+
+    def write() -> None:
+        nonlocal index
+        if not vectors:
+            return
+        block = np.stack(vectors)
+        if index is None:
+            index = faiss.IndexFlatIP(int(block.shape[1]))
+        index.add(block)
+        store.executemany('INSERT INTO "pages" VALUES (?, ?, ?)', rows)
+        vectors.clear()
+        rows.clear()
+
+    def done(document, filename, kept) -> None:
+        held["pages"] += kept
+        held["documents"] += 1 if kept else 0
+        log.info("pages: %s: %d of %d page(s)", filename, kept,
+                 len(wanted.get(document, [])))
+
+    for page, answer in inflight.each(taken(pages), send,
+                                      EMBEDDING_BATCH_SIZE, name="pages"):
+        document, filename, _pdf, number = page[:4]
+        if current is None or current[0] != document:
+            if current is not None:
+                done(*current)
+            current = (document, filename, 0)
+        if isinstance(answer, NotRendered):
+            held["failed"] += 1
+            log.warning("pages: %s page %s not rendered: %s", filename,
+                        number, answer)
+        elif isinstance(answer, BaseException):
+            held["failed"] += 1
+            log.warning("pages: %s page %s not embedded: %s", filename,
+                        number, answer)
+        else:
+            vectors.append(answer)
+            rows.append((next_id, document, number))
+            next_id += 1
+            current = (document, filename, current[2] + 1)
+            if len(vectors) >= EMBEDDING_BATCH_SIZE:
+                write()
+    if current is not None:
+        done(*current)
+    write()
+    return index
+
+
 def build(db_path, *, pdf_root, dpi: int = DEFAULT_DPI, embedder=None,
           render: Optional[Callable] = None, model: Optional[str] = None,
           out: Optional[Path] = None,
           faiss_out: Optional[Path] = None) -> dict:
     """Build the page index of a corpus database. Returns what it holds:
     `documents`, `pages`, `skipped` (documents with no PDF, by file name)
-    and `failed` (pages the embedder could not serve)."""
+    and `failed` (pages that could not be rendered or that the embedder
+    could not serve). *render* renders a page in this process (a test's);
+    without it the pages render in worker processes (`_embed_pages`)."""
     db_path = Path(db_path)
     out = Path(out) if out is not None else path_for(db_path)
     faiss_out = Path(faiss_out) if faiss_out is not None \
         else faiss_path_for(db_path)
-    render = render or render_page
     if embedder is None:
         from ..chunking.embedding import load_embedder
         embedder = load_embedder(model or _model())
@@ -170,60 +310,11 @@ def build(db_path, *, pdf_root, dpi: int = DEFAULT_DPI, embedder=None,
                       '("document")')
         store.execute('CREATE TABLE "meta" ("key" TEXT PRIMARY KEY, '
                       '"value" TEXT)')
-        next_id = 0
         with tempfile.TemporaryDirectory(prefix="pages_") as scratch:
-            for document, filename in documents:
-                pdf = Path(pdf_root) / (filename or "")
-                numbers = wanted.get(document, [])
-                if not numbers:
-                    continue
-                if not filename or not pdf.is_file():
-                    held["skipped"].append(filename)
-                    log.warning("pages: document %s (%s) has no PDF under "
-                                "%s: its pages are not in the index",
-                                document, filename, pdf_root)
-                    continue
-                kept = 0
-                for start in range(0, len(numbers), BATCH):
-                    batch = numbers[start:start + BATCH]
-                    items, taken = [], []
-                    for number in batch:
-                        try:
-                            picture = render(pdf, number, dpi)
-                            target = Path(scratch) / f"{document}_{number}.png"
-                            picture.save(target)
-                        except Exception as exc:
-                            held["failed"] += 1
-                            log.warning("pages: %s page %s not rendered: %s",
-                                        filename, number, exc)
-                            continue
-                        items.append({"text": "", "image": str(target)})
-                        taken.append(number)
-                    if not items:
-                        continue
-                    try:
-                        vectors = _unit_rows(embedder.process(items))
-                    except Exception as exc:
-                        held["failed"] += len(items)
-                        log.warning("pages: %s pages %s-%s not embedded: %s",
-                                    filename, taken[0], taken[-1], exc)
-                        continue
-                    finally:
-                        for item in items:
-                            Path(item["image"]).unlink(missing_ok=True)
-                    if index is None:
-                        index = faiss.IndexFlatIP(int(vectors.shape[1]))
-                    index.add(vectors)
-                    store.executemany(
-                        'INSERT INTO "pages" VALUES (?, ?, ?)',
-                        [(next_id + i, document, number)
-                         for i, number in enumerate(taken)])
-                    next_id += len(taken)
-                    kept += len(taken)
-                held["pages"] += kept
-                held["documents"] += 1 if kept else 0
-                log.info("pages: %s: %d of %d page(s)", filename, kept,
-                         len(numbers))
+            index = _embed_pages(
+                _pages(documents, wanted, pdf_root, held), embedder, store,
+                held, scratch=Path(scratch), dpi=dpi, render=render,
+                wanted=wanted)
         if index is None:
             raise RuntimeError("no page was embedded: the page index is "
                                "not written")

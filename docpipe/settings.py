@@ -480,8 +480,11 @@ SETTINGS = (
       "comma-separated; empty is LLM_MODEL alone.",
       stages=("chat",)),
     S("LLM_NUM_PARALLEL", "llm.num_parallel", "int", "8",
-      "Refinement only: windows sent to the model at once per document.",
-      stages=("refine",)),
+      "A document's share of the requests open at the text model: the "
+      "windows of refinement and the context sentences of chunking go out "
+      "through DOC_PARALLEL x this many places, which the documents of a "
+      "run share, so one document may take places another leaves free.",
+      stages=("refine", "chunk")),
     S("LLM_PROVIDER", "llm.provider", "str", "openai-compatible",
       "API of the text model: openai-compatible (a server of one's own), "
       "openai, anthropic or gemini.",
@@ -591,8 +594,11 @@ SETTINGS = (
       "RERANK_DRAWN are drawn from.",
       stages=("extract",), rule="rerank_drawn_from"),
     S("DOC_PARALLEL", "run.doc_parallel", "int", "8",
-      "Documents processed at once in batch mode of refinement and visuals.",
-      stages=("refine", "visuals")),
+      "Documents processed at once in batch mode of refinement and visuals "
+      "and in the context sentences of chunking, the largest first; times "
+      "LLM_NUM_PARALLEL or VLM_NUM_PARALLEL it is the requests a run keeps "
+      "open at its model.",
+      stages=("refine", "visuals", "chunk")),
     S("CODE_EXEC_MAX_ROUNDS", "sandbox.code_exec_max_rounds", "int", "2",
       "Chat: code runs the model may request while answering one batch.",
       stages=("chat",)),
@@ -663,7 +669,10 @@ SETTINGS = (
       "Name the vision model is served under.",
       stages=("preprocess", "visuals")),
     S("VLM_NUM_PARALLEL", "vlm.num_parallel", "int", "8",
-      "Tables and figures sent to the vision model at once per document.",
+      "A document's share of the tables and figures open at the vision "
+      "model: they go out through DOC_PARALLEL x this many places, which "
+      "the documents of a run share, so one document may take places "
+      "another leaves free.",
       stages=("visuals",)),
     S("VLM_PROVIDER", "vlm.provider", "str", "openai-compatible",
       "API of the vision model: openai-compatible (a server of one's own), "

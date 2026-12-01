@@ -100,9 +100,12 @@ def embed_into(index, pending: list, embedder, missed: Unembedded,
 Embeds *pending* (id, input) pairs in batches and adds each vector
 under its id; returns how many went in.
 
-A batch the embedder cannot serve is tried again input by input, so one
-input it cannot take does not cost the others their vectors; an input
-that fails on its own goes to *missed*.
+The inputs go out as the embed step sends them (`answered_batches`):
+where each is a request of its own, as one stream that keeps a batch's
+worth open, so the server never waits for the slowest of a batch. An
+input the embedder could not serve, alone or in its batch, is tried
+again on its own, so one input it cannot take does not cost the others
+their vectors; an input that fails on its own goes to *missed*.
 
 ### write_record
 

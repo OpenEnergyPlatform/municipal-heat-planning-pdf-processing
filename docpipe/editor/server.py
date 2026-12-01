@@ -287,8 +287,11 @@ class App:
         # changed the vocabulary
         self._snapshot_once = shared.Once(self._load_snapshot,
                                           "ontology snapshot")
-        # {trace name: (state of its file, what its requests say)}
+        # {trace name: (state of its file, what its requests say)}, counted
+        # by one thread per name at a time (`_measuring`): two pages that
+        # asked at once each read the whole trace.
         self._measured = shared.PerKey("trace facts")
+        self._measuring = shared.Locks("trace facts being measured")
 
     @property
     def spec_path(self):
@@ -1263,10 +1266,12 @@ class App:
             raise _Refusal(404, f"no such trace: {name!r}")
         stat = path.stat()
         key = (stat.st_mtime_ns, stat.st_size)
-        hit = self._measured.peek(name)
-        if hit is None or hit[0] != key:
-            hit = self._measured.put(name, (key, measured.facts(
-                measured.light(trace_files.lines(self.files.checked(path))))))
+        with self._measuring.held(name):
+            hit = self._measured.peek(name)
+            if hit is None or hit[0] != key:
+                hit = self._measured.put(name, (key, measured.facts(
+                    measured.light(trace_files.lines(
+                        self.files.checked(path))))))
         return hit[1]
 
     def _flow_measured(self, query, body) -> dict:
@@ -1412,12 +1417,13 @@ class App:
             raise _Refusal(404, f"no such trace: {name!r}")
         stat = path.stat()
         key = (stat.st_mtime_ns, stat.st_size)
-        hit = self._measured.peek(name)
-        if hit is None or hit[0] != key:
-            read = recorded.Trace(path, list(trace_files.lines(
-                self.files.checked(path))), self.profile)
-            hit = self._measured.put(name, (key, measured.facts(
-                read.requests)))
+        with self._measuring.held(name):
+            hit = self._measured.peek(name)
+            if hit is None or hit[0] != key:
+                read = recorded.Trace(path, list(trace_files.lines(
+                    self.files.checked(path))), self.profile)
+                hit = self._measured.put(name, (key, measured.facts(
+                    read.requests)))
         return hit[1]
 
     def _stages_measured(self, query, body) -> dict:

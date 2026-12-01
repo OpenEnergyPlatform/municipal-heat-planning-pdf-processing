@@ -13,9 +13,14 @@ Promises, each with a case that breaks it by construction:
 3. The embed loop writes its rows to disk once per batch, whatever number of
    documents the batch holds, AND the rows of a batch are on disk when it is
    done.
+4. A text or a frame that many threads count at once is counted by the
+   server once (one thread asks, the others wait for its count), AND a text
+   the server did not count is not kept and is asked again.
 """
 import sqlite3
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import faiss
 import httpx
@@ -177,3 +182,68 @@ def test_rows_written_and_not_yet_committed_are_not_on_disk(tmp_path):
                 "SELECT COUNT(*) FROM Embeddings").fetchone()[0] == 1
     finally:
         writer.close()
+
+
+# -- 4. a count many threads ask for at once is asked once ------------------------
+
+def counting(answer, seconds=0.2):
+    asked: list = []
+
+    def count(text, *args, **kwargs):
+        asked.append(text)
+        time.sleep(seconds)
+        return answer
+    return asked, count
+
+
+def at_once(job, threads=8):
+    gate = threading.Barrier(threads)
+
+    def one(_n):
+        gate.wait(10)
+        return job()
+    with ThreadPoolExecutor(threads) as pool:
+        return list(pool.map(one, range(threads)))
+
+
+def test_a_text_many_threads_count_at_once_is_counted_once():
+    asked, count = counting(7)
+    held = window.Window(limit=10, count=count)
+    got = at_once(lambda: held.tokens("a text over the room", room=1))
+    assert got == [7] * 8 and asked == ["a text over the room"]
+
+
+def test_a_frame_many_threads_need_at_once_is_counted_once(monkeypatch):
+    from docpipe import llm_preflight
+    asked, frame = counting(20)
+    monkeypatch.setattr(llm_preflight, "served_window", lambda role: 1000)
+    monkeypatch.setattr(llm_preflight.windows, "server_frame", frame)
+    monkeypatch.setattr(llm_preflight.windows, "server_counter",
+                        lambda *args: None)
+    fits = llm_preflight.stage_fits("llm", "http://frames-once/v1", "m")
+    messages = [{"role": "user", "content": "short"}]
+    assert at_once(lambda: fits(messages, 10)) == [True] * 8
+    assert len(asked) == 1
+
+
+def test_looked_up_and_then_filled_a_count_is_asked_by_every_thread():
+    """What promise 4 rules out: the memo before, looked up and then
+    filled."""
+    memo = shared.PerKey("counted texts")
+    asked, count = counting(7)
+
+    def tokens():
+        known = memo.peek("t")
+        if known is None:
+            known = memo.put("t", count("t"))
+        return known
+    assert at_once(tokens) == [7] * 8
+    assert len(asked) > 1
+
+
+def test_a_text_the_server_did_not_count_is_not_kept_and_asked_again():
+    asked, count = counting(None, seconds=0)
+    held = window.Window(limit=10, count=count)
+    assert held.tokens("twelve bytes", room=1) == 12
+    assert held.tokens("twelve bytes", room=1) == 12
+    assert len(asked) == 2

@@ -10,9 +10,11 @@ is cut before windowing (see split.py), since a window has to echo
 every section it carries, and an oversized section could never be
 echoed.
 
-Windows are dispatched in parallel, up to LLM_NUM_PARALLEL requests
-at once, then assembled in the original order, since merging and
-splitting are positional. Every request sends its reply schema as the
+Windows are dispatched in parallel, as many at once as the places the
+run's documents share leave (`places`: DOC_PARALLEL documents with
+LLM_NUM_PARALLEL requests each, one count for all of them), then
+assembled in the original order, since merging and splitting are
+positional. Every request sends its reply schema as the
 grammar, and a reply is read as exactly one JSON object (see
 docpipe/reading.py): nothing is stripped, cut out or closed. A reply
 that is not that object is asked again with its cause named, up to
@@ -52,7 +54,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Collection, Optional
 
-from docpipe import prompts, providers, reading, rules, usage
+from docpipe import inflight, prompts, providers, reading, rules, usage
 from docpipe.llm_preflight import request_extras, served_window, stage_fits
 from docpipe.reading import Hole
 
@@ -81,6 +83,15 @@ from .config import (
 )
 
 log = logging.getLogger(__name__)
+
+
+def places() -> inflight.Places:
+    """The places of the text model's requests in this process: DOC_PARALLEL
+    documents side by side, LLM_NUM_PARALLEL requests each, as one count
+    every document draws from, so that the last documents of a run may use
+    every place the others have left (the scenario rebuild ran its last 20
+    minutes with 2 to 5 requests open, each document held to its own)."""
+    return inflight.places("llm", LLM_NUM_PARALLEL)
 
 
 # ---------------------------------------------------------------------------
@@ -1303,15 +1314,17 @@ def refine_sections(sections: list[dict],
     _strip_table_source_text(sections)
 
     # One shared client for every call below: it is thread-safe, so the workers
-    # can share it. max_retries=0 leaves retry control to our own loop.
+    # can share it. max_retries=0 leaves retry control to our own loop. Each
+    # request holds one of the places every document of the run shares.
+    shared_places = places()
     try:
-        client = providers.client(
+        client = inflight.placed(providers.client(
             "llm",
             base_url=LLM_BASE_URL,
             api_key=LLM_API_KEY,
             timeout=LLM_TIMEOUT,
             max_retries=0,
-        )
+        ), shared_places)
     except ImportError:
         raise ImportError(
             "openai package not installed.\n  pip install openai"
@@ -1332,7 +1345,7 @@ def refine_sections(sections: list[dict],
 
     log.info(
         f"Stage 4: {len(sections)} sections, window size {window_size}, "
-        f"parallel slots {LLM_NUM_PARALLEL}"
+        f"{shared_places.count} places shared by the run's documents"
     )
 
     # ── Build all windows ────────────────────────────────────────────────
@@ -1348,7 +1361,10 @@ def refine_sections(sections: list[dict],
     # ── Parallel dispatch ────────────────────────────────────────────────
     ordered_results: dict[int, tuple] = {}
 
-    with ThreadPoolExecutor(max_workers=LLM_NUM_PARALLEL) as executor:
+    asked = sum(1 for win_idx in range(total_windows)
+                if not isinstance(done.get(win_idx), list))
+    with ThreadPoolExecutor(max_workers=inflight.threads_for(
+            asked, shared_places)) as executor:
         futures = {}
         for win_idx, window in enumerate(windows):
             if isinstance(done.get(win_idx), list):

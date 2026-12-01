@@ -461,7 +461,11 @@ request, embeddings as deterministic unit vectors of the given size,
 `/rerank`, `/metrics` and `/health`, and a JSON Lines log of every request.
 Only the server is replaced: the client, the requests and everything the run
 does with an answer are the code under test. It lets every step of a job run
-on the CPU before the job gets a card.
+on the CPU before the job gets a card. Each log line also says when its
+request came (`at`), how many were open then, itself counted (`open`), and
+when its answer was ready (`done`); with `--delay` standing in for the time a
+model takes, a step that makes the server wait on the code shows as one that
+keeps fewer requests open than it may.
 
 ## Data model
 
@@ -727,6 +731,47 @@ embedding step sent one per entry: 223 entries took 38 s against the
 stand-in, 31 of them in building clients, and take 7 s through the one
 client. `tests/test_shared_structure.py` refuses a request sent with a
 function of the module httpx itself.
+
+`inflight.py` holds how a stage keeps a model server busy (owner request
+2026-12-01, "auch da sollten wir keine Bottlenecks haben"). In the scenario
+rebuild of 2026-11-11 the server waited on the code in five places: the
+embedding sent 32 requests and waited for the slowest before the next 32,
+and the server stood at 0 running requests most of the time; the page index
+rendered 8 pages in one thread, sent them and waited; Stage 5 took the
+documents in the order of their folders, so the two largest ran alone for 80
+minutes at the end with 1 or 2 requests open; Stage 4 ran its last 20
+minutes with 2 to 5 open, each document held to places of its own; and the
+context sentences asked one document at a time. Three rules, one place each:
+
+1. `Places`: the requests of one model role share one count in a process,
+   whatever document or thread sends them (`places`, `placed`). The count is
+   what the documents side by side had together before (`DOC_PARALLEL` times
+   `LLM_NUM_PARALLEL` or `VLM_NUM_PARALLEL`), so the server never gets more at
+   once than it got, but a document left alone at the end uses every place.
+   A document's threads are as many as its work, up to the places
+   (`threads_for`).
+2. `largest_first`: the largest work starts first, the documents by the bytes
+   of what their stage reads, and within a document the longest chain of
+   requests that wait for each other (`longest_first`), so the end of a stage
+   is not its largest document or chain alone.
+3. `each`: a stream of requests keeps its count open; the next goes out the
+   moment one is answered, never after the slowest of a batch, and while the
+   caller writes what came back. The answers come in the order of the stream,
+   each the vector or the exception of its own request, so one refused item
+   costs that item alone. A list that is written back batch by batch goes out
+   through `batches`, a stream where the server takes each item as a request
+   of its own and a batch at once where it takes batches: the embedding, the
+   page index, the re-embedding and the index of the harvest's values.
+
+None of this changes what is asked or read: the same requests go out,
+earlier. `tests/test_inflight.py` holds each rule with a case that rebuilds
+the way it replaced and fails, and reads the code for three of them: every
+list of document folders a stage works through is taken largest first,
+`LLM_NUM_PARALLEL` and `VLM_NUM_PARALLEL` size nothing but the places of
+their role, and no loop sends a list to a server a step at a time; a place
+that stays as it is stands on a list with its reason. The one loop that does
+is the input form of the embedding endpoint, where one request carries a
+whole batch.
 
 `standin.py` stands in for the model servers (above), so that every step of a
 job can run once on the CPU before the job gets a card;

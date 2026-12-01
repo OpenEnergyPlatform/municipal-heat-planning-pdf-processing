@@ -13,9 +13,11 @@ is cut before windowing (see split.py), since a window has to echo
 every section it carries, and an oversized section could never be
 echoed.
 
-Windows are dispatched in parallel, up to LLM_NUM_PARALLEL requests
-at once, then assembled in the original order, since merging and
-splitting are positional. Every request sends its reply schema as the
+Windows are dispatched in parallel, as many at once as the places the
+run's documents share leave (`places`: DOC_PARALLEL documents with
+LLM_NUM_PARALLEL requests each, one count for all of them), then
+assembled in the original order, since merging and splitting are
+positional. Every request sends its reply schema as the
 grammar, and a reply is read as exactly one JSON object (see
 docpipe/reading.py): nothing is stripped, cut out or closed. A reply
 that is not that object is asked again with its cause named, up to
@@ -85,6 +87,18 @@ def __init__(self, sections: list, done: dict, lost: list, total: int,
 ```
 
 ## Functions
+
+### places
+
+```python
+def places() -> inflight.Places
+```
+
+The places of the text model's requests in this process: DOC_PARALLEL
+documents side by side, LLM_NUM_PARALLEL requests each, as one count
+every document draws from, so that the last documents of a run may use
+every place the others have left (the scenario rebuild ran its last 20
+minutes with 2 to 5 requests open, each document held to its own).
 
 ### reply_shapes
 

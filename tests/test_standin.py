@@ -14,9 +14,13 @@ Promises, each with a case that breaks it by construction:
    refused there.
 5. Every request is written to the log, so a rehearsal can say what each
    step asked.
+6. Each log line says when its request came, how many requests were open
+   then, itself counted, AND when its answer was ready: requests sent side
+   by side are seen open together, requests sent one after another never.
 """
 import json
 import threading
+import time
 
 import httpx
 import jsonschema
@@ -152,3 +156,53 @@ def test_every_request_is_written_to_the_log(server):
     paths = [json.loads(line)["path"]
              for line in log.read_text(encoding="utf-8").splitlines()]
     assert paths == ["/tokenize", "/v1/embeddings"]
+
+
+# -- 6. how full the server was ---------------------------------------------------------------
+
+@pytest.fixture
+def slow_server(tmp_path):
+    """A stand-in whose every answer waits 0.3 s, as a model takes its time."""
+    log = tmp_path / "requests.jsonl"
+    made = standin.StandIn([EMBEDDER], 65536, 8, "", str(log), delay=0.3)
+    httpd = standin.serve(made, "127.0.0.1", 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}", log
+    httpd.shutdown()
+    made._log.close()
+
+
+def lines_of(log):
+    return [json.loads(line)
+            for line in log.read_text(encoding="utf-8").splitlines()]
+
+
+def test_requests_sent_side_by_side_are_seen_open_together(slow_server):
+    base, log = slow_server
+    gate = threading.Barrier(4)
+
+    def ask(n):
+        gate.wait(10)
+        post(base, "/v1/embeddings", {"model": EMBEDDER, "input": f"t{n}"})
+    threads = [threading.Thread(target=ask, args=(n,)) for n in range(4)]
+    for one in threads:
+        one.start()
+    for one in threads:
+        one.join(30)
+    seen = lines_of(log)
+    assert len(seen) == 4 and max(one["open"] for one in seen) == 4
+    assert all(one["done"] - one["at"] >= 0.29 for one in seen)
+
+
+def test_requests_sent_one_after_another_are_never_open_together(
+        slow_server):
+    """What promise 6 tells apart: a step that waits for each answer before
+    it asks again keeps one request open, whatever it may keep."""
+    base, log = slow_server
+    for n in range(3):
+        post(base, "/v1/embeddings", {"model": EMBEDDER, "input": f"t{n}"})
+    seen = lines_of(log)
+    assert [one["open"] for one in seen] == [1, 1, 1]
+    assert all(later["at"] >= earlier["done"] - 0.01
+               for earlier, later in zip(seen, seen[1:]))
+    assert time.time() - seen[0]["at"] >= 0.85

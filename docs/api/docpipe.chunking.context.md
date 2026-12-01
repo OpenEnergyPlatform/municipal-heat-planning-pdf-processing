@@ -204,6 +204,11 @@ def ask_all(data_dir: Path, ask: Optional[Callable] = None,
 Ask for every document under *data_dir*, when the rule is on; {} when it
 is off (nothing is asked, nothing is written).
 
+DOC_PARALLEL documents are asked side by side, the largest first, and
+their requests share the places of the text model (`inflight.places`,
+as Stage 4's do): before, one document was asked at a time, and the next
+waited for the slowest request of the one before.
+
 ### messages_of
 
 ```python
@@ -228,12 +233,13 @@ counts none.
 ### make_ask
 
 ```python
-def make_ask() -> tuple
+def make_ask(places: Optional["inflight.Places"] = None) -> tuple
 ```
 
 (ask, fits): the request to the chat model of the refinement stage
 (LLM_BASE_URL, LLM_MODEL, or the profile's provider settings), and
-whether a request fits its window.
+whether a request fits its window. With *places*, each request holds one
+of them while it is out.
 
 ### ask_model
 

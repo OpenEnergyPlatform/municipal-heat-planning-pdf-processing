@@ -45,6 +45,10 @@ class TooLong(ValueError):
     leave no room for one word of it. Never cut instead."""
 
 
+class _NotCounted(Exception):
+    """The server did not count a text: nothing is kept for it."""
+
+
 @dataclass
 class Window:
     """The tokens one request holds (*limit*), the tokens of its frame
@@ -79,13 +83,21 @@ class Window:
         size = len((text or "").encode("utf-8"))
         if self.count is None or (room is not None and size <= room):
             return size
-        known = self._counted.peek(text)
-        if known is None:
-            counted = self.count(text)
-            if counted is None:
-                return size
-            known = self._counted.put(text, int(counted))
-        return known
+
+        def counted() -> int:
+            said = self.count(text)
+            if said is None:
+                raise _NotCounted
+            return int(said)
+        # One thread counts a text; the others asking for it meanwhile wait
+        # for its count. Looked up and then filled, two threads of a stage
+        # that asked at once both asked the server (2026-12-01: 167 counts
+        # where 88 did, the chat requests the same). A text the server did
+        # not count is not kept and is asked again.
+        try:
+            return self._counted.get(text, counted)
+        except _NotCounted:
+            return size
 
     def fits(self, text: str, pictures: Sequence = ()) -> bool:
         room = self.room(pictures)

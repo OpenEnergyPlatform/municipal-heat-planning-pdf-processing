@@ -24,8 +24,13 @@ a few documents, against this server, which answers as vLLM answers:
 Only the server stands in: every request is built, sent and read by the
 code of the run, so a step that would not send a request sends none here
 either. Each request is written as one JSON line to the log (--log), so the
-rehearsal can say which steps asked what. A key (--api-key) is asked on the
-paths vLLM asks it on (/v1, /v2).
+rehearsal can say which steps asked what. The line also says when the
+request came (`at`), how many requests were open then, itself counted
+(`open`), and when its answer was ready (`done`): with a delay standing in
+for the model's time (--delay), the rehearsal sees how full each step keeps
+the server, and a step that makes the server wait on the code shows as one
+that keeps fewer requests open than it may. A key (--api-key) is asked on
+the paths vLLM asks it on (/v1, /v2).
 
     python -m docpipe.standin --port 9001 --model Qwen/X --window 262144 \
         --embedding-dim 4096 --log requests.jsonl
@@ -149,11 +154,19 @@ def tokens_of_messages(messages: list) -> int:
 
 
 def unit_vector(seed: str, dim: int) -> list:
-    """A unit vector of *dim* numbers, the same for the same *seed*."""
+    """A unit vector of *dim* numbers, the same for the same *seed*.
+
+    The seed is read once: what a request costs the stand-in grows with its
+    size only by that one reading. Hashed whole for every 32 numbers, a
+    picture of a few megabytes cost it 128 copies of the picture per vector,
+    and the embedding of the pictures of twelve plans waited on the
+    stand-in, not on the code it measured (2026-12-01: 13 requests a second
+    where the texts went at 128)."""
+    key = hashlib.sha256(seed.encode("utf-8")).digest()
     out: list = []
     counter = 0
     while len(out) < dim:
-        digest = hashlib.sha256(f"{seed}|{counter}".encode("utf-8")).digest()
+        digest = hashlib.sha256(key + counter.to_bytes(4, "big")).digest()
         out.extend((byte - 127.5) / 127.5 for byte in digest)
         counter += 1
     out = out[:dim]
@@ -183,10 +196,28 @@ class StandIn:
         self.running = 0
         self.asked = 0
         self._lock = threading.Lock()
+        # When the request the calling thread answers came, and how many were
+        # open then (`came`), for its log line.
+        self._here = threading.local()
         self._log = open(log_path, "a", encoding="utf-8") if log_path \
             else None
 
+    def came(self) -> None:
+        """A request has come: it is open, and its log line will say when
+        it came and how many were open then, itself counted."""
+        with self._lock:
+            self.running += 1
+            self._here.open = self.running
+        self._here.at = time.time()
+
+    def went(self) -> None:
+        with self._lock:
+            self.running -= 1
+
     def note(self, record: dict) -> None:
+        record = {**record, "at": round(getattr(self._here, "at", 0.0), 4),
+                  "open": getattr(self._here, "open", None),
+                  "done": round(time.time(), 4)}
         with self._lock:
             self.asked += 1
             if self._log is not None:
@@ -341,8 +372,7 @@ def handler_of(standin: StandIn):
             if route is None:
                 self._send(404, {"error": f"no {path}"})
                 return
-            with standin._lock:
-                standin.running += 1
+            standin.came()
             try:
                 if standin.delay:
                     time.sleep(standin.delay)
@@ -350,8 +380,7 @@ def handler_of(standin: StandIn):
             except Exception as exc:       # noqa: BLE001 - said to the client
                 self._send(500, {"error": f"{type(exc).__name__}: {exc}"})
             finally:
-                with standin._lock:
-                    standin.running -= 1
+                standin.went()
 
     return Handler
 

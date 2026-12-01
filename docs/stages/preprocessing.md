@@ -442,11 +442,17 @@ and dominant-font measurement. Called by `pipeline.run_single()`.
 `docpipe/preprocessing/rendering.py` renders pages as images: `render_page_to_pil()`
 (called by `layout.py` and `page_text_without_layer.py`), `FITZ_LOCK` (which
 every fitz call that renders or reads a page shares across threads), and the
-worker-process pool behind `DOCPIPE_LAYOUT_RENDER_PROCS`.
+worker-process pool behind `DOCPIPE_LAYOUT_RENDER_PROCS`, which also renders
+the pages of the page index (`render_png`, `docpipe/inference/pages.py`).
 
 Stage 2 is six modules. `docpipe/preprocessing/layout.py` runs the flow:
-batches, prefetch, the crop writer thread, the heading and caption passes, and
-`LayoutDetectionFailed`; called by `pipeline.run_single()`.
+batches, prefetch, the crop writers, the heading and caption passes, and
+`LayoutDetectionFailed`; called by `pipeline.run_single()`. A batch's crops
+are encoded and written side by side, as many at once as a batch has pages
+(`LAYOUT_BATCH_SIZE`), while the next batch runs through the model: PNG
+encoding lets go of the GIL, and eight half pages at 300 dpi took 0.41 s on one
+thread and 0.06 s on eight (2026-12-01); with one writer the crops of a batch
+rich in tables took longer than the model's batch, which then waited for them.
 `layout_model.py` loads PP-DocLayoutV3, builds its inputs, reads the
 detections out of its output and filters them (thresholds, non-maximum
 suppression, cross-class suppression). `layout_blocks.py` classifies the
