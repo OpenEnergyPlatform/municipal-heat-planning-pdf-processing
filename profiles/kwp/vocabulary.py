@@ -135,7 +135,7 @@ def refresh(cache: Path = upstream.CACHE, out: Optional[Path] = None) \
                  newline="\n") as handle:
         handle.write(text)
     if out == HERE:
-        mhpkg._SHAPE.clear()
+        mhpkg._SHAPE.reset()
     closure = upstream.files(records["oeo"], ".owl")[0]
     mhpo = next(iter(upstream.files(records["mhpo"])), None)
     snapshot = build(closure, mhpo,
@@ -157,7 +157,7 @@ def forget() -> None:
     """Drop what this process has read of the profile's files, after
     `docpipe edit` applied a fetch: the schema is read anew."""
     from profiles.kwp import mhpkg
-    mhpkg._SHAPE.clear()
+    mhpkg._SHAPE.reset()
 
 
 def shapes(cache: Path = upstream.CACHE) -> list:

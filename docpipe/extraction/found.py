@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from .. import rules
+from .. import rules, shared
 from . import fields
 from .remap import stamp_path_of
 from .topup import read_harvest
@@ -100,13 +100,11 @@ class Found:
         self.harvests = [Path(harvest) for harvest in harvests]
         self.name_of = name_of
         self.passages_of = passages_of
-        self._kept: dict = {}
+        # Read once per document, whole before any thread sees it.
+        self._kept = shared.PerKey("found places")
 
     def kept(self, document_id: int) -> Kept:
-        got = self._kept.get(document_id)
-        if got is None:
-            got = self._kept.setdefault(document_id, self._read(document_id))
-        return got
+        return self._kept.get(document_id, lambda: self._read(document_id))
 
     def _read(self, document_id: int) -> Kept:
         kept = Kept()

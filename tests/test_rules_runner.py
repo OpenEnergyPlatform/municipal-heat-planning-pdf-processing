@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from docpipe import shared
 from docpipe import rules
 from docpipe.extraction import runner, throttle
 from docpipe.profile import load_profile
@@ -382,11 +383,13 @@ def test_show_unparsable_is_how_many_unreadable_replies_the_log_shows(
     reply = SimpleNamespace(finish_reason="stop", message=SimpleNamespace(
         content="not json", reasoning_content=""))
     assert DEFAULT["show_unparsable"] == 20
-    monkeypatch.setattr(runner, "_UNPARSABLE_SHOWN", 0)
+    monkeypatch.setattr(runner, "_UNPARSABLE", shared.Shared(
+        {"shown": 0}, "unparsable replies shown"))
     assert "not json" in runner._unparsable(reply)               # standard
     with rules.overlaid(show_unparsable=0):
         assert runner._unparsable(reply) == ""
-    monkeypatch.setattr(runner, "_UNPARSABLE_SHOWN", 0)
+    monkeypatch.setattr(runner, "_UNPARSABLE", shared.Shared(
+        {"shown": 0}, "unparsable replies shown"))
     with rules.overlaid(show_unparsable=2):
         shown = [runner._unparsable(reply) for _ in range(3)]
         assert [bool(one) for one in shown] == [True, True, False]

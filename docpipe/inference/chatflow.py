@@ -54,12 +54,12 @@ import copy
 import json
 import logging
 import re
-import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
+from .. import shared
 from ..extraction import conditions
 from ..extraction.blocks import (CHOICE, CODE, CONDITION, JSON, NUMBER,
                                  PATH, PATHS, PROMPT, SCHEMA, SWITCH, TEXT,
@@ -1476,8 +1476,8 @@ class _Shared:
     opened once."""
 
     def __init__(self):
-        self.corpus = None
-        self.lock = threading.Lock()
+        # Opened once, whole before any thread of the turn sees it.
+        self.corpus = shared.PerKey("turn corpus")
 
 
 class Turn:
@@ -1612,11 +1612,8 @@ class Turn:
         return self.vars.get("question") or ""
 
     def corpus(self):
-        shared = self._shared
-        with shared.lock:
-            if shared.corpus is None:
-                shared.corpus = self.services.corpus(self.vars.get("image"))
-            return shared.corpus
+        return self._shared.corpus.get(
+            "corpus", lambda: self.services.corpus(self.vars.get("image")))
 
     def progress(self, label: str):
         if self.quiet:

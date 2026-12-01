@@ -66,6 +66,7 @@ from .. import newprofile
 from .. import phrases as phrase_files
 from .. import rules as rule_files
 from .. import settings
+from .. import shared
 from .. import sources as source_files
 from .. import upstream
 from ..extraction import conditions
@@ -170,7 +171,10 @@ class Files:
         place."""
         target = self._resolve(path, True)
         os.makedirs(target.parent, exist_ok=True)   # inside the write root
-        temporary = target.with_name(target.name + ".editing")
+        # a name of its own, so that two saves of one file at the same time
+        # do not write the same temporary file
+        temporary = target.with_name(
+            f"{target.name}.{os.getpid()}-{threading.get_ident()}.editing")
         try:
             with self.open(temporary, "wb") as handle:
                 handle.write(data)
@@ -268,19 +272,46 @@ class App:
             self.harvest, lines=lambda path: trace_files.lines(
                 self.files.checked(path)), stages=self.processed,
             profile=profile)
-        self.spec_path = profile.component("extraction", "SPEC_PATH")
+        spec_path = profile.component("extraction", "SPEC_PATH")
         # A profile made with a draft of its spec and no spec yet (`docpipe
         # init --shapes`, a new profile of the page): its Spec tab edits the
         # draft, and the spec is written once the draft lacks nothing.
         draft = folder / newprofile.DRAFT_FILE
-        self.draft_path = draft if self.spec_path is None \
-            and draft.is_file() else None
+        # threads change the pair together (`_set_paths`), read it together
+        self._paths = shared.Shared(
+            [spec_path, draft if spec_path is None and draft.is_file()
+             else None], "spec and draft path")
         # the project a new profile is made in (`newprofile`)
         self.home = Path(home or settings.project_dir()).resolve()
-        self._snapshot: Optional[dict] = None
-        self._loaded = False
+        # built once, whole before any thread sees it; `reset` where a fetch
+        # changed the vocabulary
+        self._snapshot_once = shared.Once(self._load_snapshot,
+                                          "ontology snapshot")
         # {trace name: (state of its file, what its requests say)}
-        self._measured: dict = {}
+        self._measured = shared.PerKey("trace facts")
+
+    @property
+    def spec_path(self):
+        return self._paths.copy()[0]
+
+    @spec_path.setter
+    def spec_path(self, value) -> None:
+        with self._paths.changing() as paths:
+            paths[0] = value
+
+    @property
+    def draft_path(self):
+        return self._paths.copy()[1]
+
+    @draft_path.setter
+    def draft_path(self, value) -> None:
+        with self._paths.changing() as paths:
+            paths[1] = value
+
+    def _set_paths(self, spec, draft) -> None:
+        """Both at once, so that no thread sees one of them changed."""
+        with self._paths.changing() as paths:
+            paths[:] = [spec, draft]
 
     # -- helpers --
 
@@ -296,11 +327,11 @@ class App:
     def snapshot(self) -> Optional[dict]:
         """The ontology snapshot of the profile, loaded once; None where the
         profile has none."""
-        if not self._loaded:
-            load = self.profile.component("vocabulary", "load")
-            self._snapshot = load() if load else None
-            self._loaded = True
-        return self._snapshot
+        return self._snapshot_once.get()
+
+    def _load_snapshot(self) -> Optional[dict]:
+        load = self.profile.component("vocabulary", "load")
+        return load() if load else None
 
     def _stamps(self) -> Optional[list]:
         return None if self.harvest is None \
@@ -330,7 +361,7 @@ class App:
         """The entries the profile's spec adds to a condition's open
         properties (its value types, the built-in ones among them), None
         where it has no spec or draft the page can read."""
-        path = self.spec_path or self.draft_path
+        path = next(filter(None, self._paths.copy()), None)
         try:
             data = json.loads(self.files.read(path)) if path else None
         except (OSError, ValueError):
@@ -343,12 +374,13 @@ class App:
             if name not in spec_module.BUILTIN_TYPES)}
 
     def _need_spec(self) -> Path:
-        if self.spec_path is None and self.draft_path is not None:
-            return self.draft_path
-        if self.spec_path is None:
+        spec_path, draft_path = self._paths.copy()
+        if spec_path is None and draft_path is not None:
+            return draft_path
+        if spec_path is None:
             raise _Refusal(404, f"profile {self.profile.name!r} has no "
                                 f"extraction spec")
-        return Path(self.spec_path)
+        return Path(spec_path)
 
     @staticmethod
     def _need_data(body) -> dict:
@@ -487,6 +519,7 @@ class App:
 
     def _state(self, query, body) -> dict:
         folder = Path(self.profile.package_dir)
+        shown_spec = next(filter(None, self._paths.copy()), None)
         branch = self._git("rev-parse", "--abbrev-ref", "HEAD")
         status = self._git("status", "--porcelain", "--", str(folder))
         changed: list = []
@@ -497,8 +530,7 @@ class App:
         return {
             "profile": self.profile.name,
             "profiles": self._profiles(),
-            "spec": self.shown(self.spec_path or self.draft_path)
-            if self.spec_path or self.draft_path else None,
+            "spec": self.shown(shown_spec) if shown_spec else None,
             "branch": branch.strip() if branch else None,
             "changed": changed,
             "harvest": self.harvest.as_posix() if self.harvest else None,
@@ -509,8 +541,7 @@ class App:
             # the file each tab edits, as the head of the page names it
             # (owner request 2026-11-19, A9)
             "files": {
-                "spec": self.shown(self.spec_path or self.draft_path)
-                if self.spec_path or self.draft_path else None,
+                "spec": self.shown(shown_spec) if shown_spec else None,
                 "prompts": self.shown(folder / "prompts"),
                 "flow": self.shown(flow_files.path_of(self.profile)),
                 "sources": self.shown(source_files.path_of(self.profile)),
@@ -616,7 +647,8 @@ class App:
         return report
 
     def _drafting(self) -> bool:
-        return self.spec_path is None and self.draft_path is not None
+        spec_path, draft_path = self._paths.copy()
+        return spec_path is None and draft_path is not None
 
     def _save_draft(self, raw: bytes, data: dict) -> dict:
         """The draft as the page has it, whatever it still lacks; and, once
@@ -645,7 +677,7 @@ class App:
         from ..compile import examples as proposing
         kept = drafting.set_aside(self.draft_path, spec, self.files, with_it=(
             proposing.review_path(self.draft_path),))
-        self.spec_path, self.draft_path = spec, None
+        self._set_paths(spec, None)
         report.update(draft=False, spec_written=self.shown(spec),
                       **({"draft_kept": self.shown(kept)} if kept else {}))
         return report
@@ -1231,11 +1263,10 @@ class App:
             raise _Refusal(404, f"no such trace: {name!r}")
         stat = path.stat()
         key = (stat.st_mtime_ns, stat.st_size)
-        hit = self._measured.get(name)
+        hit = self._measured.peek(name)
         if hit is None or hit[0] != key:
-            hit = (key, measured.facts(measured.light(
-                trace_files.lines(self.files.checked(path)))))
-            self._measured[name] = hit
+            hit = self._measured.put(name, (key, measured.facts(
+                measured.light(trace_files.lines(self.files.checked(path))))))
         return hit[1]
 
     def _flow_measured(self, query, body) -> dict:
@@ -1381,12 +1412,12 @@ class App:
             raise _Refusal(404, f"no such trace: {name!r}")
         stat = path.stat()
         key = (stat.st_mtime_ns, stat.st_size)
-        hit = self._measured.get(name)
+        hit = self._measured.peek(name)
         if hit is None or hit[0] != key:
             read = recorded.Trace(path, list(trace_files.lines(
                 self.files.checked(path))), self.profile)
-            hit = (key, measured.facts(read.requests))
-            self._measured[name] = hit
+            hit = self._measured.put(name, (key, measured.facts(
+                read.requests)))
         return hit[1]
 
     def _stages_measured(self, query, body) -> dict:
@@ -1477,7 +1508,7 @@ class App:
         forget = self.profile.component("vocabulary", "forget")
         if forget is not None:
             forget()
-        self._loaded = False
+        self._snapshot_once.reset()
         done["lock"] = self.shown(done["lock"])
         done["profile_files"] = [self.shown(one)
                                  for one in done["profile_files"]]
@@ -1760,7 +1791,7 @@ class App:
     def _field_names(self) -> dict:
         """{field uri: its name} of the profile's spec, {} where it has
         none the page can read."""
-        path = self.spec_path or self.draft_path
+        path = next(filter(None, self._paths.copy()), None)
         try:
             data = specs.parse(self.files.read(path)) if path else None
         except (OSError, ValueError):

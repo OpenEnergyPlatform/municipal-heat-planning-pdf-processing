@@ -32,6 +32,9 @@ import re
 from pathlib import Path
 from typing import Callable, Optional
 
+import jsonschema
+import yaml
+
 from . import specs
 
 
@@ -88,7 +91,6 @@ def _read(one: dict, read: Callable) -> tuple:
 
 
 def _schema_entries(raw: str) -> dict:
-    import yaml
     loaded = yaml.safe_load(raw) or {}
     return {**{f"class {name}": 1 for name in loaded.get("classes") or {}},
             **{f"slot {name}": 1 for name in loaded.get("slots") or {}}}
@@ -99,7 +101,6 @@ def schema_tree(raw: str) -> dict:
     [{name, uri, about, slots [{name, uri, range}]}], slots [{name, uri,
     range, required, about}], enums [{name, values}]}: what the schema says,
     nothing this repository adds."""
-    import yaml
     loaded = yaml.safe_load(raw) or {}
     slots = loaded.get("slots") or {}
 
@@ -239,7 +240,6 @@ def problems(one: dict, entries) -> list:
     plain sentence of `SAID` that says what is wrong and what is allowed:
     each key that does not match its pattern, each entry its schema does not
     take; [] for entries it takes."""
-    import jsonschema
     if not isinstance(entries, dict):
         return [SAID["not_object"]]
     out = []

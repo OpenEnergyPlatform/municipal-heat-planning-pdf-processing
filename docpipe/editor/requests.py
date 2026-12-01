@@ -13,11 +13,11 @@ from __future__ import annotations
 
 import json
 import re
-import threading
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional
 
+from .. import shared
 from ..extraction import trace
 from .prompts import STAGE_REQUESTS
 
@@ -318,7 +318,8 @@ class Trace:
         # the index in `events` of each request's event, in the same order
         self.event_of = [i for i, e in enumerate(events)
                          if str(e.get("t", "")).endswith("_ask")]
-        self._carried: dict = {}
+        # built once per index, whole before any thread sees it
+        self._carried = shared.PerKey("carried fields")
 
     def sent(self, index: int) -> Optional[dict]:
         """The request `requests[index]` reports, as it was sent."""
@@ -329,19 +330,19 @@ class Trace:
         its payload, and what its reply form offers ("more", "get_image"),
         () where it shows none. Which parts of its prompt a request is told
         hangs on them (`runner.request_prompt`)."""
-        if index not in self._carried:
-            from ..extraction import runner
-            try:
-                payload, _ = json.JSONDecoder().raw_decode(
-                    self.requests[index]["user"])
-            except ValueError:
-                payload = None
-            offers = runner.reply_offers(
-                (self.sent(index) or {}).get("response_format"))
-            self._carried[index] = (
-                tuple(payload) + tuple(sorted(offers - set(payload)))
+        return self._carried.get(index, lambda: self._carry(index))
+
+    def _carry(self, index: int) -> tuple:
+        from ..extraction import runner
+        try:
+            payload, _ = json.JSONDecoder().raw_decode(
+                self.requests[index]["user"])
+        except ValueError:
+            payload = None
+        offers = runner.reply_offers(
+            (self.sent(index) or {}).get("response_format"))
+        return (tuple(payload) + tuple(sorted(offers - set(payload)))
                 if isinstance(payload, dict) else ())
-        return self._carried[index]
 
     def kinds(self) -> list:
         return sorted({r["kind"] for r in self.requests})
@@ -367,8 +368,8 @@ class Traces:
         # whose sentences read the replies of a stage log (`stage_check`)
         self.profile = profile
         self._lines = lines
-        self._lock = threading.Lock()
-        self._cache: dict = {}
+        # {(name, state of its file): the trace}, one state a name
+        self._cache = shared.PerKey("traces")
 
     def _named(self) -> list:
         """[(name, path)] of every trace and stage log, harvest first."""
@@ -414,12 +415,10 @@ class Traces:
         path = self.path_of(name)
         if path is None:
             raise KeyError(name)
-        with self._lock:
-            stat = path.stat()
-            key = (path, stat.st_mtime_ns, stat.st_size)
-            hit = self._cache.get(name)
-            if hit is None or hit[0] != key:
-                hit = (key, Trace(path, list(self._lines(path)),
-                                  self.profile))
-                self._cache[name] = hit
-            return hit[1]
+        stat = path.stat()
+        key = (name, path, stat.st_mtime_ns, stat.st_size)
+        for old in self._cache.keys():
+            if old[0] == name and old != key:
+                self._cache.forget(old)
+        return self._cache.get(key, lambda: Trace(
+            path, list(self._lines(path)), self.profile))

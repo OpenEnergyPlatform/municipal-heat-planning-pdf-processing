@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from docpipe import shared
 from docpipe import llm_preflight, providers, rules
 from docpipe.extraction import runner, scheduler, throttle
 from docpipe.providers import base, governor
@@ -946,14 +947,14 @@ def test_a_probe_keeps_open_the_requests_the_rule_says(monkeypatch):
 
 
 def test_the_connections_to_the_server_are_the_rule_s(monkeypatch):
-    monkeypatch.setattr(runner, "_SHARED_HTTP", None)
+    monkeypatch.setattr(runner, "_HTTP", shared.PerKey("http client"))
     with rules.overlaid(http_connections=7):
         client = runner.shared_http(SimpleNamespace(maximum=18))
     try:
         assert client._transport._pool._max_connections == 7
     finally:
         client.close()
-    monkeypatch.setattr(runner, "_SHARED_HTTP", None)
+    monkeypatch.setattr(runner, "_HTTP", shared.PerKey("http client"))
     client = runner.shared_http(SimpleNamespace(maximum=18))
     try:
         assert client._transport._pool._max_connections == 18

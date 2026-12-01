@@ -83,6 +83,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from .. import shared
 from . import blocks, conditions, flowparts
 
 FILE = "flow.json"
@@ -1552,8 +1553,11 @@ def line(profile) -> list:
     return [(one.name, path_of(one)) for one in line]
 
 
-_loaded: dict = {}
 LOADED_KEPT = 16
+# The flows read, once per state of their files and whole before any thread
+# sees one (`shared`): the stages read the flow from the threads of their
+# documents.
+_loaded = shared.PerKey("the flows read from their files", kept=LOADED_KEPT)
 
 
 def _merged(written: list) -> Flow:
@@ -1564,8 +1568,11 @@ def _merged(written: list) -> Flow:
     files."""
     key = tuple((str(path), path.stat().st_mtime_ns, path.stat().st_size)
                 for _, path in written)
-    if key in _loaded:
-        return _loaded[key]
+    return _loaded.get(key, lambda: _merge(written))
+
+
+def _merge(written: list) -> Flow:
+    """The flow of the files *written*, read now (`_merged`)."""
     (first, start), nearer = written[-1], written[:-1]
     whole = parse(start.read_text(encoding="utf-8"), start, True, first)
     numbers = dict(whole["numbers"])
@@ -1596,13 +1603,9 @@ def _merged(written: list) -> Flow:
         {"numbers": numbers, "flow": tree}, ensure_ascii=False,
         sort_keys=True).encode("utf-8")).hexdigest()
     used = {node[flowparts.PART] for node in flowparts.uses(top)}
-    flow = Flow(numbers, owners, tree, tuple(written), sha, tree_from, top,
+    return Flow(numbers, owners, tree, tuple(written), sha, tree_from, top,
                 {name: steps for name, steps in parts.items()
                  if name in used})
-    while len(_loaded) >= LOADED_KEPT:
-        _loaded.pop(next(iter(_loaded)))
-    _loaded[key] = flow
-    return flow
 
 
 def load(profile=None) -> Flow:

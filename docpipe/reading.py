@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from . import phrases as phrase_files
+from . import shared
 from .profile import ENV_VAR, Profile, active_profile
 
 MODULE = "reading"
@@ -77,7 +78,9 @@ NOTES = {
         "for"),
 }
 
-_checked: dict = {}
+# Complete tables per profile name: built once, whole before any thread sees
+# one.
+_checked = shared.PerKey("reading phrases")
 
 # The profile that speaks where none is in force. The stages that write a
 # corpus stop without a profile; the chat does not, it answers on the built-in
@@ -104,16 +107,17 @@ def phrases(profile: Optional[Profile] = None) -> dict:
     if profile is None:
         raise LookupError(f"reading a model's reply needs a profile; set "
                           f"${ENV_VAR}")
-    if profile.name in _checked:
-        return _checked[profile.name]
-    got = phrase_files.table(profile, MODULE)
-    missing = sorted(REQUIRED - set(got))
-    if missing:
-        raise LookupError(
-            f"the reading sentences of profile {profile.name!r} are "
-            f"missing {missing} ({phrase_files.path_of(profile, MODULE)})")
-    _checked[profile.name] = got
-    return got
+
+    def build() -> dict:
+        got = phrase_files.table(profile, MODULE)
+        missing = sorted(REQUIRED - set(got))
+        if missing:
+            raise LookupError(
+                f"the reading sentences of profile {profile.name!r} are "
+                f"missing {missing} "
+                f"({phrase_files.path_of(profile, MODULE)})")
+        return got
+    return _checked.get(profile.name, build)
 
 
 def say(phrase: str, /, **values) -> str:

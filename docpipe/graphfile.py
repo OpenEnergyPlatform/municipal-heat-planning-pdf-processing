@@ -59,6 +59,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from . import shared
 from .rules import Rule, _setting as rule_setting, \
     problem as rule_problem, stepped_value
 
@@ -387,22 +388,20 @@ def load(profile=None, environ=None, skip_own: bool = False) -> Graph:
                  tuple(files), digest.hexdigest(), data["map"])
 
 
-_cache: dict = {}
-_envs: dict = {}
+# The graph files read, once per profile and setting, and the settings each
+# profile reads, whole before any thread sees them (`shared`).
+_cache = shared.PerKey("the graph files read")
+_envs = shared.PerKey("the settings a profile's graph rules read")
 
 
 def _now(owner: str) -> Graph:
     from .profile import load_profile
-    envs = _envs.get(owner)
-    if envs is None:
-        envs = _envs[owner] = tuple(sorted({
-            one.env for one in declared(load_profile(owner)).values()
-            if one.env}))
+    envs = _envs.get(owner, lambda: tuple(sorted({
+        one.env for one in declared(load_profile(owner)).values()
+        if one.env})))
     key = (owner, os.environ.get(ENV),
            tuple(os.environ.get(env) for env in envs))
-    if key not in _cache:
-        _cache[key] = load(load_profile(owner))
-    return _cache[key]
+    return _cache.get(key, lambda: load(load_profile(owner)))
 
 
 def get(name: str, owner: str):

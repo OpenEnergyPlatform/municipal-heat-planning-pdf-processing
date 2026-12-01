@@ -21,6 +21,7 @@ import faiss
 import numpy as np
 import pytest
 
+from docpipe import shared
 from docpipe import rules
 from docpipe import window as windows
 from docpipe.inference import db as inference_db
@@ -109,8 +110,8 @@ def test_fuse_prepared_cuts_by_owners(corpus):
 
 @pytest.fixture
 def served(monkeypatch):
-    monkeypatch.setattr(rerank, "_WINDOWS", {})
-    monkeypatch.setattr(rerank, "_ASKED", {})
+    monkeypatch.setattr(rerank, "_WINDOWS", shared.PerKey("windows"))
+    monkeypatch.setattr(rerank, "_ASKED", shared.Shared({}, "asked"))
     monkeypatch.setattr(windows, "server_counter", lambda *a, **k: None)
     state = {"limit": None, "calls": 0}
 
@@ -126,7 +127,8 @@ KEY = ("http://r", "m")
 
 def _again():
     """The interval of the chat window has passed."""
-    rerank._ASKED[KEY] -= 1000.0
+    with rerank._ASKED.changing() as asked:
+        asked[KEY] -= 1000.0
 
 
 def _post(tokens=7):

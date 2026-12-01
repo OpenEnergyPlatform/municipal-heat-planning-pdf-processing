@@ -26,6 +26,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from docpipe import shared
 from docpipe import rules
 from docpipe.extraction import (archive, fields, preflight, recheck, remap,
                                 review, stats, survey, topup, topup_parameter,
@@ -59,8 +60,8 @@ def at(**values):
 
 @pytest.fixture
 def traced(tmp_path, monkeypatch):
-    monkeypatch.setattr(trace, "_root", None)
-    monkeypatch.setattr(trace, "_name_of", None)
+    monkeypatch.setattr(trace, "_where", shared.Shared(
+        (None, None), "trace folder"))
     folder = tmp_path / "trace"
     yield folder
     trace.close()

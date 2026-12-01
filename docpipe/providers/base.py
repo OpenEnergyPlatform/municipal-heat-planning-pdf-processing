@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Optional
 
-from docpipe import rules
+from docpipe import rules, shared
 
 from . import schema as schemas
 
@@ -231,7 +231,8 @@ def merge(into: dict, extra: dict) -> dict:
 # request a model refuses over it is sent again without, and no later one
 # carries it. The rule `learn_no_temperature` switches that off: a refused
 # temperature then raises like any other refusal.
-_NO_TEMPERATURE: set = set()
+# (threads learn into it, `shared`)
+_NO_TEMPERATURE = shared.PerKey("the models that refuse a temperature")
 
 
 def sends_temperature(provider: str, model: str) -> bool:
@@ -254,7 +255,7 @@ def refused_temperature(provider: str, model: str, exc: BaseException) -> bool:
     status = getattr(exc, "status_code", None)
     if status != 400 or "temperature" not in str(exc).lower():
         return False
-    _NO_TEMPERATURE.add((provider, model))
+    _NO_TEMPERATURE.put((provider, model), True)
     return True
 
 

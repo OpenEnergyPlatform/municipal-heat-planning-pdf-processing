@@ -23,6 +23,8 @@ A stage asks for its clients in the threads of its documents. `client` builds
 one at a time, each after the libraries in `BUILT_FROM` are imported whole: a
 client library that looks at a module another thread is still importing finds
 it half made, and every document that started in that moment was lost to it.
+`httpx` and `openai` are imported at the top of `docpipe.providers` for the
+same reason, as every library a thread uses is (`docpipe.shared`, rule 5).
 
 Three things follow from a hosted API and are handled here and not in the
 stages:

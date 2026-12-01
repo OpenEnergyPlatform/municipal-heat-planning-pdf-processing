@@ -25,6 +25,8 @@ from typing import Iterable, Iterator, Optional
 import fitz
 from PIL import Image
 
+from docpipe import shared
+
 # PyMuPDF is not thread-safe: one MuPDF context per document, and Stage 2's
 # prefetch thread renders detection inputs from the same document its main
 # thread renders crops and reads text from. Every fitz call on a page that
@@ -77,8 +79,8 @@ def render_page(path: str, number: int, dpis: tuple) -> dict | str:
         return f"{type(e).__name__}: {e}"
 
 
-_POOL: Optional[cf.ProcessPoolExecutor] = None
-_POOL_SIZE = 0
+# The pool and its size: threads change it, so it goes through shared.
+_POOL = shared.Shared({"pool": None, "size": 0}, "render pool")
 
 
 def pool(size: int) -> cf.ProcessPoolExecutor:
@@ -89,13 +91,14 @@ def pool(size: int) -> cf.ProcessPoolExecutor:
     Python does for every start method but fork, so the main program must be
     importable without running: every `__main__.py` of docpipe is guarded,
     and a program read from stdin cannot start workers at all."""
-    global _POOL, _POOL_SIZE
-    if _POOL is None or _POOL_SIZE != size:
-        if _POOL is not None:
-            _POOL.shutdown()
-        _POOL = cf.ProcessPoolExecutor(size, mp_context=mp.get_context("spawn"))
-        _POOL_SIZE = size
-    return _POOL
+    with _POOL.changing() as state:
+        if state["pool"] is None or state["size"] != size:
+            if state["pool"] is not None:
+                state["pool"].shutdown()
+            state["pool"] = cf.ProcessPoolExecutor(
+                size, mp_context=mp.get_context("spawn"))
+            state["size"] = size
+        return state["pool"]
 
 
 def batches(path: str, numbers: Iterable[list], dpis: tuple, size: int,

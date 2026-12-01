@@ -24,6 +24,9 @@ import io
 import logging
 from typing import Callable, Optional, Union
 
+import numpy as np
+from PIL import Image
+
 from docpipe import rules
 from docpipe.reading import Hole
 
@@ -39,7 +42,6 @@ def ink_rows(image) -> list:
     across the table (a row of one colour), a shaded row and a vertical rule
     (a column of one colour, also where a scan tilts it by up to
     strip_rule_drift pixels) are no writing."""
-    import numpy as np
     gray = np.asarray(image.convert("L"), dtype=np.int16)
     if gray.ndim != 2 or not gray.size:
         return []
@@ -85,7 +87,6 @@ def cut_at(ink: list) -> Optional[int]:
 def halves(png: bytes) -> Optional[tuple]:
     """The image *png* cut in two at `cut_at`, as two PNGs, top first; None
     where it has no blank row between writing to cut at."""
-    from PIL import Image
     with Image.open(io.BytesIO(png)) as image:
         image.load()
         at = cut_at(ink_rows(image))
@@ -102,7 +103,6 @@ def halves(png: bytes) -> Optional[tuple]:
 
 def height_of(png: bytes) -> int:
     """The height of the image *png* in pixels."""
-    from PIL import Image
     with Image.open(io.BytesIO(png)) as image:
         return image.size[1]
 

@@ -27,7 +27,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional
 
-from docpipe import graphfile
+from docpipe import graphfile, shared
 from docpipe.extraction.addressed import SEVERAL
 from docpipe.extraction.bricks import in_graph
 from docpipe.extraction.graphkit import NOT_IN_GRAPH
@@ -90,7 +90,15 @@ def default_model():
         vocabulary.load(), OEO_BASE))
 
 
-_MODEL: list = []
+def _built_model():
+    try:
+        return default_model()
+    except SchemaError:
+        return None
+
+
+# Built once, whole before any thread sees it (None: no shapes from a refresh).
+_MODEL = shared.Once(_built_model, "the OEKG shapes model")
 
 
 def has_property(klass: str, prop: str) -> Optional[bool]:
@@ -103,12 +111,7 @@ def has_property(klass: str, prop: str) -> Optional[bool]:
         prefix, _, local = str(name).partition(":")
         return prefixes.get(prefix, prefix + ":") + local
 
-    if not _MODEL:
-        try:
-            _MODEL.append(default_model())
-        except SchemaError:
-            _MODEL.append(None)
-    model = _MODEL[0]
+    model = _MODEL.get()
     if model is None or model.shaped(full(klass)) is None:
         return None
     return model.has(full(klass), full(prop))

@@ -53,7 +53,7 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-from docpipe import graphfile, ontology
+from docpipe import graphfile, ontology, shared
 from docpipe.editor import RDFLIB_MISSING
 
 CR, LF = "\r", "\n"
@@ -402,20 +402,24 @@ def _shown(value) -> Optional[str]:
         else text[:EXAMPLE_LENGTH - 1] + "…"
 
 
-_EXAMPLES: dict = {}
+# the examples of the last harvest state asked for; threads ask at once
+_EXAMPLES = shared.PerKey("graph examples", kept=1)
 
 
 def examples(harvest: Path, names: list, lay: list) -> dict:
     """{field: {"value", "document"}}: the first reading of each field a
     document of the harvest has, a real one. A parameter is read off the
     rows of its own, a dimension or a reading off any row."""
-    from docpipe import jsonl
     folder = Path(harvest)
     paths = sorted(folder.glob("*.jsonl"))[:EXAMPLE_DOCUMENTS]
     stamp = (str(folder), tuple(names), len(paths),
              max((one.stat().st_mtime_ns for one in paths), default=0))
-    if stamp in _EXAMPLES:
-        return _EXAMPLES[stamp]
+    return _EXAMPLES.get(stamp, lambda: _find_examples(
+        paths, names, lay))
+
+
+def _find_examples(paths: list, names: list, lay: list) -> dict:
+    from docpipe import jsonl
     kinds = {one["name"]: one["kind"] for one in lay}
     found: dict = {}
     for path in paths:
@@ -439,8 +443,6 @@ def examples(harvest: Path, names: list, lay: list) -> dict:
                 text = _shown(said)
                 if text is not None:
                     found[name] = {"value": text, "document": path.stem}
-    _EXAMPLES.clear()
-    _EXAMPLES[stamp] = found
     return found
 
 
@@ -663,9 +665,10 @@ def _written(profile, data, harvest: Optional[Path], document, used,
     where = where / f"preview-{os.getpid()}-{profile.name}"
     where.mkdir(parents=True, exist_ok=True)
     edited = where / graphfile.FILE
-    edited.write_text(graphfile.dump(whole, known), encoding="utf-8",
-                      newline="\n")
     with PREVIEW_LOCK:
+        # written inside the lock: another preview writes the same file
+        edited.write_text(graphfile.dump(whole, known), encoding="utf-8",
+                          newline="\n")
         was = os.environ.get(graphfile.ENV)
         os.environ[graphfile.ENV] = str(edited)
         graphfile.reset()
@@ -836,18 +839,18 @@ class Cancelled(RuntimeError):
 
 # the writing that runs now (the page starts one at a time): its process,
 # and whether it was asked to end
-_PROBING = {"active": False, "cancel": False, "process": None}
-_PROBING_LOCK = threading.Lock()
+_PROBING = shared.Shared(
+    {"active": False, "cancel": False, "process": None}, "running probe")
 
 
 def cancel() -> bool:
     """Ends the process of the running "Test write", and the second writing
     behind it; False where none runs."""
-    with _PROBING_LOCK:
-        if not _PROBING["active"]:
+    with _PROBING.changing() as probing:
+        if not probing["active"]:
             return False
-        _PROBING["cancel"] = True
-        process = _PROBING["process"]
+        probing["cancel"] = True
+        process = probing["process"]
     if process is not None:
         process.kill()
     return True
@@ -856,13 +859,13 @@ def cancel() -> bool:
 @contextlib.contextmanager
 def _session():
     """One "Test write" that `cancel` can end."""
-    with _PROBING_LOCK:
-        _PROBING.update(active=True, cancel=False, process=None)
+    with _PROBING.changing() as probing:
+        probing.update(active=True, cancel=False, process=None)
     try:
         yield
     finally:
-        with _PROBING_LOCK:
-            _PROBING.update(active=False, cancel=False, process=None)
+        with _PROBING.changing() as probing:
+            probing.update(active=False, cancel=False, process=None)
 
 
 def _command(profile, harvest: Path, db: Path, out: Path) -> list:
@@ -876,14 +879,14 @@ def _run(profile, harvest: Path, db: Path, out: Path,
     environ.pop(graphfile.ENV, None)
     if graph_file is not None:
         environ[graphfile.ENV] = str(graph_file)
-    with _PROBING_LOCK:
-        if _PROBING["cancel"]:
+    with _PROBING.changing() as probing:
+        if probing["cancel"]:
             raise Cancelled("the test write was cancelled")
         process = subprocess.Popen(
             _command(profile, harvest, db, out), stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, encoding="utf-8",
             errors="replace", env=environ)
-        _PROBING["process"] = process
+        probing["process"] = process
     try:
         stdout, stderr = process.communicate(timeout=PROBE_TIMEOUT)
     except subprocess.TimeoutExpired:
@@ -891,9 +894,9 @@ def _run(profile, harvest: Path, db: Path, out: Path,
         process.communicate()
         raise
     finally:
-        with _PROBING_LOCK:
-            _PROBING["process"] = None
-    if _PROBING["cancel"]:
+        with _PROBING.changing() as probing:
+            probing["process"] = None
+    if _PROBING.copy()["cancel"]:
         raise Cancelled("the test write was cancelled")
     if process.returncode != 0:
         tail = (stderr or stdout or "").strip().splitlines()[-5:]

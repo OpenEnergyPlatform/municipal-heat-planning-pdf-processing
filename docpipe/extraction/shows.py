@@ -28,6 +28,7 @@ from typing import Callable, Optional
 
 from .. import rules
 from . import lookup, trace
+from .blocks import _Registry
 from .units import (Chunk, Shown, letter_headings, letter_settings,
                     letter_title_page, own_lines, passage_lines)
 
@@ -736,7 +737,7 @@ def _question_part(req, value, spec):
 
 
 # name -> (what the page calls it, what it does, how)
-SHOWS: dict = {
+SHOWS: dict = _Registry({
     "as_is": ("as it is", "The variable as JSON.", _as_is),
     "always": ("as it is, also where empty", "The variable as JSON; its key "
                "stands in the message also where it is empty.", _always),
@@ -894,7 +895,7 @@ SHOWS: dict = {
                 "The figure's crop, sent beside the message, where the run "
                 "attaches pictures; a request whose step needs it is not "
                 "made without it.", _picture),
-}
+})
 
 
 def shows_catalogue() -> dict:
@@ -904,7 +905,9 @@ def shows_catalogue() -> dict:
 
 def register(name: str, label: str, says: str, how: Callable) -> None:
     """A show of a profile (`profiles/<name>/blocks.py: SHOWS`)."""
-    if name in SHOWS and SHOWS[name][2] is not how:
+    # dict's own reads: the library that calls this is being filled.
+    held = dict.get(SHOWS, name)
+    if held is not None and held[2] is not how:
         raise ValueError(f"the show {name!r} exists already")
     SHOWS[name] = (label, says, how)
 

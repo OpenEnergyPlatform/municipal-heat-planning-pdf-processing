@@ -28,9 +28,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional, Sequence
 
+import httpx
 import numpy as np
 
-from docpipe import providers, rules, usage
+from docpipe import providers, rules, shared, usage
 from docpipe.providers import governor
 
 from . import config
@@ -112,7 +113,8 @@ class ApiEmbedder:
         if self.form == "messages" and not self.base_url:
             raise ValueError("the messages form needs EMBEDDING_BASE_URL, the "
                              "server that takes it")
-        self._client = None
+        # built once, whole before any thread sees it
+        self._client = shared.Once(self._make_client, "embedding client")
         self._post = post
 
     @property
@@ -127,12 +129,13 @@ class ApiEmbedder:
         is asked again from the start."""
         return float(rules.get("embed_timeout_s"))
 
+    def _make_client(self):
+        return providers.client(
+            "embedding", base_url=self.base_url, api_key=self.api_key,
+            timeout=self.timeout())
+
     def client(self):
-        if self._client is None:
-            self._client = providers.client(
-                "embedding", base_url=self.base_url, api_key=self.api_key,
-                timeout=self.timeout())
-        return self._client
+        return self._client.get()
 
     def _create(self, batch: list):
         """The vectors of one batch.
@@ -160,7 +163,6 @@ class ApiEmbedder:
         """One request of the messages form, its JSON answer."""
         if self._post is not None:
             return self._post(body)
-        import httpx
         response = httpx.post(
             self.base_url.rstrip("/") + "/embeddings", json=body,
             headers={"Authorization": f"Bearer {self.api_key}"},

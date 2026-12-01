@@ -38,11 +38,10 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
 import time
 from typing import Callable, Optional, Sequence
 
-from docpipe import providers, rules
+from docpipe import providers, rules, shared
 from docpipe import window as windows
 from docpipe.providers.governor import status_of
 
@@ -102,8 +101,7 @@ def further_room(asked: int, *, reply: int, budget: Optional[int],
 # The windows built for the stages that ask a server for a chat, one per
 # server and served window, kept for the run: building one asks the server
 # (its tokenizer), and the same server is asked by many threads.
-_STAGE_WINDOWS: dict = {}
-_STAGE_LOCK = threading.Lock()
+_STAGE_WINDOWS = shared.PerKey("stage windows")
 
 
 def _chat_parts(messages: Sequence) -> tuple:
@@ -152,30 +150,23 @@ def stage_fits(role: str, base_url: str, model: str, api_key: str = "", *,
     if limit is None:
         return None
     key = (role, base_url, model, limit, picture)
-    with _STAGE_LOCK:
-        entry = _STAGE_WINDOWS.get(key)
-        if entry is None:
-            entry = (windows.Window(
-                limit, count=windows.server_counter(base_url, model, api_key),
-                picture=picture), {})
-            _STAGE_WINDOWS[key] = entry
-    served, frames = entry
+    served, frames = _STAGE_WINDOWS.get(key, lambda: (windows.Window(
+        limit, count=windows.server_counter(base_url, model, api_key),
+        picture=picture), shared.PerKey("stage frames")))
 
     def frame_of(skeleton: list) -> int:
         # A frame the server counted is kept; one it did not count is 0 (the
         # texts' bytes bound the request, as `context.window_fits` does) and
         # asked again after `windows.ASK_AGAIN_S`.
         shape = json.dumps(skeleton, sort_keys=True)
-        with _STAGE_LOCK:
-            known = frames.get(shape)
+        known = frames.peek(shape)
         if known is not None and (known[0] is not None or
                                   time.monotonic() - known[1]
                                   < windows.ASK_AGAIN_S):
             return known[0] or 0
         made = windows.server_frame(base_url, model, skeleton, api_key,
                                    add_generation_prompt=True)
-        with _STAGE_LOCK:
-            frames[shape] = (made, time.monotonic())
+        frames.put(shape, (made, time.monotonic()))
         return made or 0
 
     def fits(messages: Sequence, reply: int) -> bool:

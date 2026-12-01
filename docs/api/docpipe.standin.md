@@ -1,0 +1,171 @@
+# docpipe.standin
+
+`docpipe/standin.py`, read with `ast` by `scripts/build_docs.py`. The docstrings are the code's own: edit them there, not here.
+
+standin.py: A server in place of the model servers, for a rehearsal of a
+job: every step of the job runs with the code and the data it will run with,
+and only the model's answers are not the model's.
+
+A job that dies after hours dies in a step that was never run with the code
+it ran: on 2026-12-01 the scenarios pre-run built the inputs of its
+embedding in threads that the checks before it never started. The checks
+had run what the change touched. A rehearsal runs every step of the job, on
+a few documents, against this server, which answers as vLLM answers:
+
+    GET  /v1/models            the served models, each with its window
+    POST /tokenize             a count of the tokens of a text or a chat
+    POST /v1/chat/completions  an answer; inside the reply schema where the
+                               request names one (the least the schema
+                               allows), else a short text
+    POST /v1/embeddings        a unit vector per input, the same for the
+                               same input (the OpenAI and the messages form)
+    POST /rerank, /v1/rerank   a score per document, the same for the same
+                               pair
+    GET  /metrics              the gauges the request limiter reads
+    GET  /health               200
+
+Only the server stands in: every request is built, sent and read by the
+code of the run, so a step that would not send a request sends none here
+either. Each request is written as one JSON line to the log (--log), so the
+rehearsal can say which steps asked what. A key (--api-key) is asked on the
+paths vLLM asks it on (/v1, /v2).
+
+    python -m docpipe.standin --port 9001 --model Qwen/X --window 262144         --embedding-dim 4096 --log requests.jsonl
+
+Author: Felix Vossel
+
+## Classes
+
+### StandIn
+
+```python
+class StandIn
+```
+
+What the server answers and counts.
+
+#### StandIn.\_\_init\_\_
+
+```python
+def __init__(self, models: list, window: int, embedding_dim: int,
+             api_key: str = "", log_path: Optional[str] = None,
+             delay: float = 0.0)
+```
+
+#### StandIn.note
+
+```python
+def note(self, record: dict) -> None
+```
+
+#### StandIn.model_of
+
+```python
+def model_of(self, body: dict) -> str
+```
+
+#### StandIn.cards
+
+```python
+def cards(self) -> dict
+```
+
+#### StandIn.tokenize
+
+```python
+def tokenize(self, body: dict) -> dict
+```
+
+#### StandIn.chat
+
+```python
+def chat(self, body: dict) -> dict
+```
+
+#### StandIn.embeddings
+
+```python
+def embeddings(self, body: dict) -> dict
+```
+
+#### StandIn.rerank
+
+```python
+def rerank(self, body: dict) -> dict
+```
+
+#### StandIn.metrics
+
+```python
+def metrics(self) -> str
+```
+
+## Functions
+
+### least
+
+```python
+def least(schema: Any, defs: Optional[dict] = None, depth: int = 0) -> Any
+```
+
+The smallest value *schema* (JSON Schema) allows: the required
+properties of an object, the fewest items of an array, the first entry
+of a list of options, the lowest number, the shortest string.
+
+### reply_schema
+
+```python
+def reply_schema(body: dict) -> Optional[dict]
+```
+
+The schema a chat request asks its reply inside, None for none.
+
+### tokens_of_text
+
+```python
+def tokens_of_text(text: str) -> int
+```
+
+About the tokens of *text*: a token for every four bytes.
+
+### tokens_of_messages
+
+```python
+def tokens_of_messages(messages: list) -> int
+```
+
+### unit_vector
+
+```python
+def unit_vector(seed: str, dim: int) -> list
+```
+
+A unit vector of *dim* numbers, the same for the same *seed*.
+
+### score_of
+
+```python
+def score_of(query: Any, document: Any) -> float
+```
+
+### handler_of
+
+```python
+def handler_of(standin: StandIn)
+```
+
+### serve
+
+```python
+def serve(standin: StandIn, host: str, port: int) -> ThreadingHTTPServer
+```
+
+The server, bound and not yet serving (`serve_forever`).
+
+### main
+
+```python
+def main(argv: Optional[list] = None) -> int
+```
+
+[Back to the index](../README.md)

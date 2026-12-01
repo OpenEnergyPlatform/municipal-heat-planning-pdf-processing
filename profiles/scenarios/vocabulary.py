@@ -38,6 +38,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Optional
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from docpipe import sources as docpipe_sources
@@ -240,7 +242,6 @@ def iiasa(record: dict) -> tuple:
     each of its regions the code its own files and its papers write ("LAM:
     REMIND-MAgPIE 3.2-4.6|Latin America and the Caribbean").
     """
-    import yaml
     families, codes = [], {}
     for entry in (record or {}).get("files") or ():
         data = yaml.safe_load(Path(entry["path"]).read_text(encoding="utf-8"))

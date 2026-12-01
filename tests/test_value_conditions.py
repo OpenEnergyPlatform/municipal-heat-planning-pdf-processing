@@ -21,6 +21,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from docpipe import shared
 from docpipe import rules
 from docpipe.extraction import engine as engine_map
 from docpipe.extraction.engine import Engine
@@ -98,7 +99,7 @@ def test_the_check_reads_it_again_marks_it_and_keeps_it():
         items=[SimpleNamespace(source=source)], document_id=7)),
         rows=[row], clone=lambda one: one)
     scope = SimpleNamespace(get=lambda name: {
-        "doc": SimpleNamespace(plan=plan, seen_of={})}.get(name))
+        "doc": SimpleNamespace(plan=plan, seen_of=shared.PerKey("seen"))}.get(name))
     with rules.overlaid(value_bounds=[{"parameter": "energy",
                                        "at_most": "500"}]):
         engine_map.Engine.check_row(fake, checking, scope, item, row,

@@ -144,9 +144,13 @@ Fields:
 - `find_reads: list = field(default_factory=list)`
 - `by_find: dict = field(default_factory=dict)`: (uri, owner) -> Read
 - `valued: dict = field(default_factory=dict)`: id(read) -> frame
-- `seen_of: dict = field(default_factory=dict)`: coordinate -> seen
+- `seen_of: shared.PerKey = field(
+        default_factory=lambda: shared.PerKey("pieces shown"),
+        compare=False, repr=False)`: coordinate -> seen; facts made once. Both are built by one thread whole, before another sees them (the questions of a document run in threads); they are no part of what makes two readings equal.
 - `started: float = field(default_factory=time.monotonic)`
-- `about: dict = field(default_factory=dict)`: facts made once
+- `about: shared.PerKey = field(
+        default_factory=lambda: shared.PerKey("facts of the document"),
+        compare=False, repr=False)`
 - `made: dict = field(default_factory=dict)`: The variables the page's steps made for the whole document (`general.put`, owner decision 2026-11-12).
 
 #### Doc.whole
@@ -224,7 +228,7 @@ Fields:
 - `ordered: set = field(default_factory=set)`
 - `chunk: object = None`
 - `located: bool = False`
-- `seen_of: Optional[dict] = None`
+- `seen_of: Optional[shared.PerKey] = None`
 - `ways: list = field(default_factory=list)`: The rules whose second way the requests of this coordinate went through (`second_ways`), noted on them.
 - `fetched: list = field(default_factory=list)`: The pieces the request at the value's own place asked to see, shown first by the search that follows it, and the pictures of figures its requests saw, each once (owner decision 2026-11-12).
 - `pictures: set = field(default_factory=set)`

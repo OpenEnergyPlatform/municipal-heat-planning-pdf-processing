@@ -57,7 +57,9 @@ import threading
 import time
 from typing import Callable, Iterable, Optional, Sequence
 
-from docpipe import rules, usage
+import httpx
+
+from docpipe import rules, shared, usage
 
 log = logging.getLogger(__name__)
 
@@ -217,12 +219,12 @@ def traced(document_id, reranker: "Reranker", probes: list, sources: list,
 
 # -- pieces and the window ------------------------------------------------------
 
-_WINDOWS: dict = {}
-_ASKED: dict = {}
-# One lookup per server and model at a time; a caller that comes while it
-# runs waits for its answer.
-_LOOKUPS: dict = {}
-_WINDOWS_LOCK = threading.Lock()
+# Windows learned whole, per (server, model); the time of the last failed
+# ask; one lookup per server and model at a time (a caller that comes while
+# it runs waits for its answer). Threads read and change all three.
+_WINDOWS = shared.PerKey("reranker windows")
+_ASKED = shared.Shared({}, "reranker window asks")
+_LOOKUPS = shared.Locks("reranker window lookups")
 
 
 def window_for(base: str, model: str, api_key: str,
@@ -238,23 +240,22 @@ def window_for(base: str, model: str, api_key: str,
     caller asks at a time; the others wait for its answer."""
     from docpipe.window import ASK_AGAIN_S
     key = (base, model)
-    with _WINDOWS_LOCK:
-        if key in _WINDOWS:
-            return _WINDOWS[key]
-        lookup = _LOOKUPS.setdefault(key, threading.Lock())
-    with lookup:
-        with _WINDOWS_LOCK:
-            if key in _WINDOWS:
-                return _WINDOWS[key]
-            asked = _ASKED.get(key)
+    known = _WINDOWS.peek(key)
+    if known is not None:
+        return known
+    with _LOOKUPS.held(key):
+        known = _WINDOWS.peek(key)
+        if known is not None:
+            return known
+        with _ASKED.changing() as asked_at:
+            asked = asked_at.get(key)
             if asked is not None \
                     and time.monotonic() - asked < ASK_AGAIN_S:
                 return None
-            _ASKED[key] = time.monotonic()
+            asked_at[key] = time.monotonic()
         made = _learn_window(base, model, api_key, post)
         if made is not None:
-            with _WINDOWS_LOCK:
-                _WINDOWS[key] = made
+            _WINDOWS.put(key, made)
         return made
 
 
@@ -454,7 +455,6 @@ class Reranker:
     def post(self, body: dict) -> dict:
         if self._post is not None:
             return self._post(body)
-        import httpx
         response = httpx.post(
             self.base_url + "/rerank", json=body,
             headers={"Authorization": f"Bearer {self.api_key}"},

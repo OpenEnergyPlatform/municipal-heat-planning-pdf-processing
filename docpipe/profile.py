@@ -24,8 +24,8 @@ Author: Felix Vossel
 from __future__ import annotations
 
 import argparse
-import functools
 import importlib
+import importlib.util
 import logging
 import os
 import sys
@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional, Sequence
 
-from . import settings
+from . import settings, shared
 
 log = logging.getLogger(__name__)
 
@@ -46,14 +46,6 @@ ENV_VAR = "DOCPIPE_PROFILE"
 PATH_ENV = "DOCPIPE_PROFILE_PATH"
 ENTRY_POINTS = "docpipe.profiles"
 MARKER = "profile.py"           # the file that makes a directory a profile
-
-
-@functools.lru_cache(maxsize=None)
-def _registered() -> tuple:
-    """The directories installed packages register profiles in. Read once:
-    which packages are installed does not change under a running process,
-    and asking every one of them costs more than a profile lookup may."""
-    return tuple(_scan_registered())
 
 
 def _scan_registered() -> list:
@@ -78,8 +70,19 @@ def _scan_registered() -> list:
     return out
 
 
+# The directories installed packages register profiles in. Read once, whole
+# before any thread sees it (`shared`): which packages are installed does not
+# change under a running process, and asking every one of them costs more
+# than a profile lookup may.
+_registered = shared.Once(lambda: tuple(_scan_registered()),
+                          "the directories installed packages register "
+                          "profiles in")
+
 # What the search path was last bound for; see `_bind_search_path`.
 _BOUND: Optional[tuple] = None
+# One thread at a time binds the search path: threads change `sys.modules`
+# and the path of the package `profiles` (`shared`).
+_BINDING = shared.Locks("the search path of the profiles")
 
 
 def search_path() -> list:
@@ -88,7 +91,7 @@ def search_path() -> list:
              for text in (os.environ.get(PATH_ENV) or "").split(os.pathsep)
              if text.strip()]
     candidates = [*named, settings.project_dir() / PROFILES_PACKAGE,
-                  *_registered(), ROOT / PROFILES_PACKAGE, BUILTIN]
+                  *_registered.get(), ROOT / PROFILES_PACKAGE, BUILTIN]
     out: list = []
     for folder in candidates:
         try:
@@ -118,6 +121,12 @@ def _bind_search_path() -> None:
     the package `profiles` is given the whole search path to look in, and is
     made up where no such package can be imported at all.
     """
+    with _BINDING.held("profiles"):
+        _bind_held()
+
+
+def _bind_held() -> None:
+    """`_bind_search_path`, with the lock held."""
     global _BOUND
     here = settings.project_dir()
     key = (os.environ.get(PATH_ENV), str(here),
@@ -382,7 +391,9 @@ def active_profile() -> Optional[Profile]:
     return load_profile()
 
 
-_values: dict = {}
+# The facts read from profiles, once per profile and name, whole before any
+# thread sees them (`shared`).
+_values = shared.PerKey("the facts read from profiles")
 
 
 def profile_value(module: str, attr: str):
@@ -397,9 +408,7 @@ def profile_value(module: str, attr: str):
     if profile is None:
         raise LookupError(f"{module}.{attr} needs a profile; set ${ENV_VAR}")
     key = (profile.name, module, attr)
-    if key not in _values:
-        _values[key] = profile.require(module, attr)
-    return _values[key]
+    return _values.get(key, lambda: profile.require(module, attr))
 
 
 def program(module: str) -> str:

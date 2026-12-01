@@ -31,6 +31,9 @@ import os
 import threading
 from typing import Optional
 
+import httpx
+import openai
+
 from . import cassette, governor
 from .base import Endpoint, ProviderError, ProviderTimeout
 
@@ -51,8 +54,9 @@ ROLES = {
 # Keys that are placeholders for "the server checks none".
 NO_KEY = ("", "EMPTY")
 # The libraries a client is built from, imported whole before one is built,
-# and the lock under which one client is built at a time. The stages build
-# their clients in the threads of their documents, and a client library that
+# and the lock under which one client is built at a time. httpx and openai
+# are also imported at the top of this module. The stages build their
+# clients in the threads of their documents, and a client library that
 # looks at a module another thread is still importing finds it half made.
 BUILT_FROM = ("httpx",)
 _BUILDING = threading.Lock()
@@ -235,7 +239,6 @@ def _client(role: str, kwargs: dict):
             importlib.import_module(library)
         name = provider(role)
         if name == OPENAI_COMPATIBLE:
-            import openai
             return openai.OpenAI(**kwargs)
         where = endpoint(role, base_url=kwargs.get("base_url"),
                          api_key=kwargs.get("api_key"),
@@ -263,29 +266,15 @@ def timed_out(exc: BaseException) -> bool:
     """A request that got no answer within its time, whatever sent it."""
     if isinstance(exc, ProviderTimeout):
         return True
-    try:
-        import openai
-    except ImportError:                     # pragma: no cover - a core package
-        return False
     return isinstance(exc, openai.APITimeoutError)
 
 
 def _broken_off() -> tuple:
     """The errors of the clients requests are sent with that say the
     connection could not be made, broke off, or timed out: no reply came."""
-    found: list = [ConnectionError, TimeoutError]
-    try:
-        import openai
-        found.append(openai.APIConnectionError)
-    except ImportError:                     # pragma: no cover - a core package
-        pass
-    try:
-        import httpx
-        found += [httpx.TimeoutException, httpx.NetworkError,
-                  httpx.RemoteProtocolError, httpx.ProxyError]
-    except ImportError:                     # pragma: no cover - a core package
-        pass
-    return tuple(found)
+    return (ConnectionError, TimeoutError, openai.APIConnectionError,
+            httpx.TimeoutException, httpx.NetworkError,
+            httpx.RemoteProtocolError, httpx.ProxyError)
 
 
 def no_reply(exc: BaseException) -> bool:

@@ -24,7 +24,7 @@ import logging
 import threading
 from typing import Optional
 
-from docpipe import rules
+from docpipe import rules, shared
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +36,35 @@ log = logging.getLogger(__name__)
 MUPDF_LOCK = threading.Lock()
 
 
-_MISSING: Optional[str] = None
+# Both are imported with this module (`shared`, rule 5); without either
+# the quote location is off, said once (`_have_deps`).
+_NOT_IMPORTED: list = []
+try:
+    import fitz
+except ImportError as _exc:                  # pragma: no cover - installed
+    fitz = None
+    _NOT_IMPORTED.append(str(_exc))
+try:
+    from rapidfuzz import fuzz
+except ImportError as _exc:                  # pragma: no cover - installed
+    fuzz = None
+    _NOT_IMPORTED.append(str(_exc))
+
+
+def _check_deps() -> str:
+    """"" where PyMuPDF and rapidfuzz are both importable, else why not;
+    said out loud here, so once."""
+    missing = "; ".join(_NOT_IMPORTED)
+    if missing:
+        log.error("quote location is OFF for this whole run: %s. Every value "
+                  "will be recorded without the rectangles that show where it "
+                  "came from. pip install rapidfuzz pymupdf", missing)
+    return missing
+
+
+# What the check found: built once, so that two first callers neither both
+# import nor both say it.
+_MISSING = shared.Once(_check_deps, "quote location dependencies")
 
 
 def _have_deps() -> bool:
@@ -49,20 +77,7 @@ def _have_deps() -> bool:
     extracted value came out with no rectangles and a not_located flag — a
     whole evidence chain missing, without one line of log.
     """
-    global _MISSING
-    if _MISSING is not None:
-        return _MISSING == ""
-    try:
-        import fitz            # noqa: F401
-        from rapidfuzz import fuzz    # noqa: F401
-    except ImportError as exc:
-        _MISSING = str(exc)
-        log.error("quote location is OFF for this whole run: %s. Every value "
-                  "will be recorded without the rectangles that show where it "
-                  "came from. pip install rapidfuzz pymupdf", exc)
-        return False
-    _MISSING = ""
-    return True
+    return _MISSING.get() == ""
 
 
 def quote_rects(pdf_path, page_number: int, quote: str,
@@ -94,7 +109,6 @@ def page_words(pdf_path, page_number: int) -> Optional[list]:
     """
     if not _have_deps():
         return None
-    import fitz
     with MUPDF_LOCK:
         try:
             doc = fitz.open(str(pdf_path))
@@ -122,7 +136,6 @@ def rects_from_words(words: list, quote: str,
         min_score = float(rules.get("locate_min_score"))
     if max_lines is None:
         max_lines = int(rules.get("locate_max_lines"))
-    from rapidfuzz import fuzz
     if not (quote or "").strip() or not words:
         return None
 

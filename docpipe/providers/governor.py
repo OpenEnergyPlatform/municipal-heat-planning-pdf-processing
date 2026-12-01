@@ -26,7 +26,7 @@ import threading
 import time
 from typing import Callable, Optional
 
-from docpipe import rules
+from docpipe import rules, shared
 
 log = logging.getLogger(__name__)
 
@@ -182,16 +182,13 @@ class Governed:
         return answer
 
 
-_GATES: dict = {}
-_GATES_LOCK = threading.Lock()
+# One gate per endpoint, made once for every thread (`shared`).
+_GATES = shared.PerKey("the gates of the endpoints")
 
 
 def gate_for(provider: str, base_url: Optional[str]) -> Gate:
     """The one gate of an endpoint, shared by every client made for it."""
     key = (provider, base_url or "")
-    with _GATES_LOCK:
-        if key not in _GATES:
-            _GATES[key] = Gate(provider if not base_url
-                               else f"{provider} {base_url}")
-        return _GATES[key]
+    return _GATES.get(key, lambda: Gate(provider if not base_url
+                                        else f"{provider} {base_url}"))
 

@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import jsonschema
 import pytest
 
+from docpipe import shared
 from docpipe import rules
 from docpipe.extraction import fields, runner, schema, trace
 from docpipe.extraction.addressed import Reader
@@ -25,8 +26,8 @@ from test_addressed import ENERGY, SPEC, TABLE, Model, in_order, plan_of
 def traced(tmp_path, monkeypatch):
     monkeypatch.setenv("EXTRACT_TRACE", "1")
     rules.reset()
-    monkeypatch.setattr(trace, "_root", None)
-    monkeypatch.setattr(trace, "_name_of", None)
+    monkeypatch.setattr(trace, "_where", shared.Shared(
+        (None, None), "trace folder"))
     trace.set_head(None)
     trace.open_trace(tmp_path, lambda document_id: f"plan{document_id}")
     yield tmp_path

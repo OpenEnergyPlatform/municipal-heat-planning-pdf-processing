@@ -18,6 +18,7 @@ import json
 
 import pytest
 
+from docpipe import shared
 from docpipe.extraction import (addressed, blocks, conditions, flow,
                                 flowparts, remap, runner)
 from docpipe.extraction.pipeline import Source
@@ -28,8 +29,10 @@ SETTINGS = sorted({number.env for number in flow.NUMBERS if number.env})
 
 @pytest.fixture(autouse=True)
 def the_run_s_numbers_stay(monkeypatch):
-    for name in ("NUMBERS", "TO_END", "_flow_logged"):
+    for name in ("NUMBERS", "_flow_logged"):
         monkeypatch.setattr(runner, name, getattr(runner, name))
+    monkeypatch.setattr(runner, "_TO_END", shared.Shared(
+        runner._TO_END.copy(), "read to end"))
     for name in SETTINGS:
         monkeypatch.delenv(name, raising=False)
 

@@ -31,6 +31,7 @@ import dataclasses
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+from .. import shared
 from . import variables
 
 # What an arrow carries: what the box before it gives, as the page says it.
@@ -584,11 +585,59 @@ LIBRARY = {kind: dataclasses.replace(box, inputs=IO[kind][0],
                                      outputs=IO[kind][1])
            if kind in IO else box for kind, box in LIBRARY.items()}
 
+class _Registry(dict):
+    """A table the profiles add to when the library is built (`_Library`:
+    shows, forms, targets, presets, nested presets). Each read first waits
+    for the library to be whole, so that no thread reads it while it is
+    being filled, or before the entries of the profiles are in it. The
+    thread that fills the library reads it as it is: its own reads do not
+    wait. Writes (`register`) are the library's alone."""
+
+    @staticmethod
+    def _ready() -> None:
+        try:
+            LIBRARY._load()
+        except shared.BuiltFromItself:
+            pass            # the thread that fills the library
+
+    def __getitem__(self, key):
+        self._ready()
+        return super().__getitem__(key)
+
+    def get(self, key, default=None):
+        self._ready()
+        return super().get(key, default)
+
+    def __contains__(self, key):
+        self._ready()
+        return super().__contains__(key)
+
+    def __iter__(self):
+        self._ready()
+        return super().__iter__()
+
+    def __len__(self):
+        self._ready()
+        return super().__len__()
+
+    def keys(self):
+        self._ready()
+        return super().keys()
+
+    def values(self):
+        self._ready()
+        return super().values()
+
+    def items(self):
+        self._ready()
+        return super().items()
+
+
 # The preset a question inside an answer is asked as where no step after
 # the asking question says otherwise (`engine.Engine.nested_node`), by its
 # target.
-NESTED_PRESETS = {"entry": "list", "plan_year": "plan_year_words",
-                  "name": "name", "keep_find": "about"}
+NESTED_PRESETS = _Registry({"entry": "list", "plan_year": "plan_year_words",
+                            "name": "name", "keep_find": "about"})
 
 
 def preset_of(node: Optional[dict]):
@@ -688,12 +737,15 @@ class _Library(dict):
 
     def __init__(self, *args):
         super().__init__(*args)
-        self._loaded = False
+        # Built once, whole before any thread reads it (`shared`): the
+        # stages read the library from the threads of their documents.
+        self._whole = shared.Once(self._fill, "the library of steps with "
+                                  "the boxes and presets of every profile")
 
     def _load(self) -> None:
-        if self._loaded:
-            return
-        self._loaded = True
+        self._whole.get()
+
+    def _fill(self) -> bool:
         from ..profile import available_profiles, load_profile
         for name in available_profiles():
             try:
@@ -701,10 +753,13 @@ class _Library(dict):
             except (LookupError, TypeError, ValueError):
                 continue
             for b in profile.own("blocks", "BOXES") or ():
-                if b.type in self and self[b.type].profile != name:
+                # dict's own reads: the library's own ones wait for it to
+                # be whole, and it is being made whole here.
+                held = dict.get(self, b.type)
+                if held is not None and held.profile != name:
                     raise ValueError(f"profile {name!r} has a box "
                                      f"{b.type!r}, which "
-                                     f"{self[b.type].profile or 'the core'}"
+                                     f"{held.profile or 'the core'}"
                                      f" has already")
                 dict.__setitem__(self, b.type,
                                  dataclasses.replace(b, profile=name))
@@ -723,6 +778,7 @@ class _Library(dict):
             for target, preset_name in (profile.own(
                     "blocks", "NESTED_PRESETS") or {}).items():
                 NESTED_PRESETS.setdefault(target, preset_name)
+        return True
 
     def __getitem__(self, key):
         self._load()

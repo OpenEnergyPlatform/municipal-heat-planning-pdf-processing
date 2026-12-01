@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import Callable, Optional
 
-from docpipe import reading, rules
+from docpipe import reading, rules, shared
 from docpipe.artifacts import document_dirs, refuse_same_names
 from docpipe.llm_preflight import PreflightError
 from docpipe.profile import add_profile_argument, program, resolve_profile
@@ -453,11 +453,13 @@ def summarise(holes: list) -> str:
 def _once(check: Callable[[], None]) -> Callable[[], None]:
     """*check*, run by the first call only. One that raised is not run again
     either: its error ends the run."""
-    done: list = []
+    done = shared.Shared([], "first call")     # threads may call it
 
     def first_call_only() -> None:
-        if not done:
-            done.append(True)
+        with done.changing() as calls:
+            first = not calls
+            calls.append(True)
+        if first:
             check()
     return first_call_only
 

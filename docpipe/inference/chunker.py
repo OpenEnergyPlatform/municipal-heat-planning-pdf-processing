@@ -11,13 +11,25 @@ import threading
 from dataclasses import dataclass, field
 from typing import Optional
 
+from .. import shared
 from . import wording
 from .config import LLM_TOKENIZER_ID
 
 log = logging.getLogger(__name__)
 
-_TOKENIZER = None
-_TOKENIZER_TRIED = False
+def _load_tokenizer(tokenizer_id: str = LLM_TOKENIZER_ID):
+    try:
+        from transformers import AutoTokenizer
+        return AutoTokenizer.from_pretrained(tokenizer_id)
+    except Exception as e:
+        log.warning("Tokenizer '%s' unavailable, using char/4 heuristic: %s", tokenizer_id, e)
+        return None
+
+
+# The tokenizer (None where it cannot be loaded): built once, whole before
+# any thread sees it. A failed load is kept as None, as it was.
+_TOKENIZER = shared.Once(_load_tokenizer, "chat tokenizer")
+# A fast tokenizer raises "Already borrowed" when two threads use it.
 _TOKENIZER_LOCK = threading.Lock()
 
 
@@ -32,18 +44,7 @@ def get_tokenizer(tokenizer_id: str = LLM_TOKENIZER_ID):
     Lazily load the LLM tokenizer, cached across calls. None if it cannot be
     loaded (offline, gated repo, missing dependency) → char/4 heuristic.
     """
-    global _TOKENIZER, _TOKENIZER_TRIED
-    with _TOKENIZER_LOCK:
-        if _TOKENIZER_TRIED:
-            return _TOKENIZER
-        try:
-            from transformers import AutoTokenizer
-            _TOKENIZER = AutoTokenizer.from_pretrained(tokenizer_id)
-        except Exception as e:
-            log.warning("Tokenizer '%s' unavailable, using char/4 heuristic: %s", tokenizer_id, e)
-            _TOKENIZER = None
-        _TOKENIZER_TRIED = True
-        return _TOKENIZER
+    return _TOKENIZER.get()
 
 
 def count_tokens(text: str, tokenizer=None) -> int:

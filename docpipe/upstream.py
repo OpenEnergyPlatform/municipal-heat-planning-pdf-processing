@@ -53,6 +53,7 @@ import json
 import logging
 import os
 import tarfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -172,6 +173,14 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def _partial(target: Path) -> Path:
+    """A file name of its own to write *target* to before it is moved into
+    place, so that two threads storing one file do not write the same
+    partial file (`shared`)."""
+    return target.with_name(
+        f"{target.name}.{os.getpid()}.{threading.get_ident()}.part")
+
+
 def _store(url: str, target: Path, *, reuse: bool) -> dict:
     """Download `url` to `target` and describe the file.
 
@@ -181,7 +190,7 @@ def _store(url: str, target: Path, *, reuse: bool) -> dict:
     if not (reuse and target.is_file()):
         body = _get(url)
         target.parent.mkdir(parents=True, exist_ok=True)
-        partial = target.with_name(target.name + ".part")
+        partial = _partial(target)
         partial.write_bytes(body)
         partial.replace(target)
     return {"url": url, "path": str(target), "sha256": sha256(target),
@@ -305,7 +314,7 @@ def _repo_tree(name: str, source: dict, cache: Path) -> dict:
     for path, data in members:
         target = cache / name / "head" / ref / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        partial = target.with_name(target.name + ".part")
+        partial = _partial(target)
         partial.write_bytes(data)
         partial.replace(target)
         record = {"repo_path": path, "path": str(target),

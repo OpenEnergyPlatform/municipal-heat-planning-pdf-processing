@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import jsonschema
 import pytest
 
+from docpipe import shared
 from docpipe import rules
 from docpipe.extraction import scheduler, schema, trace
 
@@ -56,8 +57,8 @@ def request(payload, **extra):
 def traced(tmp_path, monkeypatch):
     monkeypatch.setenv("EXTRACT_TRACE", "1")
     rules.reset()
-    monkeypatch.setattr(trace, "_root", None)
-    monkeypatch.setattr(trace, "_name_of", None)
+    monkeypatch.setattr(trace, "_where", shared.Shared(
+        (None, None), "trace folder"))
     trace.open_trace(tmp_path, lambda document_id: f"plan{document_id}")
     yield tmp_path
     trace.close()

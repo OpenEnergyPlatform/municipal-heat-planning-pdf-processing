@@ -33,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from types import SimpleNamespace
 from typing import Callable, Iterator, Optional
 
-from .. import providers, rules
+from .. import providers, rules, shared
 from ..extraction import scheduler
 from ..extraction.scheduler import Ticket, Withdrawn  # noqa: F401
 from ..providers import governor
@@ -121,8 +121,9 @@ class Pool:
                                  ticket).result()
 
 
-_pool: Optional[Pool] = None
-_pool_lock = threading.Lock()
+# The pool of this process (key "pool"): built once, whole before any thread
+# sees it.
+_pool = shared.PerKey("request pool")
 
 
 def models() -> tuple:
@@ -147,18 +148,15 @@ def wide() -> bool:
 def over(client):
     """*client* behind the pool of this process, or *client* itself where
     there is one place. The first caller's client serves the process."""
-    global _pool
     if not wide():
         return client
-    with _pool_lock:
-        if _pool is None:
-            _pool = Pool(client, models(), slots())
-        return _pool
+    return _pool.get("pool", lambda: Pool(client, models(), slots()))
 
 
 def room() -> int:
     """Places free that nothing is waiting for."""
-    return _pool.queue.room() if _pool is not None else 0
+    made = _pool.peek("pool")
+    return made.queue.room() if made is not None else 0
 
 
 @contextlib.contextmanager
@@ -174,8 +172,9 @@ def turn():
         yield
     finally:
         _TURN.reset(token)
-        if _pool is not None:
-            _pool.queue.forget(key)
+        made = _pool.peek("pool")
+        if made is not None:
+            made.queue.forget(key)
 
 
 def together(thunks) -> list:
@@ -228,8 +227,8 @@ def in_order(count: int, prepare: Callable, ask: Callable) -> Iterator:
         for i in range(count):
             if i not in futures:
                 start(i, False)
-            elif tickets[i].ahead and _pool is not None:
-                _pool.queue.promote(tickets[i])
+            elif tickets[i].ahead and _pool.peek("pool") is not None:
+                _pool.peek("pool").queue.promote(tickets[i])
             while not wait([futures[i]], rules.get("chat_look_ahead_s")).done:
                 # One per look: what was just started has not taken its
                 # place yet, and `room` would count that place again.

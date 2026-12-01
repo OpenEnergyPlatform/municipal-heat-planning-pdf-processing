@@ -52,7 +52,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-from .. import rules
+from PIL import Image
+
+from .. import rules, shared
 from . import addressed, blocks, conditions, fields, general, holes, trace
 from . import flow as flow_map
 from .addressed import (Asking, Counts, Found, Plan, Read,
@@ -153,9 +155,16 @@ class Doc:
     find_reads: list = field(default_factory=list)
     by_find: dict = field(default_factory=dict)     # (uri, owner) -> Read
     valued: dict = field(default_factory=dict)      # id(read) -> frame
-    seen_of: dict = field(default_factory=dict)     # coordinate -> seen
+    # coordinate -> seen; facts made once. Both are built by one thread
+    # whole, before another sees them (the questions of a document run in
+    # threads); they are no part of what makes two readings equal.
+    seen_of: shared.PerKey = field(
+        default_factory=lambda: shared.PerKey("pieces shown"),
+        compare=False, repr=False)
     started: float = field(default_factory=time.monotonic)
-    about: dict = field(default_factory=dict)       # facts made once
+    about: shared.PerKey = field(
+        default_factory=lambda: shared.PerKey("facts of the document"),
+        compare=False, repr=False)
     # The variables the page's steps made for the whole document
     # (`general.put`, owner decision 2026-11-12).
     made: dict = field(default_factory=dict)
@@ -215,7 +224,7 @@ class CoordItem:
     ordered: set = field(default_factory=set)
     chunk: object = None
     located: bool = False
-    seen_of: Optional[dict] = None
+    seen_of: Optional[shared.PerKey] = None
     # The rules whose second way the requests of this coordinate went
     # through (`second_ways`), noted on them.
     ways: list = field(default_factory=list)
@@ -481,6 +490,11 @@ class Engine:
     def __init__(self, reader, tree: Optional[list] = None):
         self.reader = reader
         self.tree = tree if tree is not None else flow_map.tree_of(None)
+        # Both are built at first use, by one thread, whole before another
+        # thread sees them: the questions of a document run in threads.
+        self._first_of = shared.PerKey("steps of nested questions")
+        self._after_of = shared.Once(self._make_after,
+                                     "the steps after each step")
         # the boxes were held to their profile when the drawing was loaded
         said = flow_map.problems(self.tree, profile=flow_map.ANY_PROFILE)
         if said:
@@ -795,18 +809,18 @@ class Engine:
     def about_document(self, doc, plan: Plan) -> dict:
         """What the document says of itself, made once per reading: its
         language, its pages and its title."""
-        made = doc.about if doc is not None else {}
-        if "language" not in made:
+        def make() -> dict:
             texts = [source.text or "" for source in plan.sources][
                 :int(rules.get("language_sample_texts"))]
             pages = [(source.provenance or {}).get("page")
                      for source in plan.sources]
             context = self.reader.context(plan.document_id) or {}
-            made.update(
+            return dict(
                 language=language_of(texts),
                 pages=max([p for p in pages if isinstance(p, int)] or [0]),
                 title=str(context.get("name") or ""))
-        return made
+
+        return make() if doc is None else doc.about.get("facts", make)
 
     def holds(self, condition, scope: Scope) -> bool:
         if condition is None:
@@ -819,7 +833,6 @@ class Engine:
         knows of a figure."""
         def size() -> tuple:
             try:
-                from PIL import Image
                 with Image.open(source.image_path) as image:
                     return image.size
             except Exception:
@@ -1576,30 +1589,34 @@ class Engine:
         request after it."""
         item: FieldItem = scope.get("field_item")
         plan = scope.get("doc").plan
-        if item.settled.get("_kind") == "settings" \
-                or item.settled.get("_field"):
-            lines: list = list(plan.settings)
+        # Threads that settle at once change the plan's lists one after the
+        # other, so that none loses the update of another.
+        with plan.lock:
+            if item.settled.get("_kind") == "settings" \
+                    or item.settled.get("_field"):
+                lines: list = list(plan.settings)
+                for got in item.found:
+                    for line, source in got.lines:
+                        if all(line is not one for one, _ in lines):
+                            lines.append((line, source))
+                plan.settings = lines
+                return
+            year, state = item.settled["_year"], item.settled["_state"]
             for got in item.found:
-                for line, source in got.lines:
-                    if all(line is not one for one, _ in lines):
-                        lines.append((line, source))
-            plan.settings = lines
-            return
-        year, state = item.settled["_year"], item.settled["_state"]
-        for got in item.found:
-            numbers = years_in(got.words)
-            if rules.get("settled_years_taken") == "first":
-                numbers = numbers[:1]
-            for number in numbers:
-                value = int(number)
-                if any(b["state"] == state and b["year"] == value
-                       for b in plan.bases):
-                    continue
-                plan.bases.append({
-                    "state": state, "axis": year.name, "year": value,
-                    "quote": got.quote,
-                    "source": [got.source.owner_kind, got.source.owner_id],
-                    "index": len(plan.bases)})
+                numbers = years_in(got.words)
+                if rules.get("settled_years_taken") == "first":
+                    numbers = numbers[:1]
+                for number in numbers:
+                    value = int(number)
+                    if any(b["state"] == state and b["year"] == value
+                           for b in plan.bases):
+                        continue
+                    plan.bases.append({
+                        "state": state, "axis": year.name, "year": value,
+                        "quote": got.quote,
+                        "source": [got.source.owner_kind,
+                                   got.source.owner_id],
+                        "index": len(plan.bases)})
 
     def box_order(self, node: dict, scope: Scope) -> None:
         """The supply of the item: its pieces best first for its sentence,
@@ -1749,8 +1766,8 @@ class Engine:
             # The pieces shown for this coordinate in an earlier pass of a
             # round around it are not shown again.
             key = (id(coord.read), coord.row.label, coord.slot.name)
-            coord.seen, coord.ordered, coord.whole = coord.seen_of.setdefault(
-                key, (coord.seen, coord.ordered, coord.whole))
+            coord.seen, coord.ordered, coord.whole = coord.seen_of.get(
+                key, lambda: (coord.seen, coord.ordered, coord.whole))
 
     def asking_of(self, node: dict, scope: Scope, steps_after: list
                   ) -> Asking:
@@ -1817,17 +1834,14 @@ class Engine:
         what = addressed.ASKING.get()
         if what is not None and what.nested and target in what.nested:
             return what.nested[target]
-        first = self._first_of.get(target) if hasattr(self, "_first_of") \
-            else None
-        if first is None:
+
+        def build() -> dict:
             found = next((n for n, _f in flow_map.on(self.tree)
                           if blocks.target_of(n) == target), None)
-            if not hasattr(self, "_first_of"):
-                self._first_of = {}
-            self._first_of[target] = found or {
+            return found or {
                 "box": "ask", "preset": blocks.NESTED_PRESETS[target]}
-            first = self._first_of[target]
-        return first
+
+        return self._first_of.get(target, build)
 
     def own_checks(self, node: dict) -> list:
         """[(name, condition, sentence, id)] of the own checks that stand
@@ -1912,18 +1926,18 @@ class Engine:
 
     @property
     def _after(self) -> dict:
-        cached = getattr(self, "_after_cache", None)
-        if cached is None:
-            cached = {}
-            for parent, _frames in flow_map.walk(self.tree):
-                for _label, steps in flow_map.children(parent):
-                    for i, one in enumerate(steps):
-                        if isinstance(one, dict):
-                            cached[one.get("id")] = steps[i + 1:]
-            for i, one in enumerate(self.tree):
-                if isinstance(one, dict):
-                    cached[one.get("id")] = self.tree[i + 1:]
-            self._after_cache = cached
+        return self._after_of.get()
+
+    def _make_after(self) -> dict:
+        cached: dict = {}
+        for parent, _frames in flow_map.walk(self.tree):
+            for _label, steps in flow_map.children(parent):
+                for i, one in enumerate(steps):
+                    if isinstance(one, dict):
+                        cached[one.get("id")] = steps[i + 1:]
+        for i, one in enumerate(self.tree):
+            if isinstance(one, dict):
+                cached[one.get("id")] = self.tree[i + 1:]
         return cached
 
     # -- the boxes of a coordinate --------------------------------------------

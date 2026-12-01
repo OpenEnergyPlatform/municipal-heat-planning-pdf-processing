@@ -457,7 +457,7 @@ def test_a_cancel_ends_the_process_and_the_next_writing_never_starts(
     errors: list = []
     with graphpage._session():
         thread = run_in_thread(tmp_path, errors)
-        assert wait_for(lambda: graphpage._PROBING["process"] is not None)
+        assert wait_for(lambda: graphpage._PROBING.copy()["process"] is not None)
         # control: nothing but a cancel ends it
         time.sleep(0.5)
         assert thread.is_alive() and errors == []
@@ -482,7 +482,7 @@ def test_a_cancel_where_nothing_runs_does_nothing(sleeper, tmp_path,
     (out / "probe.json").write_text('{"ok": 1}', encoding="utf-8")
     with graphpage._session():
         assert graphpage._run(Named(), out, out, out, None) == {"ok": 1}
-    assert graphpage._PROBING == {"active": False, "cancel": False,
+    assert graphpage._PROBING.copy() == {"active": False, "cancel": False,
                                   "process": None}
 
 

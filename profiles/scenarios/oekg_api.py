@@ -69,6 +69,9 @@ import unicodedata
 from pathlib import Path
 from typing import Optional
 
+import yaml
+from jsonschema import Draft202012Validator
+
 from docpipe import upstream
 from docpipe.extraction.serialize import collect
 from profiles.scenarios import kg, vocabulary
@@ -423,7 +426,6 @@ class RequestSchema:
     """`ScenarioBundleCreate` of one OpenAPI description, ready to ask."""
 
     def __init__(self, openapi: dict):
-        from jsonschema import Draft202012Validator
         self.components = _json_schema(openapi["components"])
         self.validator = Draft202012Validator(
             {"$ref": f"#/components/schemas/{CREATE}",
@@ -1002,7 +1004,6 @@ def main(argv=None) -> int:
                             ("oekg_shapes", args.shapes)):
             print(upstream.summary(name, record))
 
-    import yaml
     from rdflib import Graph
     openapi = yaml.safe_load(Path(openapi_path).read_text(encoding="utf-8"))
     shapes = Graph().parse(str(shapes_path), format="turtle")

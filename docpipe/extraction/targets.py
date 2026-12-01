@@ -30,6 +30,7 @@ from typing import Callable, Optional
 
 from .. import rules
 from . import addressed, conditions, forms, shows, trace
+from .blocks import _Registry
 from .addressed import (Asking, CUT, NO_ANSWER, asked_more, joined,
                         refusals, resolve, second_ways)
 from .fields import READ, UNBACKED
@@ -773,7 +774,7 @@ def node_checked(run, doc, node) -> None:
     box_node_check(run, doc, node)
 
 
-TARGETS: dict = {target.name: target for target in (
+TARGETS: dict = _Registry({target.name: target for target in (
     Target("var", "a variable",
            "The answer as a variable of the step's name, for this item or "
            "for the whole document; checked by the own checks after the "
@@ -867,12 +868,12 @@ TARGETS: dict = {target.name: target for target in (
            "name and work.", nested=True,
            gives=("words", "find", "work", "holds", "options"),
            forms=("name",)),
-)}
+)})
 
 
 def register(target: Target) -> None:
     """A target of a profile (`profiles/<name>/blocks.py: TARGETS`)."""
-    held = TARGETS.get(target.name)
+    held = dict.get(TARGETS, target.name)   # the library fills it
     if held is not None and held.profile != target.profile:
         raise ValueError(f"profile {target.profile!r} has a target "
                          f"{target.name!r}, which {held.profile or 'the core'}"

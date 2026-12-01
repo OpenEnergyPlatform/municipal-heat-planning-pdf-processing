@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import Callable, Optional
 
 from . import addressed, fields
+from .blocks import _Registry
 from .units import letter_headings, letter_title_page
 
 
@@ -150,7 +151,7 @@ def example(req, numeric: bool = False) -> tuple:
 
 
 # name -> (what the page calls it, what it is, the shape and example)
-FORMS: dict = {
+FORMS: dict = _Registry({
     "finds": ("values with their lines", "Every value the shown lines hold: "
               "the address of its line and its words, and the number of its "
               "entry where the field has a list; an empty list where none.",
@@ -189,12 +190,14 @@ FORMS: dict = {
                    "it, and why not.", node_check),
     "example": ("a proposed example", "The values the passage holds of the "
                 "field, each with its words and its quote.", example),
-}
+})
 
 
 def register(name_: str, label: str, says: str, how: Callable) -> None:
     """A form of a profile (`profiles/<name>/blocks.py: FORMS`)."""
-    if name_ in FORMS and FORMS[name_][2] is not how:
+    # dict's own reads: the library that calls this is being filled.
+    held = dict.get(FORMS, name_)
+    if held is not None and held[2] is not how:
         raise ValueError(f"the form {name_!r} exists already")
     FORMS[name_] = (label, says, how)
 

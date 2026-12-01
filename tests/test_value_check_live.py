@@ -24,6 +24,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+from docpipe import shared
 from docpipe.extraction import engine as engine_map
 from docpipe.extraction import fields, passboxes
 from docpipe.extraction import flow as flow_map
@@ -100,7 +101,7 @@ def run(failing_rounds, *, review=REVIEW_AGREE, answer=True):
         read=SimpleNamespace(batch=SimpleNamespace(
             items=[SimpleNamespace(source=SOURCE)], document_id=1)),
         rows=[row], clone=lambda one: one)
-    scope = Scope(doc=SimpleNamespace(seen_of={}))
+    scope = Scope(doc=SimpleNamespace(seen_of=shared.PerKey("seen")))
     engine_map.Engine.check_row(fake, checking, scope, value, row,
                                 PARAMETER, {"each": "coordinate",
                                             "steps": []})

@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from rdflib import Graph, Literal, URIRef
 
+from docpipe import shared
 from docpipe import graphfile
 from docpipe.extraction import fields, gate, graph as program
 from docpipe.extraction.shapemodel import Model, SchemaError
@@ -231,7 +232,7 @@ def test_the_drawing_writes_once_and_mints_uuids_as_the_shapes_say():
 
 
 def problems_of(monkeypatch, model) -> list:
-    monkeypatch.setattr(kg, "_MODEL", [model])
+    monkeypatch.setattr(kg, "_MODEL", shared.Once(lambda: model, "shapes"))
     return [line for line in program.check(DRAWING, PROFILE)
             if "the shapes give" in line]
 

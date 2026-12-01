@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pytest
 
+from docpipe import shared
 from docpipe import providers
 from docpipe.editor import chatpage, server
 from docpipe.extraction import general
@@ -168,7 +169,8 @@ def sent(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", refuse("socket"))
     monkeypatch.setattr(socket, "create_connection", refuse("socket"))
-    monkeypatch.setattr(llm_client, "_client", None)
+    monkeypatch.setattr(llm_client, "_client", shared.Once(
+        llm_client._build_client, "chat client"))
     monkeypatch.setattr(providers, "client", refuse("model"))
     monkeypatch.setattr(rerank, "make_reranker", refuse("reranker"))
     monkeypatch.setattr(code_exec, "run_code", refuse("sandbox"))
@@ -176,8 +178,8 @@ def sent(monkeypatch):
     # The tokenizer that counts the batches is loaded as the chat loads it,
     # from the cache or the hub, and carries nothing of the plan; here it is
     # the one of a machine without it, the chat's own estimate.
-    monkeypatch.setattr(chunker, "_TOKENIZER", None)
-    monkeypatch.setattr(chunker, "_TOKENIZER_TRIED", True)
+    monkeypatch.setattr(chunker, "_TOKENIZER", shared.Once(
+        lambda: None, "chat tokenizer"))
     return taken
 
 

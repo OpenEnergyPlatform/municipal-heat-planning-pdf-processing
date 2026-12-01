@@ -37,7 +37,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -46,7 +48,7 @@ import urllib.request
 from pathlib import Path
 from typing import Optional
 
-from docpipe import graphfile, upstream
+from docpipe import graphfile, shared, upstream
 
 log = logging.getLogger(__name__)
 
@@ -56,9 +58,12 @@ FILE = "bundles.json"
 CLIENT = "docpipe"
 KINDS = ("organisation", "funder", "person")
 
-# The table of the snapshot read last in this process, with the file and the
-# time it was read from: {"key": (path, mtime), "table": {...}}.
-_READ: dict = {}
+# The table of the snapshot read last in this process, kept under the file
+# and the time it was read from: (path, mtime). Built once per key, whole
+# before any thread sees it.
+_READ = shared.PerKey("the OEKG table", kept=1)
+# The table `use` handed over: {"table": {...}} once one was given.
+_GIVEN = shared.Shared({}, "the OEKG table given")
 
 
 def setting(name: str):
@@ -263,25 +268,23 @@ def current() -> dict:
     found = snapshot()
     path = cache_path()
     key = (str(path), path.stat().st_mtime if path.is_file() else None)
-    if _READ.get("key") != key or "table" not in _READ:
-        _READ["key"] = key
-        _READ["table"] = table(found)
-    return _READ["table"]
+    return _READ.get(key, lambda: table(found))
 
 
 def use(found: Optional[dict]) -> None:
     """Read *found* as the snapshot from now on in this process, as a test
     and a probe do, or forget it (None)."""
+    built = table(found) if found is not None else None
     _READ.clear()
-    if found is not None:
-        _READ["key"] = ("given", id(found))
-        _READ["table"] = table(found)
-        _READ["given"] = True
+    with _GIVEN.changing() as given:
+        given.clear()
+        if found is not None:
+            given["table"] = built
 
 
 def given_table() -> Optional[dict]:
     """The table handed over by `use`, None where none was."""
-    return _READ.get("table") if _READ.get("given") else None
+    return _GIVEN.copy().get("table")
 
 
 def ids_of(rows: list) -> set:

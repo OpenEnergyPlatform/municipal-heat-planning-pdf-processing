@@ -15,6 +15,7 @@ import sqlite3
 from pathlib import Path
 from typing import Optional
 
+from docpipe import shared
 from docpipe.ingest.models import Source, SourceDoc
 
 from . import store
@@ -86,21 +87,22 @@ class ScenarioSource(Source):
 
     def __init__(self, index_file: Path):
         self.index_file = Path(index_file)
-        self._entries: Optional[list] = None
-        self._publication_meta: dict = {}
+        # The entries and the publication meta, built together once: whole
+        # before any thread sees either.
+        self._whole = shared.Once(self._read, "the publication index")
 
-    def _load(self) -> list:
-        if self._entries is not None:
-            return self._entries
+    def _read(self):
         entries = json.loads(self.index_file.read_text(encoding="utf-8"))
-        self._entries = [e for e in entries if has_local_pdf(e)]
-        skipped = len(entries) - len(self._entries)
+        kept = [e for e in entries if has_local_pdf(e)]
+        skipped = len(entries) - len(kept)
         if skipped:
             log.info("%d of %d index entries have no local PDF — skipped.",
                      skipped, len(entries))
         folder = self.index_file.parent
-        self._publication_meta = _optional_json(folder / PUBLICATION_META_FILE, {})
-        return self._entries
+        return kept, _optional_json(folder / PUBLICATION_META_FILE, {})
+
+    def _load(self) -> list:
+        return self._whole.get()[0]
 
     def __len__(self) -> int:
         return len(self._load())
@@ -110,8 +112,7 @@ class ScenarioSource(Source):
             yield self.document_for(entry)
 
     def document_for(self, entry: dict) -> SourceDoc:
-        self._load()
-        meta = extract_meta(entry, self._publication_meta)
+        meta = extract_meta(entry, self._whole.get()[1])
         external_id = external_id_for(entry)
         return SourceDoc(
             external_id=external_id,

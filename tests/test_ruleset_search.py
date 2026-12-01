@@ -38,6 +38,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from docpipe import shared
 from docpipe import rules
 from docpipe.extraction.pipeline import DocumentReport
 from docpipe.extraction.spec import load as load_spec
@@ -391,9 +392,9 @@ def test_a_quote_is_placed_by_the_score_and_the_lines_of_the_rules(
     fuzz = types.SimpleNamespace(partial_ratio_alignment=lambda quote, text:
                                  SimpleNamespace(score=80, dest_start=0,
                                                  dest_end=len(text)))
-    monkeypatch.setitem(sys.modules, "rapidfuzz",
-                        types.SimpleNamespace(fuzz=fuzz))
-    monkeypatch.setattr(pdf_locate, "_MISSING", "")
+    monkeypatch.setattr(pdf_locate, "fuzz", fuzz)
+    monkeypatch.setattr(pdf_locate, "_MISSING", shared.Once(
+        lambda: "", "quote location dependencies"))
     assert len(pdf_locate.rects_from_words(WORDS, "a quote")) == 2
     with at("write", locate_min_score=81):
         assert pdf_locate.rects_from_words(WORDS, "a quote") is None

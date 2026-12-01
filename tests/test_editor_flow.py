@@ -21,6 +21,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from docpipe import shared
 from docpipe import rules
 from docpipe.editor import flow as flow_view
 from docpipe.editor import measured, requests, server
@@ -592,8 +593,8 @@ def harvest(tmp_path, monkeypatch):
     folder = tmp_path / "harvest"
     monkeypatch.setenv("EXTRACT_TRACE", "1")
     rules.reset()
-    monkeypatch.setattr(trace, "_root", None)
-    monkeypatch.setattr(trace, "_name_of", None)
+    monkeypatch.setattr(trace, "_where", shared.Shared(
+        (None, None), "trace folder"))
     trace.open_trace(folder, lambda document_id: f"doc{document_id}")
 
     def ask(kind: str, payload: dict, answer: str, **notes) -> None:
