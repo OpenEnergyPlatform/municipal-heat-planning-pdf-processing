@@ -57,9 +57,7 @@ import threading
 import time
 from typing import Callable, Iterable, Optional, Sequence
 
-import httpx
-
-from docpipe import rules, shared, usage
+from docpipe import httpclient, rules, shared, usage
 
 log = logging.getLogger(__name__)
 
@@ -403,7 +401,8 @@ class Reranker:
     order and the rest after it.
 
     *post(body)* sends one /rerank request and returns its JSON answer
-    (httpx against the server of the rule `rerank_base_url` by default).
+    (`docpipe.httpclient` against the server of the rule `rerank_base_url`
+    by default).
     *image_of(source)* is the picture part a request about *source* carries,
     or None. Scores are kept per document, model, sentence and passage, so a
     search asked again with the same sentence and fewer passages left scores
@@ -455,7 +454,7 @@ class Reranker:
     def post(self, body: dict) -> dict:
         if self._post is not None:
             return self._post(body)
-        response = httpx.post(
+        response = httpclient.post(
             self.base_url + "/rerank", json=body,
             headers={"Authorization": f"Bearer {self.api_key}"},
             # No time limit (owner decision 2026-11-13): a request given up

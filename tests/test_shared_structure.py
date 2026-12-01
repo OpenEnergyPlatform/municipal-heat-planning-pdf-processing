@@ -18,6 +18,12 @@ own way. So the code is read, and three ways of doing it are refused:
    `except` takes the ImportError: that is the check whether an optional
    library is there at all, and what to do without it.
 
+4. A request sent with `httpx.post`, `httpx.get` or another function of the
+   module httpx itself: it builds a client of its own for one request, about
+   0.3 s of CPU each (2026-12-01: the embedding step spent 31 of 38 s so).
+   A request goes through the one client of `docpipe.httpclient`, or through
+   a client its module builds once.
+
 A place that must stay as it is goes on a list below, with its reason, in
 the open. Each rule has a case built to break it.
 """
@@ -210,6 +216,37 @@ def test_no_function_imports_a_library_a_thread_could_import_first():
              for fn, library, line in library_imports(tree)
              if library not in LIBRARIES_IN_FUNCTIONS]
     assert found == [], "\n".join(found)
+
+
+HTTPX_SENDS = ("post", "get", "put", "patch", "delete", "head", "options",
+               "request", "stream")
+
+
+def client_per_request(tree):
+    """(function, call, line) of each request sent with a function of the
+    module httpx itself, which builds a client for that one request."""
+    for fn in functions(tree):
+        for node in ast.walk(fn):
+            if isinstance(node, ast.Call) \
+                    and isinstance(node.func, ast.Attribute) \
+                    and isinstance(node.func.value, ast.Name) \
+                    and node.func.value.id == "httpx" \
+                    and node.func.attr in HTTPX_SENDS:
+                yield fn.name, f"httpx.{node.func.attr}", node.lineno
+
+
+def test_no_request_builds_a_client_of_its_own():
+    found = [f"{path}:{line}: {fn} sends with {call}"
+             for path, tree in sources()
+             for fn, call, line in client_per_request(tree)]
+    assert found == [], "\n".join(found)
+
+
+def test_the_request_with_a_client_of_its_own_is_found_where_it_is_written():
+    tree = ast.parse("def ask(url):\n"
+                     "    client.post(url)\n"
+                     "    return httpx.post(url, json={})\n")
+    assert list(client_per_request(tree)) == [("ask", "httpx.post", 3)]
 
 
 def test_each_library_let_through_is_still_imported_in_a_function():

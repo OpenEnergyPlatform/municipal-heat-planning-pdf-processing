@@ -721,6 +721,15 @@ once), `PerKey` (one thing per key, bounded), `Locks` (one lock per key) and
 that builds something on first use, keeps a memo per key or changes state
 from threads keeps it in one of them at module level.
 
+`httpclient.py` holds the one HTTP client of a process for the servers a
+stage asks beside its chat client: the embedder, the reranker and the
+tokenizer of a served model. It is built once and kept. A request sent with
+`httpx.post` builds a client of its own, about 0.3 s of CPU each, and the
+embedding step sent one per entry: 223 entries took 38 s against the
+stand-in, 31 of them in building clients, and take 7 s through the one
+client. `tests/test_shared_structure.py` refuses a request sent with a
+function of the module httpx itself.
+
 `standin.py` stands in for the model servers (above), so that every step of a
 job can run once on the CPU before the job gets a card;
 `tests/test_standin.py` holds it to what the servers answer.

@@ -969,7 +969,14 @@ class EmbeddingWriter:
     def __exit__(self, *exc) -> None:
         self.close()
 
+    def commit(self) -> None:
+        """Write what `write` added to disk: once per batch, whatever the
+        number of documents it holds (a commit per document of a batch was
+        up to twenty commits, each a sync of the file, per batch)."""
+        self._conn.commit()
+
     def close(self) -> None:
+        self._conn.commit()
         self._conn.close()
 
     def _document_id(self, pdf_name: str) -> Optional[int]:
@@ -1081,8 +1088,6 @@ class EmbeddingWriter:
                 pdf_name, len(unresolved), len(records),
                 ", ".join(f"{k}={n}" for k, n in sorted(kinds.items())),
             )
-
-        self._conn.commit()
 
 
 def write_embedding_ids_batch(

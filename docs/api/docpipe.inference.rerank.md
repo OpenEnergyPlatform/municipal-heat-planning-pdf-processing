@@ -121,7 +121,8 @@ order(probes, sources) -> the sources, the pool in the reranker's
 order and the rest after it.
 
 *post(body)* sends one /rerank request and returns its JSON answer
-(httpx against the server of the rule `rerank_base_url` by default).
+(`docpipe.httpclient` against the server of the rule `rerank_base_url`
+by default).
 *image_of(source)* is the picture part a request about *source* carries,
 or None. Scores are kept per document, model, sentence and passage, so a
 search asked again with the same sentence and fewer passages left scores

@@ -36,6 +36,16 @@ read once per document and kept.
 def __init__(self, db_path: Path)
 ```
 
+#### EmbeddingWriter.commit
+
+```python
+def commit(self) -> None
+```
+
+Write what `write` added to disk: once per batch, whatever the
+number of documents it holds (a commit per document of a batch was
+up to twenty commits, each a sync of the file, per batch).
+
 #### EmbeddingWriter.close
 
 ```python
