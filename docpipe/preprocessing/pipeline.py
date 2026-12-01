@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import Callable, Optional
 
-from docpipe import reading, rules, shared
+from docpipe import outcome, reading, rules, shared
 from docpipe.artifacts import document_dirs, refuse_same_names
 from docpipe.llm_preflight import PreflightError
 from docpipe.profile import add_profile_argument, program, resolve_profile
@@ -542,6 +542,15 @@ def run(
         raise ValueError(f"Input is neither a PDF nor a folder: {input_path}")
 
 
+def outcomes_of(input_path, done) -> dict:
+    """{PDF: whether it came through} of a run over *input_path*: of a
+    folder, each PDF of the index `run_folder` returns (None where it
+    failed); of one PDF, that PDF (`run_single`'s None where it failed)."""
+    if Path(input_path).is_dir():
+        return {key: result is not None for key, result in (done or {}).items()}
+    return {str(input_path): done is not None}
+
+
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
@@ -638,7 +647,7 @@ def main() -> None:
     try:
         if asks_model:
             reading.phrases()
-        run(
+        done = run(
             input_path=args.input,
             output_dir=args.output,
             force_reextract=args.force_reextract,
@@ -656,8 +665,12 @@ def main() -> None:
         # exit code; it is said once, in pages and documents.
         if holes:
             log.warning("%s", summarise(holes))
+        # A run in which every PDF failed ends with an error (`outcome`); a
+        # rebuild of Stage 3 names no PDF.
+        if not args.rebuild_stage3:
+            outcome.check("stages 1-3", outcomes_of(args.input, done))
         sys.exit(0)
-    except (ValueError, PreflightError) as e:
+    except (ValueError, PreflightError, outcome.EveryDocumentFailed) as e:
         log.error(str(e))
         sys.exit(1)
 

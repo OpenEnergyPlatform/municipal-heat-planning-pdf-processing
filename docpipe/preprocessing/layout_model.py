@@ -195,11 +195,15 @@ def _to_float32(outputs):
     return outputs
 
 
-def model_inputs(processor, images: list):
-    """The model's input tensors for *images*, resized and normalized on the
-    CPU. Built ahead of the batch in the prefetch thread, so the main thread
-    does not wait for it: 0.018 s a page on 8 cores."""
-    return processor(images=images, return_tensors="pt")
+def model_inputs(processor, images: list, device: str = "cpu"):
+    """The model's input tensors for *images*, resized and normalized on
+    *device*, the model's. Built ahead of the batch in the prefetch thread.
+    On the CPU a batch of 12 pages took 0.4 s, on a par with the model's
+    own batch; on the card the resize and the normalization take a small
+    part of that, and the boxes may move by a rounding of the resize (owner
+    decision 2026-12-01, taken without a comparison). Only the pages'
+    pixels cross to the card, once."""
+    return processor(images=images, return_tensors="pt", device=device)
 
 
 def _reading_order(order_logits: torch.Tensor) -> torch.Tensor:
@@ -263,7 +267,7 @@ def infer_batch(
     stopped them.
     """
     if inputs is None:
-        inputs = model_inputs(processor, images)
+        inputs = model_inputs(processor, images, device)
     elif isinstance(inputs, BaseException):
         raise inputs
     inputs = {k: v.to(device) for k, v in inputs.items()}

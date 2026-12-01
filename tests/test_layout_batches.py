@@ -2,9 +2,10 @@
 model and reads its pages. Its detections are those of the processor's
 post-processing, the same scores, labels and boxes in the same order, AND
 only of queries scoring at least the threshold. The model's inputs are built
-ahead of the batch, AND a batch whose inputs could not be built fails like a
-batch the model could not run. Every crop of every page is written, by a
-thread, AND a crop that cannot be written is not counted as written."""
+ahead of the batch, on the model's device (owner decision 2026-12-01: on the
+card), AND a batch whose inputs could not be built fails like a batch the
+model could not run. Every crop of every page is written, by a thread, AND a
+crop that cannot be written is not counted as written."""
 import threading
 from types import SimpleNamespace
 
@@ -60,22 +61,23 @@ def plan(tmp_path, pages=14):
     return path
 
 
-def run(tmp_path, monkeypatch, processor, process):
+def run(tmp_path, monkeypatch, processor, process, device="cpu"):
     monkeypatch.setattr(layout_blocks, "process_page", process)
     monkeypatch.setattr(layout, "LAYOUT_RENDER_PROCS", 0)   # renders in this process
     pages, fitz_pages, doc, _ = extract_all_pages(plan(tmp_path))
     try:
         return layout.detect_layout_all_pages(
-            pages, fitz_pages, tmp_path / "out", (processor, None, "cpu"))
+            pages, fitz_pages, tmp_path / "out", (processor, None, device))
     finally:
         doc.close()
 
 
 def test_every_crop_is_written_and_an_unwritable_one_is_not(tmp_path, monkeypatch):
-    built = []
+    built, devices = [], set()
 
-    def processor(images, return_tensors):
+    def processor(images, return_tensors, device):
         built.append(len(images))
+        devices.add(device)
         return {"pixel_values": torch.zeros(len(images), 1)}
 
     def infer(images, processor, model, device, inputs=None):
@@ -103,8 +105,11 @@ def test_every_crop_is_written_and_an_unwritable_one_is_not(tmp_path, monkeypatc
         return written[job.block_id]
 
     monkeypatch.setattr(crops, "write_crop", write)
-    run(tmp_path, monkeypatch, processor, process)
+    # A device of the model's, whatever it is called: the inputs are built
+    # there, not on the CPU (the processor took no device before).
+    run(tmp_path, monkeypatch, processor, process, device="cuda:7")
     assert built == [12, 2]
+    assert devices == {"cuda:7"}
     assert written == {f"p{n}": n != 7 for n in range(1, 15)}
     assert threads == {"stage2-crops"}
     for n, job in jobs.items():
@@ -115,7 +120,7 @@ def test_every_crop_is_written_and_an_unwritable_one_is_not(tmp_path, monkeypatc
 
 
 def test_a_batch_whose_inputs_could_not_be_built_fails(tmp_path, monkeypatch):
-    def processor(images, return_tensors):
+    def processor(images, return_tensors, device):
         raise RuntimeError("no inputs")
 
     def model(**inputs):
@@ -131,3 +136,35 @@ def test_a_batch_whose_inputs_could_not_be_built_fails(tmp_path, monkeypatch):
                 pages, fitz_pages, tmp_path / "out", (processor, model, "cpu"))
     finally:
         doc.close()
+
+
+def test_the_inputs_are_built_on_the_models_device_where_built_late():
+    """A batch whose inputs were not built ahead builds them in `infer_batch`
+    on the model's device too."""
+    devices = []
+
+    def processor(images, return_tensors, device):
+        devices.append(device)
+        return {"pixel_values": torch.zeros(len(images), 3, 4, 4)}
+
+    def model(**inputs):
+        raise RuntimeError("stop after the inputs")
+    with pytest.raises(RuntimeError, match="stop after the inputs"):
+        layout_model.infer_batch([object(), object()], processor, model, "cpu")
+    assert devices == ["cpu"]
+
+
+def test_the_processor_of_the_model_takes_a_device():
+    """The processor PP-DocLayoutV3 loads is the fast one, which resizes and
+    normalizes on the device it is given; on the CPU it gives what it gave
+    without one."""
+    from PIL import Image
+    module = pytest.importorskip(
+        "transformers.models.pp_doclayout_v3.image_processing_pp_doclayout_v3_fast")
+    processor = module.PPDocLayoutV3ImageProcessorFast()
+    images = [Image.new("RGB", (124, 175), (200, 180, 160)),
+              Image.new("RGB", (175, 124), (10, 20, 30))]
+    there = layout_model.model_inputs(processor, images, "cpu")
+    plain = processor(images=images, return_tensors="pt")
+    assert there["pixel_values"].device.type == "cpu"
+    assert all(torch.equal(there[k], plain[k]) for k in plain)

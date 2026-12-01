@@ -384,7 +384,7 @@ Running `--force` across the db and embed steps together needs one detail
 the two steps cannot each see on their own: a document's old FAISS ids
 have to be read off before the db step's forced delete removes its
 `Embeddings` rows, or the embed step has nothing left naming which vectors
-to evict from the index (`docpipe/chunking/pipeline.py:180` to `181`).
+to evict from the index (`docpipe/chunking/pipeline.py:224` to `229`).
 
 ## The extraction stamp
 

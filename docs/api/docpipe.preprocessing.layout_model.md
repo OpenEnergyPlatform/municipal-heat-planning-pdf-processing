@@ -61,12 +61,16 @@ True if the two [x0, y0, x1, y1] boxes overlap (touching edges excluded).
 ### model_inputs
 
 ```python
-def model_inputs(processor, images: list)
+def model_inputs(processor, images: list, device: str = "cpu")
 ```
 
-The model's input tensors for *images*, resized and normalized on the
-CPU. Built ahead of the batch in the prefetch thread, so the main thread
-does not wait for it: 0.018 s a page on 8 cores.
+The model's input tensors for *images*, resized and normalized on
+*device*, the model's. Built ahead of the batch in the prefetch thread.
+On the CPU a batch of 12 pages took 0.4 s, on a par with the model's
+own batch; on the card the resize and the normalization take a small
+part of that, and the boxes may move by a rounding of the resize (owner
+decision 2026-12-01, taken without a comparison). Only the pages'
+pixels cross to the card, once.
 
 ### kept_detections
 

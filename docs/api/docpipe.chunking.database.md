@@ -211,13 +211,16 @@ def update_database(
     root_dir: Path,
     *,
     force: bool = False,
-) -> None
+) -> dict
 ```
 
 Read merged output.json for each PDF and insert its sections, page
 provenance, tables and images into the database.
 
 Documents must already exist in the DB (created by fileprocessing).
+Returns {document: whether it is in the database now}: False for a
+document the database has no row for, whose content is not written
+(`outcome.check`).
 
 ### enrich_bbox
 
