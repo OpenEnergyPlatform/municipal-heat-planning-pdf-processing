@@ -63,6 +63,25 @@ is asked again from the start.
 def client(self)
 ```
 
+#### ApiEmbedder.one_by_one
+
+```python
+@property
+def one_by_one(self) -> bool
+```
+
+Whether each item is a request of its own (the messages form), so
+that a stream of items keeps the server's places open (`one`).
+
+#### ApiEmbedder.one
+
+```python
+def one(self, item: dict) -> list
+```
+
+The unit vector of one item, a request of its own (the messages
+form); raises what its request raised.
+
 #### ApiEmbedder.embed_each
 
 ```python

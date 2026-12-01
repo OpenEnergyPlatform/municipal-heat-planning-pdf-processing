@@ -157,16 +157,20 @@ def stage_fits(role: str, base_url: str, model: str, api_key: str = "", *,
     def frame_of(skeleton: list) -> int:
         # A frame the server counted is kept; one it did not count is 0 (the
         # texts' bytes bound the request, as `context.window_fits` does) and
-        # asked again after `windows.ASK_AGAIN_S`.
+        # asked again after `windows.ASK_AGAIN_S`. One thread asks for a
+        # frame, the others asking meanwhile wait for its answer: looked up
+        # and then filled, the threads of a stage that asked at once all
+        # asked the server.
         shape = json.dumps(skeleton, sort_keys=True)
-        known = frames.peek(shape)
-        if known is not None and (known[0] is not None or
-                                  time.monotonic() - known[1]
-                                  < windows.ASK_AGAIN_S):
-            return known[0] or 0
-        made = windows.server_frame(base_url, model, skeleton, api_key,
-                                   add_generation_prompt=True)
-        frames.put(shape, (made, time.monotonic()))
+
+        def asked() -> tuple:
+            return (windows.server_frame(base_url, model, skeleton, api_key,
+                                         add_generation_prompt=True),
+                    time.monotonic())
+        made, at = frames.get(shape, asked)
+        if made is None and time.monotonic() - at >= windows.ASK_AGAIN_S:
+            frames.forget(shape)
+            made, at = frames.get(shape, asked)
         return made or 0
 
     def fits(messages: Sequence, reply: int) -> bool:

@@ -41,6 +41,7 @@ from typing import Iterable, Optional, Sequence
 
 import numpy as np
 
+from .. import inflight
 from ..embedding import config as embedding_config
 from ..store.schema import readonly_uri
 
@@ -209,9 +210,22 @@ def build(harvest_dir, lines: Iterable[str], *, embedder=None,
             from ..embedding import get_embedder
             embedder = get_embedder()
         said = time.monotonic()
-        for start in range(0, len(todo), batch):
-            part = todo[start:start + batch]
-            vectors = embedder.embed([{"text": line} for line in part])
+        # Where the embedder sends each line as a request of its own, the
+        # lines go out as one stream (`inflight.batches`): the next are out
+        # while a batch is written, not after the slowest line of the batch
+        # before. A line that was not embedded fails the build, as before.
+        one = ((lambda line: embedder.one({"text": line}))
+               if getattr(embedder, "one_by_one", False) else None)
+        for start, part, vectors in inflight.batches(
+                todo, batch, one=one, name="values",
+                whole=lambda part: embedder.embed(
+                    [{"text": line} for line in part])):
+            if isinstance(vectors, BaseException):
+                raise vectors
+            failed = next((vector for vector in vectors
+                           if isinstance(vector, BaseException)), None)
+            if failed is not None:
+                raise failed
             index.executemany(
                 'INSERT OR REPLACE INTO "vectors" VALUES (?, ?)',
                 [(_key(line), np.asarray(vector, dtype=_FLOAT).tobytes())

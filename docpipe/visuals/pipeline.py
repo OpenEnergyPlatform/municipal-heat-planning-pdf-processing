@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Optional
 
-from docpipe import prompts, reading, usage
+from docpipe import inflight, prompts, reading, usage
 from docpipe.artifacts import VISUALS_VERSION, document_dirs
 from docpipe.profile import add_profile_argument, program, require_profile
 
@@ -48,9 +48,16 @@ from .process import process_table, process_figure
 
 log = logging.getLogger(__name__)
 
-# Documents (PDF output dirs) enriched concurrently.
-# Total in-flight requests ≈ DOC_PARALLEL × VLM_NUM_PARALLEL.
-DOC_PARALLEL = int(os.environ.get("DOC_PARALLEL", "8"))
+# Documents (PDF output dirs) enriched concurrently. Their requests share
+# DOC_PARALLEL × VLM_NUM_PARALLEL places (`places`): a document may use every
+# place the others leave, so the last documents of a run are not held to
+# their own share.
+DOC_PARALLEL = inflight.DOC_PARALLEL
+
+
+def places() -> inflight.Places:
+    """The places of the vision model's requests in this process."""
+    return inflight.places("vlm", VLM_NUM_PARALLEL, DOC_PARALLEL)
 
 
 # ---------------------------------------------------------------------------
@@ -274,7 +281,10 @@ def run_single(
         dump_json_atomic(enriched, out_path)
         return enriched
 
-    client = create_client(base_url=base_url)
+    # Every request of every document of the run holds one of the role's
+    # places while it is out.
+    shared_places = places()
+    client = inflight.placed(create_client(base_url=base_url), shared_places)
     if not check_model_available(client, model):
         log.error(
             "Model '%s' not available at the vLLM endpoint. Serve it with: "
@@ -285,25 +295,30 @@ def run_single(
 
     # Build the worklist: fill cached figures in place, collect the pending
     # ones, and every run of tables (`continuation.runs`): a run's tables are
-    # asked in their order, each where its cache does not stand.
+    # asked in their order, each where its cache does not stand. The runs go
+    # first, the longest first: a run is a chain of requests that wait for
+    # each other, and the longest chain is the shortest time the document
+    # can take, which it takes only where it starts first. Before, a
+    # document's runs went after all its figures, and a run of a hundred
+    # tables started last.
     enriched = copy.deepcopy(data)
     # ("figure", section_index, item_index, item, section) or
     # ("tables", [(section_index, item_index)])
-    tasks: list[tuple] = []
+    figures: list[tuple] = []
 
     for si, section in enumerate(enriched["sections"]):
         for fi, f in enumerate(section.get("figures", [])):
             if f["id"] in cached_items:
                 section["figures"][fi] = cached_items[f["id"]]
             else:
-                tasks.append(("figure", si, fi, f, section))
-    tasks += [("tables", run)
-              for run in continuation.runs(enriched["sections"], found)]
+                figures.append(("figure", si, fi, f, section))
+    tasks: list[tuple] = [("tables", run) for run in inflight.longest_first(
+        continuation.runs(enriched["sections"], found))] + figures
 
     log.info(
         "Processing %d pending items (%d table(s) that may continue the "
-        "table before them) with %d parallel slots",
-        pending_tables + pending_figures, len(found), VLM_NUM_PARALLEL,
+        "table before them) with the %d places the run's documents share",
+        pending_tables + pending_figures, len(found), shared_places.count,
     )
     lock = threading.Lock()
     source_texts = _load_source_texts(output_dir)
@@ -349,7 +364,8 @@ def run_single(
         return [("table", si, ti, res) for (si, ti), res in zip(run, done)]
 
     if tasks:
-        with ThreadPoolExecutor(max_workers=VLM_NUM_PARALLEL) as ex:
+        with ThreadPoolExecutor(max_workers=inflight.threads_for(
+                len(tasks), shared_places)) as ex:
             for results in ex.map(_enrich, tasks):
                 for kind, si, ti, res in results:
                     key = "tables" if kind == "table" else "figures"
@@ -446,7 +462,11 @@ def run_batch(
     root_dir = Path(root_dir)
     results: dict[str, bool] = {}
 
-    candidates = document_dirs(root_dir, *INPUT_JSONS)
+    # The largest first, by the bytes of what each reads: before, the
+    # documents went in the order of their folders, and the largest of the
+    # scenario rebuild ran alone for 80 minutes at the end (2026-11-11).
+    candidates = inflight.largest_first(document_dirs(root_dir, *INPUT_JSONS),
+                                        *INPUT_JSONS)
 
     if not candidates:
         log.warning("No PDF output directories found in '%s'.", root_dir)

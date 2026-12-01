@@ -35,6 +35,14 @@ Author: Felix Vossel
 
 ## Classes
 
+### NotRendered
+
+```python
+class NotRendered(Exception)
+```
+
+A page that could not be rendered; the text is its error's.
+
 ### PageIndex
 
 ```python
@@ -103,7 +111,9 @@ def build(db_path, *, pdf_root, dpi: int = DEFAULT_DPI, embedder=None,
 
 Build the page index of a corpus database. Returns what it holds:
 `documents`, `pages`, `skipped` (documents with no PDF, by file name)
-and `failed` (pages the embedder could not serve).
+and `failed` (pages that could not be rendered or that the embedder
+could not serve). *render* renders a page in this process (a test's);
+without it the pages render in worker processes (`_embed_pages`).
 
 ### state
 

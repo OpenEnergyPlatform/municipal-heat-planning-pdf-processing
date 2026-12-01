@@ -107,7 +107,11 @@ inputs of the table or figure, both the text vector and the text that goes with 
 picture, begin with that sentence on a line of its own
 (`chunking.build_embedding_inputs`); where a table was asked in parts, a piece
 begins with the sentence of the part that holds its rows. A stage that embeds
-without the rule on reads none.
+without the rule on reads none. `DOC_PARALLEL` documents are asked side by
+side, the largest first, and their requests share the places of the chat
+model as Stage 4's do (`docpipe.inflight`); before 2026-12-01 one document was
+asked at a time, and the next waited for the slowest request of the one
+before.
 
 The sentences are kept beside the document's results in
 `results/context_sentences.json`, each under a hash of exactly what the request
@@ -318,7 +322,15 @@ group, sorts each by text length so a batch pads to its own spread, batches at
 `EMBEDDING_BATCH_SIZE`, calls the embedder's `process()`, adds vectors to the
 index under newly allocated contiguous ids, and writes the matching
 `Embeddings` rows, grouped per document, through one shared `EmbeddingWriter`
-(`embedding.py:198`). An item the embedder refuses costs only itself: it goes to the missed list below. An embedder that sets `text_only` never sees the
+(`embedding.py:198`). An embedder whose every item is a request of its own
+(`one_by_one`: the messages form) is not asked batch by batch: one stream over
+the whole group keeps `EMBEDDING_BATCH_SIZE` requests open and sends the next
+the moment one is answered, while the batch before is written
+(`answered_batches`, `docpipe.inflight.each`). The batches are still written
+as before, the same rows and the same vectors under the same ids. Before
+2026-12-01 each batch of 32 was waited for whole, its slowest request
+holding the next 32, and the server of the scenario rebuild stood at 0
+running requests most of the time. An item the embedder refuses costs only itself: it goes to the missed list below. An embedder that sets `text_only` never sees the
 image-bearing group: those inputs are dropped with one warning that counts them
 and get no `Embeddings` row (`without_pictures`, also run in `prepare` before the
 window fit, so no picture is measured against such an embedder's window). `ApiIndexEmbedder` takes `text_only` from the
@@ -357,10 +369,14 @@ What cannot be embedded again is counted by embedding type and never filled
 in: ids the database maps whose item the processed output no longer builds
 (`no_input`), items the output builds that have no id (`no_id`, which the embed
 step, the one that hands out ids, embeds), and inputs that fail alone after
-their batch failed (`missed`). A batch that fails is tried again input by input;
-when any input is missed, the run saves the index and the record with
-`complete` false and ends with `IncompleteIndex`, and a rerun embeds exactly
-those.
+their batch failed (`missed`). The inputs go out as the embed step sends them
+(`embedding.answered_batches`, `inflight.batches`): where each is a request of
+its own (the messages form), as one stream that keeps a batch's worth open, so
+the server never waits for the slowest of a batch. An input the embedder could
+not serve, in the stream or in its batch, is tried again on its own; only that
+input is sent again, not the others of its batch. When any input is missed,
+the run saves the index and the record with `complete` false and ends with
+`IncompleteIndex`, and a rerun embeds exactly those.
 
 ### Standalone bbox backfill
 

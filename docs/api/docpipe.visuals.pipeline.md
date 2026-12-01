@@ -13,6 +13,14 @@ Author: Felix Vossel
 
 ## Functions
 
+### places
+
+```python
+def places() -> inflight.Places
+```
+
+The places of the vision model's requests in this process.
+
 ### collect_cached
 
 ```python

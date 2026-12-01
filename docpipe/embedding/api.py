@@ -24,13 +24,12 @@ import base64
 import logging
 import mimetypes
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional, Sequence
 
 import numpy as np
 
-from docpipe import httpclient, providers, rules, shared, usage
+from docpipe import httpclient, inflight, providers, rules, shared, usage
 from docpipe.providers import governor
 
 from . import config
@@ -182,6 +181,17 @@ class ApiEmbedder:
             usage.add(self.model, embedding_tokens=tokens, requests=1)
         return answer["data"][0]["embedding"]
 
+    @property
+    def one_by_one(self) -> bool:
+        """Whether each item is a request of its own (the messages form), so
+        that a stream of items keeps the server's places open (`one`)."""
+        return self.form == "messages"
+
+    def one(self, item: dict) -> list:
+        """The unit vector of one item, a request of its own (the messages
+        form); raises what its request raised."""
+        return unit_rows([self._embed_message(item)])[0]
+
     def embed_each(self, items: Sequence[dict]) -> list:
         """One vector or the exception of its request for each item, in
         order: in the messages form one item that the server refuses costs
@@ -195,14 +205,8 @@ class ApiEmbedder:
                 return list(self.embed(items))
             except Exception as exc:
                 return [exc] * len(items)
-
-        def one(item: dict):
-            try:
-                return unit_rows([self._embed_message(item)])[0]
-            except Exception as exc:
-                return exc
-        with ThreadPoolExecutor(max_workers=len(items)) as pool:
-            return list(pool.map(one, items))
+        return [answer for _item, answer in inflight.each(
+            items, self.one, len(items), name="embed")]
 
     def window(self):
         """What one item holds (`docpipe.window.Window`): the window the
@@ -238,11 +242,17 @@ class ApiEmbedder:
     def embed(self, items: Sequence[dict]) -> list:
         if self.form == "messages":
             # One chat per request, all of a call in flight at once: the
-            # server batches them, the caller sizes the call.
+            # server batches them, the caller sizes the call. The first
+            # request that failed fails the call.
             if not items:
                 return []
-            with ThreadPoolExecutor(max_workers=len(items)) as pool:
-                return unit_rows(list(pool.map(self._embed_message, items)))
+            vectors = []
+            for _item, answer in inflight.each(items, self._embed_message,
+                                               len(items), name="embed"):
+                if isinstance(answer, BaseException):
+                    raise answer
+                vectors.append(answer)
+            return unit_rows(vectors)
 
         visual = [i for i, it in enumerate(items) if it.get("image")]
         if visual:

@@ -39,6 +39,8 @@ from typing import TYPE_CHECKING, Callable, Optional
 import faiss
 import numpy as np
 
+from docpipe import inflight
+
 from .config import EMBEDDING_MODEL, EMBEDDING_DIM, EMBEDDING_BATCH_SIZE, MAX_TOKEN_LENGTH
 from .chunking import EmbeddingInput
 from .database import EmbeddingWriter
@@ -175,6 +177,18 @@ class ApiIndexEmbedder:
         lengths = np.linalg.norm(vectors, axis=1, keepdims=True)
         return vectors / np.where(lengths == 0, 1.0, lengths)
 
+    @property
+    def one_by_one(self) -> bool:
+        """Whether each item is a request of its own (the messages form):
+        then `create_embeddings` keeps a stream of them open (`process_one`)
+        instead of sending batch after batch."""
+        return bool(getattr(self._embedder, "one_by_one", False))
+
+    def process_one(self, item):
+        """The unit vector of one item; raises what its request raised."""
+        vector = np.asarray(self._embedder.one(item), dtype=np.float32)
+        return vector / (float(np.linalg.norm(vector)) or 1.0)
+
     def process_each(self, items) -> list:
         """A unit vector or the exception of its request for each item: one
         item the server refuses costs that item alone."""
@@ -211,6 +225,42 @@ def _as_array(embeddings):
         import torch
         return embeddings.detach().to(torch.float32).cpu().numpy()
     return np.asarray(embeddings, dtype=np.float32)
+
+
+def _item_of(inp: EmbeddingInput) -> dict:
+    item: dict = {"text": inp.text}
+    if inp.image:
+        item["image"] = inp.image
+    return item
+
+
+def answered_batches(group: list, embedder, batch_size: int):
+    """(batch index, first input's place, the batch's inputs, what came back)
+    for each batch of *group*, in order. What came back is one answer per
+    input (its vector or the exception of its request) from an embedder that
+    answers item by item, the batch's vectors from one that answers a batch
+    whole, or the exception that failed the batch.
+
+    An embedder whose every item is a request of its own (`one_by_one`, the
+    messages form) gets one stream over the whole group that keeps
+    *batch_size* requests open (`inflight.batches`): the next item goes out
+    the moment one is answered, not after the slowest of its batch, and
+    while the batch before is written. Before, the embedding of the
+    scenarios rebuild waited for each batch of 32 whole and left the server
+    at 0 running requests most of the time (2026-11-11). The re-embedding
+    sends its inputs the same way (`reembed.embed_into`)."""
+    if getattr(embedder, "one_by_one", False):
+        sends = {"one": lambda inp: embedder.process_one(_item_of(inp))}
+    else:
+        each = getattr(embedder, "process_each", None)
+
+        def whole(batch: list):
+            items = [_item_of(inp) for inp in batch]
+            return each(items) if each is not None else embedder.process(items)
+        sends = {"whole": whole}
+    for batch_idx, (start, batch, got) in enumerate(inflight.batches(
+            group, batch_size, name="embed", **sends)):
+        yield batch_idx, start, batch, got
 
 
 def load_embedder(model_name: str = EMBEDDING_MODEL):
@@ -336,19 +386,9 @@ def create_embeddings(
             total_batches = (len(group) + batch_size - 1) // batch_size
             log.info("Processing %d %s inputs in %d batches", len(group), group_label, total_batches)
 
-            for batch_idx, batch_start in enumerate(range(0, len(group), batch_size)):
-                batch = group[batch_start : batch_start + batch_size]
-
-                model_inputs = []
-                for inp in batch:
-                    item: dict = {"text": inp.text}
-                    if inp.image:
-                        item["image"] = inp.image
-                    model_inputs.append(item)
-
-                each = getattr(embedder, "process_each", None)
-                if each is not None:
-                    got = each(model_inputs)
+            for batch_idx, batch_start, batch, got in answered_batches(
+                    group, embedder, batch_size):
+                if isinstance(got, list):          # one answer per input
                     failed = [(inp, out) for inp, out in zip(batch, got)
                               if isinstance(out, BaseException)]
                     for inp, exc in failed:
@@ -360,17 +400,16 @@ def create_embeddings(
                     batch = [inp for inp, _ in kept]
                     embeddings = np.stack([np.asarray(out, dtype=np.float32)
                                            for _, out in kept])
+                elif isinstance(got, Exception):
+                    log.error(
+                        "[%s] Batch %d/%d failed (items %d-%d): %s",
+                        group_label, batch_idx + 1, total_batches,
+                        batch_start, batch_start + len(batch), got,
+                    )
+                    missed.add(batch)
+                    continue
                 else:
-                    try:
-                        embeddings = embedder.process(model_inputs)
-                    except Exception as e:
-                        log.error(
-                            "[%s] Batch %d/%d failed (items %d-%d): %s",
-                            group_label, batch_idx + 1, total_batches,
-                            batch_start, batch_start + len(batch), e,
-                        )
-                        missed.add(batch)
-                        continue
+                    embeddings = got
 
                 vectors = _as_array(embeddings)
                 held = getattr(index, "d", None)

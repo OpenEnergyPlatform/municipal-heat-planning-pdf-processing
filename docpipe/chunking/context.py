@@ -47,7 +47,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Optional
 
-from docpipe import prompts, providers, reading, rules, usage
+from docpipe import inflight, prompts, providers, reading, rules, usage
 from docpipe.artifacts import document_dirs
 from docpipe.llm_preflight import request_extras
 
@@ -343,20 +343,34 @@ def ask_document(merged: dict, pdf_dir: Path, ask: Callable, *,
 def ask_all(data_dir: Path, ask: Optional[Callable] = None,
             fits: Optional[Callable[[dict], bool]] = None) -> dict:
     """Ask for every document under *data_dir*, when the rule is on; {} when it
-    is off (nothing is asked, nothing is written)."""
+    is off (nothing is asked, nothing is written).
+
+    DOC_PARALLEL documents are asked side by side, the largest first, and
+    their requests share the places of the text model (`inflight.places`,
+    as Stage 4's do): before, one document was asked at a time, and the next
+    waited for the slowest request of the one before."""
     if not enabled():
         return {}
     from docpipe.refinement.config import LLM_NUM_PARALLEL
+    shared_places = inflight.places("llm", LLM_NUM_PARALLEL)
     if ask is None:
-        ask, fits = make_ask()
+        ask, fits = make_ask(shared_places)
     salt = prompt_salt()
     total = {"asked": 0, "answered": 0, "kept": 0, "dropped": 0,
              "too_long": 0}
-    for pdf_dir in document_dirs(Path(data_dir), DOCUMENT_JSON):
+    folders = inflight.largest_first(
+        document_dirs(Path(data_dir), DOCUMENT_JSON), DOCUMENT_JSON)
+
+    def one(pdf_dir: Path) -> dict:
         with open(pdf_dir / DOCUMENT_JSON, "r", encoding="utf-8") as fh:
             merged = json.load(fh)
-        counts = ask_document(merged, pdf_dir, ask, salt=salt,
-                              workers=LLM_NUM_PARALLEL, fits=fits)
+        return ask_document(merged, pdf_dir, ask, salt=salt,
+                            workers=shared_places.count, fits=fits)
+
+    for pdf_dir, counts in inflight.each(folders, one, inflight.DOC_PARALLEL,
+                                         name="context"):
+        if isinstance(counts, BaseException):
+            raise counts
         for name, n in counts.items():
             total[name] += n
         if counts["asked"] or counts["too_long"]:
@@ -409,14 +423,17 @@ def window_fits(system: str, max_tokens: int, *, base_url: str, model: str,
     return fits
 
 
-def make_ask() -> tuple:
+def make_ask(places: Optional["inflight.Places"] = None) -> tuple:
     """(ask, fits): the request to the chat model of the refinement stage
     (LLM_BASE_URL, LLM_MODEL, or the profile's provider settings), and
-    whether a request fits its window."""
+    whether a request fits its window. With *places*, each request holds one
+    of them while it is out."""
     from docpipe.refinement import config as llm
     client = providers.client("llm", base_url=llm.LLM_BASE_URL,
                               api_key=llm.LLM_API_KEY, timeout=llm.LLM_TIMEOUT,
                               max_retries=0)
+    if places is not None:
+        client = inflight.placed(client, places)
     prompt = prompts.load(PROMPT_ID)
     max_tokens = int(prompt.meta.get(
         "max_tokens", rules.get("context_default_max_tokens")))

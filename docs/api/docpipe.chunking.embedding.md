@@ -99,6 +99,25 @@ def __init__(self, embedder=None)
 def process(self, items)
 ```
 
+#### ApiIndexEmbedder.one_by_one
+
+```python
+@property
+def one_by_one(self) -> bool
+```
+
+Whether each item is a request of its own (the messages form):
+then `create_embeddings` keeps a stream of them open (`process_one`)
+instead of sending batch after batch.
+
+#### ApiIndexEmbedder.process_one
+
+```python
+def process_one(self, item)
+```
+
+The unit vector of one item; raises what its request raised.
+
 #### ApiIndexEmbedder.process_each
 
 ```python
@@ -168,6 +187,27 @@ def index_backend() -> str
 ```
 
 What builds the index: `local` or `api`.
+
+### answered_batches
+
+```python
+def answered_batches(group: list, embedder, batch_size: int)
+```
+
+(batch index, first input's place, the batch's inputs, what came back)
+for each batch of *group*, in order. What came back is one answer per
+input (its vector or the exception of its request) from an embedder that
+answers item by item, the batch's vectors from one that answers a batch
+whole, or the exception that failed the batch.
+
+An embedder whose every item is a request of its own (`one_by_one`, the
+messages form) gets one stream over the whole group that keeps
+*batch_size* requests open (`inflight.batches`): the next item goes out
+the moment one is answered, not after the slowest of its batch, and
+while the batch before is written. Before, the embedding of the
+scenarios rebuild waited for each batch of 32 whole and left the server
+at 0 running requests most of the time (2026-11-11). The re-embedding
+sends its inputs the same way (`reembed.embed_into`).
 
 ### load_embedder
 

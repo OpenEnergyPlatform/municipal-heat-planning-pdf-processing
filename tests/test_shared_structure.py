@@ -23,6 +23,12 @@ own way. So the code is read, and three ways of doing it are refused:
    0.3 s of CPU each (2026-12-01: the embedding step spent 31 of 38 s so).
    A request goes through the one client of `docpipe.httpclient`, or through
    a client its module builds once.
+5. A memo looked up and then filled (`peek`, then `put` on the same one):
+   two threads that ask at once both build, and a build that asks a server
+   asks it twice (2026-12-01: Stage 4 counted 167 texts and frames at the
+   server where 88 did). A memo is filled through `get(key, build)`, where
+   one thread builds and the others wait for it, or its fill stands under
+   the lock of its key (`with locks.held(key):`).
 
 A place that must stay as it is goes on a list below, with its reason, in
 the open. Each rule has a case built to break it.
@@ -276,3 +282,60 @@ def test_only_the_check_for_an_optional_library_is_let_through():
                      "    except ValueError:\n"
                      "        return None\n")
     assert list(library_imports(tree)) == [("ask", "httpx", 7)]
+
+
+# -- 5. a memo is filled by one thread ---------------------------------------------
+
+def _receiver(call) -> str:
+    return ast.unparse(call.func.value)
+
+
+def _under_held(node, parents) -> bool:
+    """Whether *node* stands inside a `with` whose item is a call of
+    `.held(...)` (the lock of its key)."""
+    while node in parents:
+        node = parents[node]
+        if isinstance(node, ast.With) and any(
+                isinstance(item.context_expr, ast.Call)
+                and isinstance(item.context_expr.func, ast.Attribute)
+                and item.context_expr.func.attr == "held"
+                for item in node.items):
+            return True
+    return False
+
+
+def unlocked_fills(tree):
+    """(function, memo, line) of each `put` into a memo the same function
+    looked up with `peek`, outside the lock of a key."""
+    for fn in functions(tree):
+        parents = {child: node for node in ast.walk(fn)
+                   for child in ast.iter_child_nodes(node)}
+        calls = [node for node in ast.walk(fn) if isinstance(node, ast.Call)
+                 and isinstance(node.func, ast.Attribute)]
+        peeked = {_receiver(c) for c in calls if c.func.attr == "peek"}
+        for call in calls:
+            if (call.func.attr == "put" and _receiver(call) in peeked
+                    and not _under_held(call, parents)):
+                yield fn.name, _receiver(call), call.lineno
+
+
+def test_no_memo_is_looked_up_and_then_filled_outside_the_lock_of_its_key():
+    found = [f"{path}:{line}: {fn} fills {memo} after looking it up"
+             for path, tree in sources()
+             for fn, memo, line in unlocked_fills(tree)]
+    assert found == [], "\n".join(found)
+
+
+def test_the_fill_after_a_look_up_is_found_where_it_is_written():
+    tree = ast.parse("def tokens(self, text):\n"
+                     "    known = self.memo.peek(text)\n"
+                     "    if known is None:\n"
+                     "        known = self.memo.put(text, count(text))\n"
+                     "    return known\n"
+                     "def frames(key):\n"
+                     "    with LOCKS.held(key):\n"
+                     "        made = MEMO.peek(key)\n"
+                     "        if made is None:\n"
+                     "            made = MEMO.put(key, build())\n"
+                     "    return made\n")
+    assert list(unlocked_fills(tree)) == [("tokens", "self.memo", 4)]

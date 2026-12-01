@@ -64,6 +64,21 @@ def _document(path: str) -> fitz.Document:
     return doc
 
 
+def render_png(path: str, number: int, dpi: int, target: str) -> str:
+    """Page *number* (from 0) of *path* at *dpi*, rendered as
+    `render_page_to_pil` renders it and saved as a PNG at *target*: "" when
+    it is saved, else the text of the error that stopped it. For the page
+    index, which sends each page's PNG to the embedder."""
+    try:
+        page = _document(path)[number]
+        zoom = dpi / 72.0
+        pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+        Image.frombytes("RGB", (pix.w, pix.h), pix.samples).save(target)
+        return ""
+    except Exception as e:                    # noqa: BLE001 — reported per page
+        return f"{type(e).__name__}: {e}"
+
+
 def render_page(path: str, number: int, dpis: tuple) -> dict | str:
     """{dpi: (width, height, RGB bytes)} of page *number* of *path* at each of
     *dpis*, or the text of the error that stopped it."""

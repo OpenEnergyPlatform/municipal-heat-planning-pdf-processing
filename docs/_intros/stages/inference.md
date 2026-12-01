@@ -159,6 +159,18 @@ document and page each vector is and the fingerprint. `docpipe pages DB` builds 
 the corpus's PDFs) and `docpipe pages DB --check` says whether it is missing,
 stale or current.
 
+Every page is a request of its own, and the build keeps as many open as the
+embed step does (`EMBEDDING_BATCH_SIZE`): the next goes out the moment one is
+answered (`docpipe.inflight.each`). A page is rendered when the stream takes
+it, ahead of its request, in the render workers of Stage 2
+(`rendering.render_png`, as many processes as `DOCPIPE_LAYOUT_RENDER_PROCS`
+says, else the CPUs less two), each page the same PNG, byte for byte, as one
+rendered in the process. Before 2026-12-01 the pages of a document were
+rendered one after another in one thread, sent eight at a time, and the next
+eight waited for the slowest; a page the embedder refused cost its eight. It
+now costs itself, and the vectors keep the order of the documents and their
+pages.
+
 The fingerprint is a digest over the model, the render size and the documents the
 corpus database names (file, size and page count). An index of another model, of
 another render size or of other documents is stale, and a stale index is not asked:
@@ -549,7 +561,10 @@ the passage it stands in. `docpipe values-index HARVEST` embeds the lines into
 `<harvest>.values.db`, a SQLite file beside the harvest and never written into
 it, with one vector per different line filed under a digest of the line: a
 line that stayed keeps its vector through a new harvest, and a build that
-stopped goes on from `<index>.building`. `--check` says whether the index is
+stopped goes on from `<index>.building`. Where the embedder sends each line as
+a request of its own (the messages form), the lines go out as one stream
+(`inflight.batches`), and the next are out while a batch is written; a line
+that was not embedded fails the build, as a failed batch did. `--check` says whether the index is
 `current`, `stale` or `missing`. A turn embeds the question's search anchor,
 the sentence the documents are searched with too (`make_search_phrase`), and
 puts the values of the selected document, or of all, with the nearest lines

@@ -38,7 +38,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Optional
 
-from docpipe import prompts, rules, sentences
+from docpipe import inflight, prompts, rules, sentences
 from docpipe.llm_preflight import stage_fits
 from docpipe.reading import Hole
 
@@ -459,7 +459,11 @@ def _ask_all_cuts(sections: list, ask: Optional[Callable],
     # context, one copy per request, as a context is entered by one thread
     # at a time.
     asked = [(i, contextvars.copy_context()) for i in todo]
-    with ThreadPoolExecutor(max_workers=min(LLM_NUM_PARALLEL, len(todo))) as pool:
+    # As many threads as the places the run's documents share allow; the
+    # places, held by each request (`refine.places`), bound what is open.
+    threads = inflight.threads_for(
+        len(todo), inflight.places("llm", LLM_NUM_PARALLEL))
+    with ThreadPoolExecutor(max_workers=threads) as pool:
         return dict(zip(todo, pool.map(
             lambda one: one[1].run(_ask_cuts, sections[one[0]], ask), asked)))
 

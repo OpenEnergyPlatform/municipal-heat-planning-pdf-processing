@@ -113,12 +113,20 @@ entry of a flat `tasks` list.
 ### Enriching items concurrently
 
 `_load_source_texts` reads `sections.json` once, before the pool starts, for
-the QA gate's lookup. A `ThreadPoolExecutor` sized
-`VLM_NUM_PARALLEL` maps an internal `_enrich` wrapper over the tasks,
+the QA gate's lookup. A `ThreadPoolExecutor` with a thread for each task, up
+to the places of the run (`pipeline.places`, `docpipe.inflight`), maps an
+internal `_enrich` wrapper over the tasks,
 routing each to `process_table` or `process_figure` and catching any
 exception a worker raises, so one crash never aborts the document: the item
 is kept as it was, with `vlm_why` set to `error`, and counted as an item
-without content.
+without content. The runs of tables go first, the longest first, and the
+figures after them: a run is a chain of requests that wait for each other, and
+the longest chain is the shortest time a document can take, which it takes
+only where it starts first (before 2026-12-01 the runs went after all the
+figures, in the order of reading). Every request of every document of a
+`--batch` run holds one of `DOC_PARALLEL` times `VLM_NUM_PARALLEL` places while
+it is out: the server never gets more at once than it did, and a document
+left alone at the end of a run uses every place, not only its own share.
 
 ### Transcribing a table and its QA gate
 
@@ -321,10 +329,12 @@ field from every table, on the normal path and the crash-fallback path
 alike, and `prompts.record` writes `.prompt_versions.json`. `run_batch`
 treats every document directory under a root path, at any depth, with a
 resolvable input file as one candidate (`artifacts.document_dirs` over
-`INPUT_JSONS`), runs each through a pool sized `DOC_PARALLEL`, and catches one
-directory's exception without stopping the rest; total in-flight requests
-can reach roughly `DOC_PARALLEL` times `VLM_NUM_PARALLEL` (`pipeline.py`'s
-comment on `DOC_PARALLEL`).
+`INPUT_JSONS`), runs each through a pool sized `DOC_PARALLEL`, the largest
+first by the bytes of its input (before 2026-12-01 in the order of the
+folders, and the two largest documents of the scenario rebuild ran alone for
+80 minutes at the end), and catches one directory's exception without
+stopping the rest; the requests in flight are at most `DOC_PARALLEL` times
+`VLM_NUM_PARALLEL`, the places the documents share.
 
 ## The request log
 
@@ -392,8 +402,8 @@ partial, tested shape rather than objects the code builds.
 | `VLM_MODEL` | env var | `Qwen/Qwen3.5-122B-A10B-FP8` | served model name requested | `config.py`; `--model` overrides |
 | `VLM_API_KEY` | env var | `EMPTY` | bearer key sent, ignored by vLLM | `config.py` |
 | `VLM_TIMEOUT` | env var, seconds | `180` | wall-clock bound on one request | `config.py` |
-| `VLM_NUM_PARALLEL` | env var | `8` | items enriched concurrently per document | `config.py`, `pipeline.py` |
-| `DOC_PARALLEL` | env var | `8` | documents enriched concurrently, `--batch` | `pipeline.py` |
+| `VLM_NUM_PARALLEL` | env var | `8` | each document's share of the places its run's requests hold: `DOC_PARALLEL` times this many are open at once at most, which one document may use alone | `config.py`, `pipeline.places` |
+| `DOC_PARALLEL` | env var | `8` | documents enriched concurrently, `--batch`, the largest first | `docpipe/inflight.py`, `pipeline.py` |
 | `vision_max_attempts` | rule | `4` | attempts at one request, a re-ask after an unreadable reply included | `vision.py` |
 | `figure_temperature` / `table_temperature` | rule | `0.6` / `0.1` | sampling temperature, figure / table | `vision.py`, `process.py` |
 | `vision_max_tokens` | rule | `8192` | reply token budget; a reply cut off at it is asked once more with more room, and the context budget counts one reply of this size | `vision.py`, `config.py` |
