@@ -28,10 +28,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional, Sequence
 
-import httpx
 import numpy as np
 
-from docpipe import providers, rules, shared, usage
+from docpipe import httpclient, providers, rules, shared, usage
 from docpipe.providers import governor
 
 from . import config
@@ -163,7 +162,7 @@ class ApiEmbedder:
         """One request of the messages form, its JSON answer."""
         if self._post is not None:
             return self._post(body)
-        response = httpx.post(
+        response = httpclient.post(
             self.base_url.rstrip("/") + "/embeddings", json=body,
             headers={"Authorization": f"Bearer {self.api_key}"},
             timeout=self.timeout())

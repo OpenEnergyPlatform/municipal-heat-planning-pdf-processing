@@ -33,10 +33,9 @@ import logging
 from dataclasses import dataclass, field
 from typing import Callable, Optional, Sequence
 
-import httpx
 from PIL import Image
 
-from . import shared
+from . import httpclient, shared
 
 log = logging.getLogger(__name__)
 
@@ -216,7 +215,7 @@ def served_limit(base_url: str, model: str = "", api_key: str = "",
     url = root_of(base_url) + "/v1/models"
     try:
         if get is None:
-            answer = httpx.get(url, headers=_headers(api_key),
+            answer = httpclient.get(url, headers=_headers(api_key),
                                timeout=timeout)
             answer.raise_for_status()
             data = answer.json()
@@ -246,7 +245,7 @@ def server_counter(base_url: str, model: str, api_key: str = "",
     def ask(body: dict) -> dict:
         if post is not None:
             return post(url, body)
-        answer = httpx.post(url, json=body, headers=_headers(api_key),
+        answer = httpclient.post(url, json=body, headers=_headers(api_key),
                             timeout=timeout)
         answer.raise_for_status()
         return answer.json()
@@ -287,7 +286,7 @@ def server_frame(base_url: str, model: str, messages: list,
         if post is not None:
             data = post(url, body)
         else:
-            answer = httpx.post(url, json=body, headers=_headers(api_key),
+            answer = httpclient.post(url, json=body, headers=_headers(api_key),
                                 timeout=timeout)
             answer.raise_for_status()
             data = answer.json()

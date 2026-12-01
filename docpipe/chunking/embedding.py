@@ -399,6 +399,7 @@ def create_embeddings(
                     )
                 for doc_name, db_records in records_by_doc.items():
                     writer.write(doc_name, db_records)
+                writer.commit()
 
                 next_id += len(vectors)
 

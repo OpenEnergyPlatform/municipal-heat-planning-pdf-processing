@@ -206,8 +206,8 @@ def test_the_server_and_the_key_come_from_the_rules_and_nothing_times_out(
             taken.update(url=url, headers=headers, timeout=timeout)
             return SimpleNamespace(raise_for_status=lambda: None,
                                    json=lambda: {"results": []})
-        import httpx
-        monkeypatch.setattr(httpx, "post", post)
+        from docpipe import httpclient
+        monkeypatch.setattr(httpclient, "post", post)
         ranker.post({"documents": []})
         assert taken["timeout"] is None    # never gives up waiting
         assert taken["url"] == "http://s/rerank"
@@ -223,8 +223,8 @@ def test_the_embedding_server_waits_as_long_as_the_rule_says(monkeypatch):
         taken["timeout"] = timeout
         return SimpleNamespace(raise_for_status=lambda: None,
                                json=lambda: {"data": [{"embedding": [1.0]}]})
-    import httpx
-    monkeypatch.setattr(httpx, "post", post)
+    from docpipe import httpclient
+    monkeypatch.setattr(httpclient, "post", post)
     embedder = ApiEmbedder(base_url="http://s", api_key="k", model="m",
                            form="messages")
     with rules.overlaid(embed_timeout_s=7):
