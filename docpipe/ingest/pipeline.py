@@ -3,8 +3,8 @@ pipeline.py: Registers a profile's documents in its database.
 
 The core repeats four steps for every corpus: it fetches the file,
 checks its text layer, writes the Documents row, and links versions.
-A file whose text is unreadable or garbled is refused and left out
-of the corpus. A file with no text layer at all is registered
+A file that cannot be read is refused and left out of the corpus. A
+file with no text layer at all, or with a garbled one, is registered
 anyway and listed for preprocessing to read with the vision model,
 because the pages exist to be read. A second URL that ends in the file
 name of a download that came from another URL is refused, and so is a
@@ -39,9 +39,10 @@ def register(doc: SourceDoc, connection: sqlite3.Connection, data_dir: Path,
              *, scans: Optional[dict] = None) -> bool:
     """Fetch and register one document. False if it was already in the DB.
 
-    `scans` collects the documents that carry no text layer, keyed by filename.
-    They ARE registered: preprocessing reads their pages with the model. They are
-    collected so the run can say which documents depend on that.
+    `scans` collects the documents that carry no text layer the pipeline can
+    read, none or a garbled one, keyed by filename. They ARE registered:
+    preprocessing reads their pages with the model. They are collected so the
+    run can say which documents depend on that.
 
     Raises NameTaken (an OSError) when the file of that name came from another
     URL than `doc.url`, whether or not it is registered yet: the second URL
@@ -59,10 +60,11 @@ def register(doc: SourceDoc, connection: sqlite3.Connection, data_dir: Path,
                 f"{doc.external_id}: file missing in {data_dir}: {doc.filename}")
         doc.filename = download_pdf(doc.url, data_dir)
 
-    # Gate before any DB write. Garbled text is useless at every later stage, so
-    # it is refused. A missing text layer is not the same thing: the pages are
-    # there to be read, and preprocessing --transcribe-missing-text reads them.
-    # Refusing those too is what kept eleven complete plans out of the corpus.
+    # Gate before any DB write. A file that cannot be read is refused. A
+    # missing or garbled text layer is not the same thing: the pages are there
+    # to be read, Stage 1 drops the garbled text, and preprocessing
+    # --transcribe-missing-text reads the pages without text. Refusing scans is
+    # what kept eleven complete plans out of the corpus.
     usable, reason = pdf_quality.check(data_dir / doc.filename)
     if not usable:
         if not pdf_quality.is_missing_text_layer(reason):
@@ -210,16 +212,18 @@ def _report_unreachable(unreachable: dict, db_file: Path) -> None:
 
 
 def _report_scans(scans: dict, db_file: Path) -> None:
-    """The documents that are in the corpus but have nothing for Stage 1 to read.
+    """The documents that are in the corpus but have nothing for Stage 1 to
+    read: no text layer (NO_TEXT) or a garbled one (BROKEN_ENCODING).
 
     Not an error and not a worklist for a human: a worklist for the next step.
     Preprocess these with --transcribe-missing-text, or they become documents of
     empty sections and refinement deletes them.
     """
     out = db_file.parent / "scanned_pdfs.txt"
-    log.warning("%d PDF(s) have NO TEXT LAYER. They are registered, and their "
-                "text has to come from the model: preprocess with "
-                "--transcribe-missing-text.", len(scans))
+    log.warning("%d PDF(s) have NO READABLE TEXT LAYER (none, or a garbled "
+                "one). They are registered, and their text has to come from "
+                "the model: preprocess with --transcribe-missing-text.",
+                len(scans))
     for filename, reason in sorted(scans.items()):
         log.warning("  %-60s %s", filename, reason)
     try:
@@ -235,7 +239,7 @@ def _report_rejected(rejected: dict, db_file: Path) -> None:
     """Loud end-of-run summary + a file listing the PDFs that were refused."""
     out = db_file.parent / "rejected_pdfs.txt"
     banner = "=" * 78
-    log.error("\n%s\n%d PDF(s) REFUSED — no usable text layer, not in the corpus.\n"
+    log.error("\n%s\n%d PDF(s) REFUSED — the file cannot be read, not in the corpus.\n"
               "Source a correct file by hand and point the profile at it, then "
               "re-run.\n%s", banner, len(rejected), banner)
     for filename, reason in sorted(rejected.items()):

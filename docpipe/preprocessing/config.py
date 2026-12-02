@@ -139,6 +139,54 @@ def strip_private_use(text: str) -> tuple:
         return text, 0
     return "".join(kept), removed
 
+
+# A working font map gives every glyph the character it shows. A broken one
+# gives characters no text holds: a control character (a map shifted by the
+# font's glyph numbers gives one for every space and digit), the replacement
+# character U+FFFD (a glyph the map has nothing for), or "(cid:N)", as some
+# readers write the same. Letters, digits, punctuation and symbols are what a
+# working map gives, so a page of figures and dots is text: counting letters
+# alone took tables of figures for garbage. A few lost glyphs happen on pages
+# that read well, where a ligature lacks its entry, and break the words they
+# stand in; a page on which most words hold one has no text layer to read
+# (the rule `garbled_word_share`). Stage 1 then drops its text, and the model
+# reads the page from its picture, as it reads a page without text.
+_CID = compile(r"\(cid:\d+\)")
+_SPACES = "\t\n\x0b\x0c\r"
+
+
+def _is_lost_glyph(char: str) -> bool:
+    return char == "�" or (unicodedata.category(char) == "Cc"
+                                and char not in _SPACES)
+
+
+def broken_word_share(text: str) -> float:
+    """The share of the words of *text* that hold a character no working font
+    map gives; 0.0 for a text without words. Words are parted by spaces and
+    line breaks alone: a control character is a lost glyph, never a space."""
+    words = broken = 0
+    in_word = lost = False
+    for char in _CID.sub("�", text or ""):
+        if char in _SPACES or unicodedata.category(char).startswith("Z"):
+            if in_word:
+                words += 1
+                broken += lost
+            in_word = lost = False
+            continue
+        in_word = True
+        lost = lost or _is_lost_glyph(char)
+    if in_word:
+        words += 1
+        broken += lost
+    return broken / words if words else 0.0
+
+
+def garbled(text: str) -> bool:
+    """True if more of the words of *text* hold a character no working font
+    map gives than the rule `garbled_word_share` lets a readable page have."""
+    from docpipe import rules
+    return broken_word_share(text) > rules.get("garbled_word_share")
+
 # Output directories and filenames: see docpipe/artifacts.py, imported above.
 
 # ---------------------------------------------------------------------------

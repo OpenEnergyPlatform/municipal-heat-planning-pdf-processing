@@ -131,8 +131,8 @@ unreachable link), and then checks `docs.document_exists(doc.filename,
 connection)`; a filename already in `Documents` ends the call immediately,
 with no fetch and no quality check. Otherwise it fetches the PDF (`fetch.download_pdf` if
 the file is missing and `doc.url` is set, else `FileNotFoundError`), runs
-the quality gate (`pdf_quality.check`), and on a usable or merely
-text-missing verdict writes the row through `docs.add_document()`, counting
+the quality gate (`pdf_quality.check`), and on a usable, text-missing or
+garbled verdict writes the row through `docs.add_document()`, counting
 pages with `fetch.get_num_pages()` first.
 
 ### The text-quality gate
@@ -141,22 +141,24 @@ pages with `fetch.get_num_pages()` first.
 document, so an early page of ordinary text does not prevent detecting a
 scanned body elsewhere. Three verdicts are possible: `UNREADABLE` (an exception, or zero
 pages sampled), `NO_TEXT` (more than `MAX_EMPTY_FRACTION` of the sample
-counts as near empty), and `BROKEN_ENCODING`, reached either by a
-`(cid:N)` artefact anywhere in the sample, which fires regardless of how
-much text was seen, or, only once at least `MIN_TEXT_CHARS` characters
-were sampled, by a letters-to-characters ratio under `MIN_ALPHA_RATIO` on
-both the whole sample and every individual page. Ordinary prose runs at
-roughly 70 to 80 percent letters against a 0.5 threshold, and the check
-accepts a document the moment any single sampled page carrying at least
-`PROSE_PAGE_CHARS` characters of text clears that ratio, rather than
-averaging the whole sample, because a flat average over a long report is
-dominated by a numeric annex. `is_missing_text_layer()`
-reads whether a reason string starts with `NO_TEXT`; that one check is the
-whole switch between refusing a document and registering it anyway.
+counts as near empty), and `BROKEN_ENCODING` (at least one sampled page
+with text is garbled). A page is garbled by the test Stage 1 applies to
+every page (`docpipe.preprocessing.config.garbled`): more of its words than
+the rule `garbled_word_share` (0.5) hold a character no working glyph map
+gives, a control character, the replacement character U+FFFD or a
+`(cid:N)`. Letters, digits, punctuation and symbols are what a working map
+gives, so a table of figures and dots is text; a map shifted by the font's
+glyph numbers gives a control character for every space and digit, and a
+glyph the map lacks gives U+FFFD, so a garbled page has them in nearly every
+word, while a page that reads well has them at most where a ligature lacks
+its entry. `is_missing_text_layer()` reads whether a reason string starts
+with `NO_TEXT` or `BROKEN_ENCODING`; that one check is the whole switch
+between refusing a document and registering it anyway.
 
 ### Handling a refusal or an unreachable link
 
-`register()` raises `UnusablePDF` for anything but a missing text layer;
+`register()` raises `UnusablePDF` for anything but a missing or garbled
+text layer;
 `ingest()` catches it per document, logs the filename once, and continues
 rather than stopping the run. `requests.RequestException` and `OSError`
 (a failed request, a body not starting with `%PDF`, a missing local file
@@ -269,8 +271,7 @@ Each worklist holds one tab-separated line per document, sorted by key:
 | `--log-level` | CLI flag | `INFO` | Logging verbosity | `docpipe/ingest/cli.py` |
 | `SAMPLE_PAGES` | module constant | 40 | Pages sampled evenly for the quality check | `docpipe/ingest/pdf_quality.py` |
 | `EMPTY_PAGE_CHARS`, `MAX_EMPTY_FRACTION` | module constant | 50 chars, 0.8 | A page below 50 characters counts empty; above 0.8 of the sample empty gives `NO_TEXT` | `docpipe/ingest/pdf_quality.py` |
-| `MIN_TEXT_CHARS`, `MIN_ALPHA_RATIO` | module constant | 2000 chars, 0.5 | Below 2000 sampled characters the letters ratio check is skipped; below 0.5 it is `BROKEN_ENCODING` | `docpipe/ingest/pdf_quality.py` |
-| `PROSE_PAGE_CHARS` | module constant | 200 chars | Minimum text a sampled page needs before its ratio can accept the document | `docpipe/ingest/pdf_quality.py` |
+| `garbled_word_share` | rule (stages, Stage 1) | 0.5 | A sampled page with text on which more of the words hold a control character, U+FFFD or a `(cid:N)` is garbled, and one such page gives `BROKEN_ENCODING`; Stage 1 applies the same test to every page | `docpipe/preprocessing/config.py` (`garbled`) |
 | `DOCPIPE_USER_AGENT` | setting (`ingest.user_agent`) | a Chrome 126 browser string | the User-Agent every download sends; municipal sites answer a plain client with 403 | `docpipe/ingest/fetch.py`, `docpipe/settings.py` |
 | `DOCPIPE_MAX_DOWNLOAD_MB` | setting (`ingest.max_download_mb`) | 500 | largest PDF a download keeps, in megabytes of 1024 x 1024 bytes; a larger one is refused with its size. A value that is not a whole number of 1 or more is a `ValueError` at the first download, inside the run's transaction, so what that run had registered before it is rolled back and a re-run recovers it | `docpipe/ingest/fetch.py`, `docpipe/settings.py` |
 | download timeout | hardcoded | 30 seconds | the timeout of each request | `docpipe/ingest/fetch.py` |
@@ -282,15 +283,15 @@ Each worklist holds one tab-separated line per document, sorted by key:
 
 ## Failure modes
 
-- A broken ToUnicode map or an unreadable file (`BROKEN_ENCODING` or
-  `UNREADABLE`) makes `register()` raise `UnusablePDF`. No `Documents` row
-  is written and `after_document` never runs; the filename is logged once
-  and added to `rejected_pdfs.txt`. Fatal only for that one document, the
-  run continues.
-- A missing text layer (`NO_TEXT`) is not a refusal. The document is
-  registered, `after_document` still runs, and the filename goes to
-  `scanned_pdfs.txt` instead, because preprocessing's
-  `--transcribe-missing-text` step can still read its pages with a model.
+- An unreadable file (`UNREADABLE`) makes `register()` raise
+  `UnusablePDF`. No `Documents` row is written and `after_document` never
+  runs; the filename is logged once and added to `rejected_pdfs.txt`. Fatal
+  only for that one document, the run continues.
+- A missing or garbled text layer (`NO_TEXT`, `BROKEN_ENCODING`) is not a
+  refusal. The document is registered, `after_document` still runs, and the
+  filename goes to `scanned_pdfs.txt` instead, because Stage 1 drops the
+  text of a garbled page and preprocessing's `--transcribe-missing-text`
+  step reads every page without text with a model.
 - A failed download, a response or local file that does not start with
   `%PDF`, or a `SourceDoc` with no local file and no `url`, raises inside
   `register()`; `ingest()` catches it, logs it once per filename, records
@@ -341,8 +342,15 @@ Each worklist holds one tab-separated line per document, sorted by key:
   module docstring).
 - An earlier version of the garbled-text check also required the sample to
   contain no umlauts. That rule accepted German prose only and excluded the
-  first non-German corpus's readable 318-page report
-  (`docpipe/ingest/pdf_quality.py`, comment on the alpha-ratio check).
+  first non-German corpus's readable 318-page report.
+- The check after it counted letters alone, refused a document with fewer
+  than half letters on every sampled page, and refused garbled documents
+  instead of registering them. A benchmark's corpus lost eleven files to it,
+  ten of them readable tables of figures (budgets, passenger counts, income
+  statements); under the count of broken words they are usable, and the one
+  file garbled by a shifted map (three quarters or more of its words broken
+  on every page) is registered for the model to read
+  (`docpipe/ingest/pdf_quality.py` module docstring).
 - The August 2026 KWW export carried 24 of the sheet's usual 35 metadata
   columns (`profiles/kwp/source.py`, the `extract_meta` docstring, comment).
 - The smallest-ags rule for a shared, non-convoy file picked the wrong
@@ -370,10 +378,11 @@ both against a non-PDF file that could crash the process. It is called from
 information dictionary, for the folder source.
 
 `docpipe/ingest/pdf_quality.py` grades a PDF's text layer as usable, a
-scan, garbled, or unreadable, by sampling pages with PyMuPDF; it states the
-fact and leaves the decision of what to do with it to the caller. It is
-called from `register()`, whose `is_missing_text_layer()` reading of its
-verdict decides refusal from registration.
+scan, garbled, or unreadable, by sampling pages with PyMuPDF and applying
+Stage 1's test of a garbled page (`docpipe/preprocessing/config.py`); it
+states the fact and leaves the decision of what to do with it to the
+caller. It is called from `register()`, whose `is_missing_text_layer()`
+reading of its verdict decides refusal from registration.
 
 `docpipe/ingest/models.py` holds the contract a profile implements:
 `SourceDoc`, what a document is, and `Source`, how a profile yields and
@@ -407,8 +416,8 @@ pipeline.py: Registers a profile's documents in its database.
 
 The core repeats four steps for every corpus: it fetches the file,
 checks its text layer, writes the Documents row, and links versions.
-A file whose text is unreadable or garbled is refused and left out
-of the corpus. A file with no text layer at all is registered
+A file that cannot be read is refused and left out of the corpus. A
+file with no text layer at all, or with a garbled one, is registered
 anyway and listed for preprocessing to read with the vision model,
 because the pages exist to be read. A second URL that ends in the file
 name of a download that came from another URL is refused, and so is a
@@ -483,15 +492,21 @@ Author: Felix Vossel
 
 pdf_quality.py: Grades what a source PDF's text layer is worth.
 
-Stage 1 reads text with PyMuPDF, never OCR. A PDF with a broken ToUnicode map
-yields symbol garbage, useless at every later stage. A PDF with no text layer
-at all yields nothing, which preprocessing can now make good by rendering the
-page and having the model read it (page_text_without_layer).
+Stage 1 reads text with PyMuPDF, never OCR. A PDF with no text layer at all
+yields nothing. A PDF with a broken glyph map yields characters no text
+holds, and a page on which most words hold one has no text layer to read
+either (`docpipe.preprocessing.config.garbled`, the rule `garbled_word_share`):
+Stage 1 drops its text. Both are made good by preprocessing
+--transcribe-missing-text, which renders each page without text and has the
+model read it (page_text_without_layer).
 
 `check()` reports the fact and nothing more. What to do about it is policy, and
-lives in the ingest pipeline: garbled text is refused, a scan is registered and
-put on a worklist. Keeping the two apart is the point. This module used to
-decide both, and its verdict on a scan cost the corpus eleven complete plans.
+lives in the ingest pipeline: a file that cannot be read is refused, a scan or
+a garbled file is registered and put on a worklist. Keeping the two apart is
+the point. This module used to decide both, and its verdict on a scan cost the
+corpus eleven complete plans. It also took tables of figures for garbage: it
+counted letters alone, and a budget of digits and dots has few of them. Ten of
+the eleven files a benchmark's corpus lost to that verdict were readable.
 
 </details>
 

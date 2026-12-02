@@ -32,6 +32,25 @@ def strip_private_use(text: str) -> tuple
 
 (text without private-use glyphs, how many were removed).
 
+### broken_word_share
+
+```python
+def broken_word_share(text: str) -> float
+```
+
+The share of the words of *text* that hold a character no working font
+map gives; 0.0 for a text without words. Words are parted by spaces and
+line breaks alone: a control character is a lost glyph, never a space.
+
+### garbled
+
+```python
+def garbled(text: str) -> bool
+```
+
+True if more of the words of *text* hold a character no working font
+map gives than the rule `garbled_word_share` lets a readable page have.
+
 ### clean_unicode
 
 ```python

@@ -325,15 +325,15 @@ each written by the stage that owns it, plus `sections_refined.partial.json`
 while a refinement pass is unfinished or a window of its output is a hole) and an `images/` folder holding the
 cropped table and figure PNGs stage 2 produces. Stage 1 writes three
 further worklists at the top of the data directory, each removed before a
-clean run leaves nothing stale on it: `rejected_pdfs.txt` names a garbled
-document refused from the corpus, `unreachable_pdfs.txt` names a link that
+clean run leaves nothing stale on it: `rejected_pdfs.txt` names a document
+refused from the corpus because it cannot be read, `unreachable_pdfs.txt` names a link that
 could not be fetched or a download that was refused (a second URL for a
 taken file name, a body over the size limit), and `scanned_pdfs.txt` names a document registered
-with no text layer (`docpipe/ingest/pipeline.py:153` to `164`). All three
+with no text layer or a garbled one (`docpipe/ingest/pipeline.py:153` to `164`). All three
 are written for an operator to read, in the log and on disk; none is read
 back by any stage. Stage 2's `--transcribe-missing-text` pass instead
 decides, per page and per document, at run time, which pages carry no
-usable text, through `needs_transcription`
+usable text (Stage 1 has dropped the text of a garbled page), through `needs_transcription`
 (`docpipe/preprocessing/page_text_without_layer.py:77`), called from
 `fill_missing_page_text`
 (`docpipe/preprocessing/page_text_without_layer.py:162` to `195`), itself

@@ -756,6 +756,7 @@
     ],
     "drop_private_use_glyphs": true,
     "page_text_min_chars": 60,
+    "garbled_word_share": 0.5,
     "transcribed_text_area": {
       "left": 0.08,
       "top": 0.07,

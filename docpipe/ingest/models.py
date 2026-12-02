@@ -15,7 +15,7 @@ from typing import Optional
 
 
 class UnusablePDF(Exception):
-    """A source PDF has no usable text layer — it is not registered."""
+    """A source PDF cannot be read — it is not registered."""
 
 
 @dataclass

@@ -79,14 +79,20 @@ class PageData:
     width_pt: float
     height_pt: float
     blocks: list[Block] = field(default_factory=list)
+    # Stage 1 found the page's text layer garbled and dropped its text: the
+    # page is one without text, and Stage 2 reads nothing from its layer.
+    text_garbled: bool = False
 
     def to_dict(self) -> dict:
-        return {
+        d = {
             "page_number": self.page_number,
             "width_pt":    self.width_pt,
             "height_pt":   self.height_pt,
             "blocks":      [b.to_dict() for b in self.blocks],
         }
+        if self.text_garbled:
+            d["text_garbled"] = True
+        return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "PageData":
@@ -94,6 +100,7 @@ class PageData:
             page_number=d["page_number"],
             width_pt=d["width_pt"],
             height_pt=d["height_pt"],
+            text_garbled=bool(d.get("text_garbled", False)),
         )
         for bd in d.get("blocks", []):
             pg.blocks.append(Block.from_dict(bd))

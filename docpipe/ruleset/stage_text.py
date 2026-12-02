@@ -65,6 +65,18 @@ RULES: tuple = (
          least=0, most=2000,
          where="page_text_without_layer.py (needs_transcription)",
          title="Fewest characters of a page with text"),
+    rule("garbled_word_share", "stages", GROUP, "number",
+         "The share of the words of a page that may hold a character no "
+         "working font map gives (a control character, the replacement "
+         "character U+FFFD or a (cid:N)) before the page's text layer counts "
+         "as garbled. A garbled page loses its text, and a model reads the "
+         "page from its picture as it reads a page without text. 0.5 means "
+         "that more than half of the words have to hold one. A smaller share "
+         "sends pages with fewer broken words to the model; 1 sends none. "
+         "The registration of documents counts the same pages. Takes effect "
+         "when stage 1 reads the text of a document again.",
+         least=0.0, most=1.0, where="config.py (garbled)",
+         title="Share of broken words of a garbled page"),
     rule("transcribed_text_area", "stages", GROUP, "map",
          "Where the blocks of a page read by the model are placed on the "
          "page, as a share of its width (left and right) and of its height "

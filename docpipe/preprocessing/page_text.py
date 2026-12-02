@@ -19,7 +19,7 @@ from typing import Optional
 import fitz
 
 from .. import rules
-from .config import strip_private_use
+from .config import garbled, strip_private_use
 from .models import Block, PageData
 
 log = logging.getLogger(__name__)
@@ -149,6 +149,7 @@ def _extract_page_text(page: fitz.Page, page_index: int) -> PageData:
     text_counter = 0
 
     raw = page.get_text("rawdict", flags=0)
+    layer: list[str] = []               # the text of every block, kept or not
 
     for block in raw.get("blocks", []):
         if block.get("type") != 0:      # non-text (type 1 = image): Stage 2 detects those
@@ -156,6 +157,7 @@ def _extract_page_text(page: fitz.Page, page_index: int) -> PageData:
 
         bbox = _rect_to_bbox(fitz.Rect(block["bbox"]))
         text = _spans_to_text(block)
+        layer.append(text)
 
         if not _is_valid_text_block(text):
             continue
@@ -167,6 +169,19 @@ def _extract_page_text(page: fitz.Page, page_index: int) -> PageData:
                   font_size=font_size, font_bold=font_bold)
         )
         text_counter += 1
+
+    # A page on which most words hold a character no working font map gives
+    # has no text layer to read (config.garbled): its text is dropped, and it
+    # is a page without text, which the model reads from its picture; Stage 2
+    # reads nothing from its layer either. The words are counted over every
+    # block of the layer, those too that the test above drops for holding no
+    # letter or digit: a font without a map gives U+FFFD for every glyph, so
+    # its blocks hold nothing else and are dropped one by one, and the few
+    # left in a working font (a footer, a heading) passed for the page's text
+    # while the page itself was never read.
+    if layer and garbled(" ".join(layer)):
+        page_data.blocks = []
+        page_data.text_garbled = True
 
     page_data.blocks.sort(key=lambda b: (b.bbox[1], b.bbox[0]))
 
@@ -233,6 +248,14 @@ def extract_all_pages(
             f"Stage 1: dropped {_PRIVATE_USE_DROPPED[0]} private-use glyph(s) – "
             f"'{pdf_path.name}' uses a symbol font whose characters carry no "
             f"Unicode meaning"
+        )
+    garbled_pages = sum(1 for p in pages if p.text_garbled)
+    if garbled_pages:
+        log.warning(
+            f"Stage 1: {garbled_pages}/{len(pages)} page(s) of "
+            f"'{pdf_path.name}' have a garbled text layer – their text is "
+            f"dropped, and they count as pages without text, which "
+            f"--transcribe-missing-text has the model read"
         )
     log.info(f"Stage 1: done – {len(pages)}/{len(page_indices)} pages")
     return pages, fitz_pages, doc, n_failed

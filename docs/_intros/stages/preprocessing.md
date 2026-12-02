@@ -79,6 +79,25 @@ the rule `text_block_min_chars` characters or with no alphanumeric content, and 
 page whose extraction raises is skipped and counted in `n_failed`
 (`docpipe/preprocessing/page_text.py:144-243`).
 
+A page whose text layer is garbled has no text layer to read (owner decision
+2026-12-02, "Beides bauen"). `config.garbled()` finds it: more of its words
+than the rule `garbled_word_share` (0.5) hold a character no working glyph map
+gives, a control character, the replacement character U+FFFD or a `(cid:N)`.
+Letters, digits, punctuation and symbols are what a working map gives, so a
+table of figures is text; a map shifted by the font's glyph numbers gives a
+control character for every space and digit, and nearly every word holds one.
+The words are counted over every text block of the page, before
+`_is_valid_text_block()` drops any: the rawdict gives U+FFFD for every glyph of
+a font without a map, so the blocks of such a font hold no letter or digit and
+are dropped one by one, and a footer or heading in a working font would pass
+for the page's text. Stage 1 drops the text blocks of such a page and marks it
+(`PageData.text_garbled`, kept in `pages.json`): it is a page without text,
+which `--transcribe-missing-text` has the model read, and Stage 2 reads no
+title, caption or table source text from its layer (`layout_blocks.layer_reader`).
+`extract_all_pages()` logs how many pages of a document were garbled. The
+registration grades a file by the same test (see
+[Getting the documents in](fileprocessing.md)).
+
 ### Stage 2: detecting layout
 
 `detect_layout_all_pages()` (`layout.py`) renders the open `fitz` pages at
@@ -159,7 +178,8 @@ When `transcribe_missing_text` is set, `_fill_missing_page_text()` builds
 a page renderer and a profile-bound transcriber and calls
 `fill_missing_page_text()` (`docpipe/preprocessing/page_text_without_layer.py:162`),
 which selects pages where `needs_transcription()` finds under
-`page_text_min_chars` (60) characters of Stage 1 text and, for each, replaces its
+`page_text_min_chars` (60) characters of Stage 1 text (a garbled page has none
+left) and, for each, replaces its
 text blocks with the list `synthesize_blocks()` returns
 (`page_text_without_layer.py:111-160` builds the blocks; line 267 is the
 replacement). `results/page_transcription_report.json` is written
@@ -375,6 +395,7 @@ A selection of the rules that tune detection and assembly (the stage rules, in t
 | `layout_min_score` / `layout_class_min_scores` | 0.4 / per kind of region, by its name, 0.40 to 0.85 | confidence floors before and after per-class filtering |
 | `layout_overlap_limit` | 0.5 | IoU above which two overlapping same-class (or cross-class table/image) boxes collapse to the higher-confidence one |
 | `drop_private_use_glyphs` / `mask_figures_in_tables` | `true` / `true` | drops Unicode Private Use Area glyphs, and whites out figure pixels inside a table crop |
+| `garbled_word_share` | 0.5 | a page on which more of the words hold a control character, U+FFFD or a `(cid:N)` is garbled: Stage 1 drops its text and the model reads it; 1 sends none |
 | `font_headings`, `strip_running_headers`, `strip_directory_sections` and their thresholds | all `true` | gate font-based heading promotion, running-header/footer stripping, and directory-section removal |
 | the `column_*` rules | gutter 8.0 pt, align tolerance 4.0 pt, aligned fraction 0.75 | tune gutter finding and column-validity checks |
 
@@ -418,6 +439,18 @@ A selection of the rules that tune detection and assembly (the stage rules, in t
 - 423 sections across 99 documents in a corpus snapshot carry Unicode
   Private Use Area glyphs from a symbol font; `drop_private_use_glyphs` drops
   them (`docpipe/preprocessing/config.py`).
+- Over the 1,333 PDFs with text of four benchmark corpora, the test of a
+  garbled page found two files: one garbled on all three pages by a shifted
+  map (75 to 84 percent of the words broken) and one whose first 7 of 20
+  pages are garbled (95 percent), which the letter count had let in. The ten
+  tables of figures the letter count refused have no broken word at all
+  (`docpipe/preprocessing/config.py`, comment on `garbled`). Counted over
+  the blocks Stage 1 keeps, the three pages of the first held 20 to 29
+  percent broken words and passed as readable, a footer kept and the rest
+  dropped unread; over every block of their layer they hold 88 to 95
+  percent, and the seven garbled pages of the second, none of whose blocks
+  Stage 1 keeps, 100 percent (`docpipe/preprocessing/page_text.py`, comment
+  in `_extract_page_text`).
 - Captions run to a median of 8 words on the kwp corpus, 24 at the 99th
   percentile, so `caption_max_words` is 45 there
   (`profiles/kwp/rules.json`); scenarios panel descriptions and

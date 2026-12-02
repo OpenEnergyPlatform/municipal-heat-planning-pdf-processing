@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import fitz
 from PIL import Image
@@ -164,6 +164,17 @@ def _text_from_bbox(fp: fitz.Page, bbox_pt: list[float]) -> str:
         return ""
 
 
+def layer_reader(pg: PageData, fp) -> Callable[[list[float]], str]:
+    """What Stage 2 reads from the page's text layer inside a box (a title, a
+    caption, a table's source text). Nothing on a page whose layer Stage 1
+    found garbled (`PageData.text_garbled`): read here, its text would come
+    back as titles and captions after Stage 1 dropped it. Like a scan's, the
+    page's text comes from the model."""
+    if pg.text_garbled:
+        return lambda bbox_pt: ""
+    return lambda bbox_pt: _text_from_bbox(fp, bbox_pt)
+
+
 def _lies_in(block: Block, boxes: list[list[float]],
              overlap: float) -> bool:
     """Whether *boxes* take this block off the page: a text block that lies in
@@ -214,6 +225,7 @@ def process_page(
     crop_jobs: list[CropJob] = []
     suppress_bboxes: list[list[float]] = []
     footnote_bboxes: list[list[float]] = []
+    layer_text = layer_reader(pg, fp)
 
     title_counter = 0
     cap_counter   = 0
@@ -245,7 +257,7 @@ def process_page(
             continue
 
         if label in title_classes:
-            title_text = _text_from_bbox(fp, bbox_pt)
+            title_text = layer_text(bbox_pt)
             if not title_text:
                 log.debug(
                     f"Page {pg.page_number}: title block (label={label}) has no text"
@@ -279,7 +291,7 @@ def process_page(
             continue
 
         if label in caption_classes:
-            caption_text = _text_from_bbox(fp, bbox_pt)
+            caption_text = layer_text(bbox_pt)
             block_id = f"{prefix}_cap{cap_counter}"
             cap_counter += 1
             new_blocks.append(Block(
@@ -339,7 +351,7 @@ def process_page(
                 confidence=det.score,
                 layout_label=label,
                 # Native text inside the *unexpanded* box, as a QA reference.
-                source_text=(_text_from_bbox(fp, bbox_pt) or None),
+                source_text=(layer_text(bbox_pt) or None),
             ))
             crop_jobs.append(CropJob(
                 block_id=block_id,

@@ -63,6 +63,7 @@ Fields:
 - `width_pt: float`
 - `height_pt: float`
 - `blocks: list[Block] = field(default_factory=list)`
+- `text_garbled: bool = False`: Stage 1 found the page's text layer garbled and dropped its text: the page is one without text, and Stage 2 reads nothing from its layer.
 
 #### PageData.to_dict
 

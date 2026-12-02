@@ -51,6 +51,18 @@ def vertical_overlap_fraction(bbox_a: list[float], bbox_b: list[float]) -> float
 
 Vertical overlap fraction, relative to the shorter of the two boxes.
 
+### layer_reader
+
+```python
+def layer_reader(pg: PageData, fp) -> Callable[[list[float]], str]
+```
+
+What Stage 2 reads from the page's text layer inside a box (a title, a
+caption, a table's source text). Nothing on a page whose layer Stage 1
+found garbled (`PageData.text_garbled`): read here, its text would come
+back as titles and captions after Stage 1 dropped it. Like a scan's, the
+page's text comes from the model.
+
 ### process_page
 
 ```python
