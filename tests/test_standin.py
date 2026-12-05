@@ -271,3 +271,84 @@ def test_a_request_without_a_form_still_gets_a_text(server):
         "model": MODEL, "messages": [{"role": "user", "content": "Say."}],
     })
     assert reply["choices"][0]["message"]["content"] == standin.REPLY_TEXT
+
+
+# -- 7. a find quotes a line the request shows --------------------------------------
+# Promise (owner decision 2026-12-05, "Ja, bau das"): a request that asks for
+# finds is answered with one, at the first line of its own passage that the
+# request shows, AND with words that line prints; a request that shows no
+# line, or a stand-in told to find nothing, finds nothing.
+
+FOUND = {"type": "object",
+         "properties": {"found": {"type": "array", "items": {
+             "type": "object",
+             "properties": {"at": {"type": "string"},
+                            "words": {"type": "string"}},
+             "required": ["at", "words"], "additionalProperties": False}}},
+         "required": ["found"], "additionalProperties": False}
+SHOWN = {"title": {"lines": ["A1 Title page of the study"]},
+         "passage": {"kind": "text", "lines": [
+             "12 (Szenario »Klimaneutral 2045«) beschreibt",
+             "13 die zweite Zeile"]}}
+
+
+def asked(payload, words="Find the scenario names."):
+    return [{"role": "system", "content": "Answer as JSON."},
+            {"role": "user", "content": words + "\n\n"
+             + json.dumps(payload, ensure_ascii=False, indent=2)}]
+
+
+def test_a_find_quotes_the_first_own_line_the_request_shows():
+    line = standin.shown_line(asked(SHOWN))
+    answer = standin.least(FOUND, find=True, line=line)
+    jsonschema.validate(answer, FOUND)
+    assert answer["found"] == [{"at": "12", "words": "Szenario"}]
+    assert answer["found"][0]["words"] in SHOWN["passage"]["lines"][0]
+
+
+def test_a_find_names_no_line_the_request_does_not_show():
+    # by construction: the example of a reply is no shown line
+    example = {"example": {"found": [{"at": "7", "words": "<<a name>>"}]}}
+    assert standin.shown_line(asked(example)) is None
+    # nor a line the words of the request quote
+    quoted = asked({"passage": {"lines": []}},
+                   'A line looks like "3 Zieljahr 2045".')
+    assert standin.shown_line(quoted) is None
+    assert standin.shown_line(asked(SHOWN, 'Not "3 Zieljahr".')).address \
+        == "12"
+    answer = standin.least(FOUND, find=True, line=None)
+    assert answer == {"found": []}
+
+
+def test_a_line_of_another_block_is_taken_only_without_an_own_line():
+    other = {"lines": ["A3 Szenarien im Vergleich"]}
+    assert standin.shown_line(asked(other)).address == "A3"
+    both = {"other": other, "passage": {"lines": ["5 Basisszenario"]}}
+    assert standin.shown_line(asked(both)).address == "5"
+
+
+def test_an_answer_naming_one_line_gets_its_address_words_and_entry():
+    one = {"type": "object",
+           "properties": {"at": {"type": ["string", "integer"]},
+                          "words": {"type": "string"},
+                          "entry": {"type": "integer"}},
+           "required": ["entry"], "additionalProperties": False}
+    line = standin.Line("4", "Zieljahr 2045")
+    assert standin.least(one, find=True, line=line) == {
+        "entry": 1, "at": "4", "words": "Zieljahr"}
+    # without a line the least answer stays: no entry, no address
+    assert standin.least(one, find=True) == {"entry": 0}
+
+
+def test_a_stand_in_told_to_find_nothing_finds_nothing(tmp_path):
+    for finds, expected in (("first", 1), ("none", 0)):
+        made = standin.StandIn([MODEL], 65536, 8, finds=finds)
+        reply = made.chat({"model": MODEL, "messages": asked(SHOWN),
+                           "response_format": {"type": "json_schema",
+                                               "json_schema": {
+                                                   "name": "found_reply",
+                                                   "schema": FOUND}}})
+        found = json.loads(reply["choices"][0]["message"]["content"])
+        assert len(found["found"]) == expected
+    with pytest.raises(ValueError):
+        standin.StandIn([MODEL], 65536, 8, finds="some")

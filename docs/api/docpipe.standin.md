@@ -17,8 +17,9 @@ a few documents, against this server, which answers as vLLM answers:
     POST /v1/chat/completions  an answer; inside the reply schema where the
                                request names one, as its grammar or in the
                                header X-Reply-Form (the least the schema
-                               allows that finds something), else a short
-                               text
+                               allows that finds something: a find quotes
+                               the first line the request shows, with its
+                               first word), else a short text
     POST /v1/embeddings        a unit vector per input, the same for the
                                same input (the OpenAI and the messages form)
     POST /rerank, /v1/rerank   a score per document, the same for the same
@@ -39,9 +40,35 @@ the paths vLLM asks it on (/v1, /v2).
 
     python -m docpipe.standin --port 9001 --model Qwen/X --window 262144         --embedding-dim 4096 --log requests.jsonl
 
+With --finds none a find names no line: the answers of a run that finds
+nothing, for the control of a rehearsal whose graph must stay empty.
+
 Author: Felix Vossel
 
 ## Classes
+
+### Line
+
+```python
+class Line
+```
+
+A line a request shows: its address and its text.
+
+#### Line.\_\_init\_\_
+
+```python
+def __init__(self, address: str, text: str)
+```
+
+#### Line.said
+
+```python
+def said(self, key: str) -> str
+```
+
+What an answer says under *key*: the address ("at"), the line
+("quote") or its first word ("words").
 
 ### StandIn
 
@@ -56,7 +83,7 @@ What the server answers and counts.
 ```python
 def __init__(self, models: list, window: int, embedding_dim: int,
              api_key: str = "", log_path: Optional[str] = None,
-             delay: float = 0.0)
+             delay: float = 0.0, finds: str = "first")
 ```
 
 #### StandIn.came
@@ -128,7 +155,7 @@ def metrics(self) -> str
 
 ```python
 def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
-          find: bool = False) -> Any
+          find: bool = False, line: Optional["Line"] = None) -> Any
 ```
 
 The smallest value *schema* (JSON Schema) allows: the required
@@ -141,6 +168,45 @@ every name was answered "no entry" and whose node check took no answer):
 a yes is true, a choice takes a named option ("new") before a bare
 number, and a list of objects keyed by a closed list (the verdicts of a
 node check, one per field) names each entry of that list once.
+
+With *find* and a shown *line* (owner decision 2026-12-05, on a
+rehearsal, whose graph stayed empty because every find was an
+empty list: "Ja, bau das"): a list of finds holds one, a line is named
+by its address ("at") or its words ("quote"), the words of an answer
+are the line's first word, and a number is at least 1, the first entry
+of a list where 0 is none. The line is one the request shows, so the
+answer holds as the run checks it.
+
+### first_word
+
+```python
+def first_word(text: str) -> str
+```
+
+The first word of *text* that has a letter or a digit, without the
+marks around it.
+
+### shown_line
+
+```python
+def shown_line(messages: list) -> Optional[Line]
+```
+
+The first line a request shows, read from its messages as the model
+reads them: of the last message that shows lines, the first of the
+request's own passage (an address without a letter), else the first
+at all; None where no message shows a line.
+
+### shown_strings
+
+```python
+def shown_strings(part: str) -> list
+```
+
+The strings of what a message shows: of the JSON it ends with (its
+words, then what it shows), where it ends with one, so that a line its
+words quote as an example is no shown line; else every JSON string in
+it.
 
 ### reply_schema
 

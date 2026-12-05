@@ -475,7 +475,10 @@ these steps, with the step as it was for the case that breaks it.
 a model: `/v1/models` with the window it is given, `/tokenize`, chat
 completions that answer with the least value of the reply schema of the
 request that still finds something (a yes is true, a choice takes a named
-option such as "new", a list of verdicts names each field once), embeddings
+option such as "new", a list of verdicts names each field once; a find
+quotes the first line of the request's own passage it shows, by its address
+and its first word, and a number is at least 1, so a rehearsal's graph is
+written and checked), embeddings
 as deterministic unit vectors of the given size,
 `/rerank`, `/metrics` and `/health`, and a JSON Lines log of every request.
 A request whose reply form is not its grammar (a server of one's own without
@@ -487,7 +490,9 @@ on the CPU before the job gets a card. Each log line also says when its
 request came (`at`), how many were open then, itself counted (`open`), and
 when its answer was ready (`done`); with `--delay` standing in for the time a
 model takes, a step that makes the server wait on the code shows as one that
-keeps fewer requests open than it may.
+keeps fewer requests open than it may. With `--finds none` no find names a
+line: the answers of a run that finds nothing, for a rehearsal's control
+whose graph must stay empty.
 
 ## Data model
 

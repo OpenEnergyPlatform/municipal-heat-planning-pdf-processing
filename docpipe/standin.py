@@ -14,8 +14,9 @@ a few documents, against this server, which answers as vLLM answers:
     POST /v1/chat/completions  an answer; inside the reply schema where the
                                request names one, as its grammar or in the
                                header X-Reply-Form (the least the schema
-                               allows that finds something), else a short
-                               text
+                               allows that finds something: a find quotes
+                               the first line the request shows, with its
+                               first word), else a short text
     POST /v1/embeddings        a unit vector per input, the same for the
                                same input (the OpenAI and the messages form)
     POST /rerank, /v1/rerank   a score per document, the same for the same
@@ -37,6 +38,9 @@ the paths vLLM asks it on (/v1, /v2).
     python -m docpipe.standin --port 9001 --model Qwen/X --window 262144 \
         --embedding-dim 4096 --log requests.jsonl
 
+With --finds none a find names no line: the answers of a run that finds
+nothing, for the control of a rehearsal whose graph must stay empty.
+
 Author: Felix Vossel
 """
 from __future__ import annotations
@@ -45,6 +49,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import sys
 import threading
 import time
@@ -52,13 +57,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
 
 REPLY_TEXT = "Stand-in reply."
+# What a find names: the first shown line, or nothing.
+FINDS = ("first", "none")
 PICTURE_TOKENS = 256
 
 
 # -- the least a schema allows -------------------------------------------------
 
 def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
-          find: bool = False) -> Any:
+          find: bool = False, line: Optional["Line"] = None) -> Any:
     """The smallest value *schema* (JSON Schema) allows: the required
     properties of an object, the fewest items of an array, the first entry
     of a list of options, the lowest number, the shortest string.
@@ -68,14 +75,22 @@ def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
     every name was answered "no entry" and whose node check took no answer):
     a yes is true, a choice takes a named option ("new") before a bare
     number, and a list of objects keyed by a closed list (the verdicts of a
-    node check, one per field) names each entry of that list once."""
+    node check, one per field) names each entry of that list once.
+
+    With *find* and a shown *line* (owner decision 2026-12-05, on a
+    rehearsal, whose graph stayed empty because every find was an
+    empty list: "Ja, bau das"): a list of finds holds one, a line is named
+    by its address ("at") or its words ("quote"), the words of an answer
+    are the line's first word, and a number is at least 1, the first entry
+    of a list where 0 is none. The line is one the request shows, so the
+    answer holds as the run checks it."""
     if depth > 40 or not isinstance(schema, dict):
         return None
     defs = defs if defs is not None else {
         **(schema.get("definitions") or {}), **(schema.get("$defs") or {})}
     if "$ref" in schema:
         name = str(schema["$ref"]).rsplit("/", 1)[-1]
-        return least(defs.get(name, {}), defs, depth + 1, find)
+        return least(defs.get(name, {}), defs, depth + 1, find, line)
     if "const" in schema:
         return schema["const"]
     if schema.get("enum"):
@@ -90,11 +105,11 @@ def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
                 named = [one for one in usable if isinstance(one, dict)
                          and ("enum" in one or "const" in one)]
                 usable = named or usable
-            return least((usable or options)[0], defs, depth + 1, find)
+            return least((usable or options)[0], defs, depth + 1, find, line)
     if schema.get("allOf"):
         merged: dict = {}
         for one in schema["allOf"]:
-            value = least(one, defs, depth + 1, find)
+            value = least(one, defs, depth + 1, find, line)
             if isinstance(value, dict):
                 merged.update(value)
         return merged
@@ -104,8 +119,17 @@ def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
                     kind[0] if kind else None)
     if kind == "object" or (kind is None and "properties" in schema):
         properties = schema.get("properties") or {}
-        return {name: least(properties.get(name, {}), defs, depth + 1, find)
-                for name in schema.get("required") or ()}
+        names = list(schema.get("required") or ())
+        if find and line is not None and "words" in properties:
+            key = next((key for key in LINE_KEYS if key in properties), None)
+            names += [name for name in (key, "words")
+                      if name is not None and name not in names]
+        return {name: (line.said(name)
+                       if find and line is not None and name in LINE_KEYS
+                       + ("words",) and _takes_text(properties.get(name), defs)
+                       else least(properties.get(name, {}), defs, depth + 1,
+                                  find, line))
+                for name in names}
     if kind == "array":
         item = schema.get("items") or {}
         prefix = schema.get("prefixItems") or []
@@ -113,10 +137,13 @@ def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
         keyed = _keyed_by(item, defs) if find else None
         if keyed is not None:
             name, entries = keyed
-            return [{**least(item, defs, depth + 1, find), name: entry}
+            return [{**least(item, defs, depth + 1, find, line), name: entry}
                     for entry in entries]
-        out = [least(one, defs, depth + 1, find) for one in prefix[:count]]
-        out += [least(item, defs, depth + 1, find)
+        if find and line is not None and _names_a_line(item, defs):
+            count = max(count, 1)
+        out = [least(one, defs, depth + 1, find, line)
+               for one in prefix[:count]]
+        out += [least(item, defs, depth + 1, find, line)
                 for _ in range(max(0, count - len(out)))]
         return out
     if kind == "string":
@@ -126,10 +153,135 @@ def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
         if low is None and schema.get("exclusiveMinimum") is not None:
             low = schema["exclusiveMinimum"] + 1
         value = low if low is not None else 0
+        if find and line is not None:
+            value = max(value, 1)
+            if schema.get("maximum") is not None:
+                value = min(value, schema["maximum"])
         return int(value) if kind == "integer" else float(value)
     if kind == "boolean":
         return find
     return None
+
+
+# The keys an answer names its line by: its address, or its words.
+LINE_KEYS = ("at", "quote")
+
+
+class Line:
+    """A line a request shows: its address and its text."""
+
+    def __init__(self, address: str, text: str):
+        self.address = address
+        self.text = text
+
+    def said(self, key: str) -> str:
+        """What an answer says under *key*: the address ("at"), the line
+        ("quote") or its first word ("words")."""
+        if key == "at":
+            return self.address
+        if key == "quote":
+            return self.text
+        return first_word(self.text)
+
+
+# A shown line as a request carries it: its address (a letter for another
+# passage's block, the number, a cell), a space, the text.
+SHOWN_LINE = re.compile(r"^([A-Z]?\d+(?:\.\d+)?) (.*\w.*)$", re.S)
+# A string of JSON as a message carries it.
+JSON_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
+
+
+def first_word(text: str) -> str:
+    """The first word of *text* that has a letter or a digit, without the
+    marks around it."""
+    for word in text.split():
+        bare = re.sub(r"^\W+|\W+$", "", word)
+        if bare:
+            return bare
+    return ""
+
+
+def shown_line(messages: list) -> Optional[Line]:
+    """The first line a request shows, read from its messages as the model
+    reads them: of the last message that shows lines, the first of the
+    request's own passage (an address without a letter), else the first
+    at all; None where no message shows a line."""
+    for message in reversed(messages or []):
+        content = message.get("content") if isinstance(message, dict) \
+            else None
+        parts = [content] if isinstance(content, str) else [
+            part.get("text") or "" for part in content or ()
+            if isinstance(part, dict) and part.get("type") == "text"]
+        lines = []
+        for part in parts:
+            for text in shown_strings(part):
+                matched = SHOWN_LINE.match(text)
+                if matched and first_word(matched.group(2)):
+                    lines.append(Line(matched.group(1), matched.group(2)))
+        if lines:
+            return next((one for one in lines
+                         if one.address[0].isdigit()), lines[0])
+    return None
+
+
+def shown_strings(part: str) -> list:
+    """The strings of what a message shows: of the JSON it ends with (its
+    words, then what it shows), where it ends with one, so that a line its
+    words quote as an example is no shown line; else every JSON string in
+    it."""
+    start = part.find("\n{")
+    while start >= 0:
+        try:
+            return list(_strings(json.loads(part[start + 1:])))
+        except ValueError:
+            start = part.find("\n{", start + 1)
+    if part.lstrip().startswith("{"):
+        try:
+            return list(_strings(json.loads(part)))
+        except ValueError:
+            pass
+    out = []
+    for raw in JSON_STRING.findall(part):
+        try:
+            out.append(json.loads(f'"{raw}"'))
+        except ValueError:
+            continue
+    return out
+
+
+def _strings(node: Any):
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for value in node.values():
+            yield from _strings(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _strings(value)
+
+
+def _resolved(node: Any, defs: dict) -> Any:
+    if isinstance(node, dict) and "$ref" in node:
+        return defs.get(str(node["$ref"]).rsplit("/", 1)[-1], {})
+    return node
+
+
+def _takes_text(node: Any, defs: dict) -> bool:
+    node = _resolved(node, defs)
+    if not isinstance(node, dict):
+        return False
+    kind = node.get("type")
+    return kind == "string" or (isinstance(kind, list) and "string" in kind)
+
+
+def _names_a_line(item: Any, defs: dict) -> bool:
+    """Whether the items of a list are finds: objects with words and an
+    address or a quote."""
+    item = _resolved(item, defs)
+    properties = (item.get("properties") or {}) if isinstance(item, dict) \
+        else {}
+    return "words" in properties and any(key in properties
+                                         for key in LINE_KEYS)
 
 
 def _keyed_by(item: Any, defs: dict) -> Optional[tuple]:
@@ -244,12 +396,17 @@ class StandIn:
 
     def __init__(self, models: list, window: int, embedding_dim: int,
                  api_key: str = "", log_path: Optional[str] = None,
-                 delay: float = 0.0):
+                 delay: float = 0.0, finds: str = "first"):
         self.models = list(models)
         self.window = int(window)
         self.embedding_dim = int(embedding_dim)
         self.api_key = api_key
         self.delay = float(delay)
+        # "first": a find quotes the first shown line; "none": no find
+        # names a line (the control of a rehearsal).
+        if finds not in FINDS:
+            raise ValueError(f"finds is one of {', '.join(FINDS)}")
+        self.finds = finds
         self.running = 0
         self.asked = 0
         self._lock = threading.Lock()
@@ -300,7 +457,10 @@ class StandIn:
 
     def chat(self, body: dict, header: Optional[str] = None) -> dict:
         schema = reply_schema(body, header)
-        text = (json.dumps(least(schema, find=True), ensure_ascii=False)
+        line = (shown_line(body.get("messages") or [])
+                if schema is not None and self.finds == "first" else None)
+        text = (json.dumps(least(schema, find=True, line=line),
+                           ensure_ascii=False)
                 if schema is not None else REPLY_TEXT)
         prompt = tokens_of_messages(body.get("messages") or [])
         answer = tokens_of_text(text)
@@ -311,6 +471,7 @@ class StandIn:
                    "model": self.model_of(body),
                    "schema": name if schema is not None else None,
                    "max_tokens": body.get("max_tokens"),
+                   "found": line.address if line is not None else None,
                    "prompt_tokens": prompt})
         count = max(1, int(body.get("n") or 1))
         return {"id": f"chatcmpl-standin-{self.asked}",
@@ -474,9 +635,13 @@ def main(argv: Optional[list] = None) -> int:
                              "line each")
     parser.add_argument("--delay", type=float, default=0.0,
                         help="seconds each answer waits")
+    parser.add_argument("--finds", choices=FINDS, default="first",
+                        help="what a find names: the first line the request "
+                             "shows (first), or no line (none: the control "
+                             "of a rehearsal whose graph must stay empty)")
     args = parser.parse_args(argv)
     standin = StandIn(args.model, args.window, args.embedding_dim,
-                      args.api_key, args.log, args.delay)
+                      args.api_key, args.log, args.delay, args.finds)
     server = serve(standin, args.host, args.port)
     print(f"stand-in serving {', '.join(args.model) or 'any model'} on "
           f"{args.host}:{args.port}", file=sys.stderr, flush=True)

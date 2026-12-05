@@ -48,7 +48,7 @@ is for and what it hands to what; this is the reference.
 - [docpipe.settings](docpipe.settings.md): What an installation can set, in one list, and where each value came from. (2 classes, 12 functions)
 - [docpipe.shared](docpipe.shared.md): What threads share: a thing built once, values built once per key, and state several threads change. (5 classes)
 - [docpipe.sources](docpipe.sources.md): Where a profile's ontology, shapes and graph come from, read from a file of the profile. (2 classes, 6 functions)
-- [docpipe.standin](docpipe.standin.md): A server in place of the model servers, for a rehearsal of a job: every step of the job runs with the code and the data it will run with, and only the model's answers are not the model's. (1 class, 10 functions)
+- [docpipe.standin](docpipe.standin.md): A server in place of the model servers, for a rehearsal of a job: every step of the job runs with the code and the data it will run with, and only the model's answers are not the model's. (2 classes, 13 functions)
 - [docpipe.status](docpipe.status.md): `docpipe status`, which stage left what for each document. (1 class, 4 functions)
 - [docpipe.upstream](docpipe.upstream.md): Pulls the files a profile is written against, at the version upstream currently calls its own. (1 class, 10 functions)
 - [docpipe.usage](docpipe.usage.md): Counts the tokens every run spends, into one SQLite file that outlives the runs. (1 class, 11 functions)
