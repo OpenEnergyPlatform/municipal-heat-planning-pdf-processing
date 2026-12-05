@@ -1168,7 +1168,9 @@ def reply_grammar(name: str, schema: dict, always: bool = False)
 
 The `response_format` of a request whose reply is *schema*: always
 for a request that never goes without its grammar, else as the rule
-`schema_grammar` and the provider say (`providers.reply_format`).
+`schema_grammar` and the provider say (`providers.reply_format`). Where
+that sends none, the form goes in a header (`providers.Unsent`), which
+the model does not read and a stand-in answers inside.
 
 ### send_request
 

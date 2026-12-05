@@ -2130,9 +2130,13 @@ def asked_values(kind: Optional[str], profile=None) -> dict:
 def reply_grammar(name: str, schema: dict, always: bool = False):
     """The `response_format` of a request whose reply is *schema*: always
     for a request that never goes without its grammar, else as the rule
-    `schema_grammar` and the provider say (`providers.reply_format`)."""
-    return (providers.grammar(name, schema) if always
-            else providers.reply_format("llm", name, schema))
+    `schema_grammar` and the provider say (`providers.reply_format`). Where
+    that sends none, the form goes in a header (`providers.Unsent`), which
+    the model does not read and a stand-in answers inside."""
+    if always:
+        return providers.grammar(name, schema)
+    shape = providers.reply_format("llm", name, schema)
+    return shape if shape is not None else providers.Unsent(name, schema)
 
 
 def send_request(client, system: str, conversation: list, limit: int,
@@ -2150,7 +2154,9 @@ def send_request(client, system: str, conversation: list, limit: int,
               "messages": [{"role": "system", "content": system},
                            *conversation],
               "extra_body": request_extras()}
-    if response_format is not None:
+    if isinstance(response_format, providers.Unsent):
+        kwargs["extra_headers"] = response_format.headers()
+    elif response_format is not None:
         kwargs["response_format"] = response_format
     return client.chat.completions.create(**kwargs)
 
@@ -6305,6 +6311,9 @@ def _main(argv: Optional[list], stack: ExitStack) -> int:
             # The check itself, and the second reading of a value that
             # does not hold (`passboxes.box_node_check`).
             follow_up.check = make_node_check_asker()
+            follow_up.box_requests_at_once = (
+                LIMIT.maximum if LIMIT is not None
+                else max(1, int(in_flight)))
             follow_up.ask = make_review_asker(args.image_root)
             follow_up.sources_for = make_review_sources(args.db,
                                                         content=content)

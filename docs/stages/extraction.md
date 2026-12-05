@@ -2463,7 +2463,12 @@ quote) and, for each quote, its whole piece with the title, head or heading
 (`piece_lines` lines), not a stretch of characters around it;
 no search and no other passage (`runner.make_node_check_asker`,
 `runner._node_check_payload`). The model says for the value and for each
-dimension whether that text carries it, and why not.
+dimension whether that text carries it, and why not. The rows of a document
+are checked side by side, as a stream of requests (`inflight.each`), as many
+at once as the run's request limit allows (`Run.box_requests_at_once`), and
+so are the second readings of the values that did not hold; what an answer
+changes is changed in the order of the rows, as one check after another
+would have left it.
 
 What holds stays as it is. Only what does not hold is asked again, with the
 search, since only then can a search bring anything:

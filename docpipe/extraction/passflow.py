@@ -385,6 +385,10 @@ class Run:
         self.documents: list = []       # [(id, file name)] the run reads
         self.named: Callable = lambda: None
         self.in_flight = 1
+        # The requests of one document's box that may be out at once (the
+        # node check's): the run's ceiling of model requests, so the box
+        # streams them and the request limit, not the box, bounds them.
+        self.box_requests_at_once = 1
         self.room: Optional[Callable] = None
         self.stats: Counter = Counter()
         self.locate = None

@@ -225,3 +225,50 @@ def test_a_field_without_a_row_is_read_unless_the_document_is_silent_on_it():
                 {"parameter": c.uri, "state": fields.EXHAUSTED}])
     spec = SimpleNamespace(parameters=[a, b, c, d])
     assert passboxes.missing_fields(stored, spec) == [c, d]
+
+
+# 9 -----------------------------------------------------------------------
+# The nodes of a document are checked side by side, as many at once as the
+# run's requests may be, AND the rows come out as the checks one after
+# another left them (owner decision 2026-12-05, on a rehearsal
+# that checked 161 nodes one after another in 20 minutes).
+
+def _counting_check(failing=()):
+    import threading
+    import time
+    lock = threading.Lock()
+    seen = {"open": 0, "most": 0}
+    plain = verdicts(failing=failing)
+
+    def check(row, parameter, slots, shown):
+        with lock:
+            seen["open"] += 1
+            seen["most"] = max(seen["most"], seen["open"])
+        time.sleep(0.05)
+        with lock:
+            seen["open"] -= 1
+        return plain(row, parameter, slots, shown)
+    return check, seen
+
+
+def _checked(at_once: int):
+    first = SLOTS[0].name
+    rows = [row_of() for _ in range(8)]
+    for at, row in enumerate(rows):
+        row["value"] = at
+    check, seen = _counting_check(failing=(first,))
+    _run, doc = doc_of(rows, check=check)
+    doc.run.box_requests_at_once = at_once
+    passboxes.box_node_check(doc.run, doc, {})
+    return rows, seen, doc
+
+
+def test_the_nodes_of_a_document_are_checked_side_by_side():
+    rows, seen, doc = _checked(8)
+    assert seen["most"] > 1
+    alone, seen_alone, doc_alone = _checked(1)
+    assert seen_alone["most"] == 1
+    assert json.dumps(rows, sort_keys=True) == json.dumps(alone,
+                                                          sort_keys=True)
+    assert doc.stats["nodes checked"] == doc_alone.stats["nodes checked"] == 8
+    assert doc.not_held == doc_alone.not_held

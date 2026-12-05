@@ -1085,3 +1085,24 @@ def test_a_benchmark_run_reads_one_at_a_time():
     dead = rules.load(None, environ={"EXTRACT_LLM_PARALLEL": "1"})
     assert dead["limit_adaptive"] is True
     assert dead["documents_in_flight"] > 1
+
+
+def test_a_form_that_is_no_grammar_goes_in_the_header_and_not_the_body():
+    # owner decision 2026-12-05: where a server of one's own gets no reply
+    # grammar, the request names its form in a header the model never reads
+    from docpipe import providers
+    taken = {}
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
+        create=lambda **kwargs: taken.update(kwargs))))
+    form = providers.Unsent("node_check_reply", {"type": "object"})
+    runner.send_request(client, "system", [{"role": "user", "content": "x"}],
+                        100, 0, form)
+    assert "response_format" not in taken
+    assert json.loads(taken["extra_headers"][providers.REPLY_FORM_HEADER]) \
+        == {"name": "node_check_reply", "schema": {"type": "object"}}
+    taken.clear()
+    grammar = providers.grammar("node_check_reply", {"type": "object"})
+    runner.send_request(client, "system", [{"role": "user", "content": "x"}],
+                        100, 0, grammar)
+    assert taken["response_format"] == grammar
+    assert "extra_headers" not in taken

@@ -206,3 +206,68 @@ def test_requests_sent_one_after_another_are_never_open_together(
     assert all(later["at"] >= earlier["done"] - 0.01
                for earlier, later in zip(seen, seen[1:]))
     assert time.time() - seen[0]["at"] >= 0.85
+
+
+# -- 7. the form in the header, and an answer that finds something ----------------
+# (owner decision 2026-12-05, on a rehearsal: the node check's
+# request names its form in a header on a server of one's own, and the
+# stand-in answers inside it with a find, so the steps after it get rows.)
+
+NODE_CHECK = {
+    "type": "object", "properties": {"checks": {
+        "type": "array", "items": {
+            "type": "object",
+            "properties": {"field": {"type": "string",
+                                     "enum": ["value", "year", "region"]},
+                           "holds": {"type": "boolean"},
+                           "why": {"type": "string"}},
+            "required": ["field", "holds", "why"],
+            "additionalProperties": False}}},
+    "required": ["checks"], "additionalProperties": False}
+
+
+def test_a_form_named_in_the_header_is_answered_inside_it(server):
+    from docpipe import providers
+    from docpipe.extraction import replies
+    base, log = server
+    names = ["value", "year", "region"]
+    headers = providers.Unsent("node_check_reply",
+                               replies.node_check(names)).headers()
+    answer = httpx.post(base + "/v1/chat/completions", timeout=30, json={
+        "model": MODEL, "messages": [{"role": "user", "content": "Check."}]},
+        headers={"Authorization": f"Bearer {KEY}", **headers})
+    answer.raise_for_status()
+    value = json.loads(answer.json()["choices"][0]["message"]["content"])
+    jsonschema.validate(value, replies.node_check(names))
+    # every field once, each holding: what the node check takes
+    assert replies.node_check_verdicts(value, names) == {
+        name: (True, "") for name in names}
+    lines = [json.loads(line) for line in log.read_text().splitlines()]
+    assert lines[-1]["schema"] == "node_check_reply"
+
+
+def test_the_least_answer_a_node_check_does_not_take():
+    # the case the header exists for: without the find, the least answer
+    # leaves every field out, and the node check refuses it
+    names = ["value", "year", "region"]
+    from docpipe.extraction import replies
+    assert replies.node_check_verdicts(standin.least(NODE_CHECK),
+                                       names) is None
+    assert replies.node_check_verdicts(
+        standin.least(NODE_CHECK, find=True), names) is not None
+
+
+def test_a_name_is_answered_as_a_new_entry_and_a_yes_as_true():
+    from docpipe.extraction import addressed
+    entry = addressed.entry_format(new=True)["json_schema"]["schema"]
+    assert standin.least(entry) == {"entry": 0}
+    assert standin.least(entry, find=True) == {"entry": addressed.NEW}
+    assert standin.least({"type": "boolean"}, find=True) is True
+
+
+def test_a_request_without_a_form_still_gets_a_text(server):
+    base, _log = server
+    reply = post(base, "/v1/chat/completions", {
+        "model": MODEL, "messages": [{"role": "user", "content": "Say."}],
+    })
+    assert reply["choices"][0]["message"]["content"] == standin.REPLY_TEXT

@@ -439,10 +439,12 @@ def box_node_check(run, doc: Doc, node: dict) -> None:
     (`review.review_row`); where that reading does not agree, the row is a
     refusal for `unbacked`.
     """
+    from .. import inflight
     from .review import review_row
     from .topup import owners_of
     from .trust import REVIEW_AGREE
     stats = doc.stats
+    asked: list = []
     for row in list(doc.tuples):
         parameter = doc.doc_spec.by_uri.get(row.get("parameter"))
         if parameter is None:
@@ -450,9 +452,32 @@ def box_node_check(run, doc: Doc, node: dict) -> None:
             continue
         slots = [slot for slot in fields.asked_slots(parameter)
                  if row.get(f"{slot.name}_state") == fields.READ]
+        asked.append((row, parameter, slots))
+
+    def verdicts_of(item):
+        row, parameter, slots = item
         pairs = owners_of(row, slots)
         shown = run.deps["owner_sources"](pairs) if pairs else {}
-        verdicts = run.check(row, parameter, slots, shown)
+        return run.check(row, parameter, slots, shown)
+
+    def reread_of(item):
+        row, parameter = item
+        reread = run.sources_for(row) or [] if run.sources_for else []
+        return (review_row(row, parameter, [fields.value_slot(parameter)],
+                           reread, run.ask) if reread and run.ask else "")
+
+    # The nodes of a document side by side (owner decision 2026-12-05, on
+    # a rehearsal that checked 161 nodes one after another in 20
+    # minutes): each check and each second reading is a request of its own,
+    # so they go out as a stream, as many at once as the run's requests may
+    # be (`Run.box_requests_at_once`). What an answer changes is changed
+    # here, in the order of the rows, by this thread alone.
+    at_once = int(getattr(run, "box_requests_at_once", 1))
+    rereads: list = []
+    for (row, parameter, slots), verdicts in inflight.each(
+            asked, verdicts_of, min(len(asked), at_once), name="node-check"):
+        if isinstance(verdicts, Exception):
+            raise verdicts
         if verdicts is None:
             stats["nodes not answered"] += 1
             doc.guard = True
@@ -481,9 +506,12 @@ def box_node_check(run, doc: Doc, node: dict) -> None:
         stats["values that did not hold"] += 1
         log.info("   node check: %s value %r does not hold: %s", doc.name,
                  row.get("value"), why)
-        reread = run.sources_for(row) or [] if run.sources_for else []
-        flag = (review_row(row, parameter, [fields.value_slot(parameter)],
-                           reread, run.ask) if reread and run.ask else "")
+        rereads.append((row, parameter))
+    for (row, parameter), flag in inflight.each(
+            rereads, reread_of, min(len(rereads), at_once),
+            name="node-reread"):
+        if isinstance(flag, Exception):
+            raise flag
         if flag == REVIEW_AGREE:
             stats["values kept by the second reading"] += 1
             continue

@@ -476,9 +476,14 @@ these steps, with the step as it was for the case that breaks it.
 `python -m docpipe.standin` serves what the jobs ask of their servers without
 a model: `/v1/models` with the window it is given, `/tokenize`, chat
 completions that answer with the least value of the reply schema of the
-request, embeddings as deterministic unit vectors of the given size,
+request that still finds something (a yes is true, a choice takes a named
+option such as "new", a list of verdicts names each field once), embeddings
+as deterministic unit vectors of the given size,
 `/rerank`, `/metrics` and `/health`, and a JSON Lines log of every request.
-Only the server is replaced: the client, the requests and everything the run
+A request whose reply form is not its grammar (a server of one's own without
+`schema_grammar` "all") names the form in the header `X-Reply-Form`, which
+the model never reads, and the stand-in answers inside it. Only the server
+is replaced: the client, the requests and everything the run
 does with an answer are the code under test. It lets every step of a job run
 on the CPU before the job gets a card. Each log line also says when its
 request came (`at`), how many were open then, itself counted (`open`), and

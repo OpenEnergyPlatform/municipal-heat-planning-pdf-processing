@@ -107,7 +107,12 @@ def test_the_schema_goes_out_where_the_installation_says(monkeypatch):
     schema = replies.phrase()
     monkeypatch.setenv("LLM_PROVIDER", "openai-compatible")
     monkeypatch.setenv("LLM_SCHEMA", "auto")
-    assert providers.formatted("llm", "phrase", schema) == {}
+    # no grammar in the body; the form only in the header the model never
+    # reads (owner decision 2026-12-05, for the stand-in)
+    unsent = providers.formatted("llm", "phrase", schema)
+    assert "response_format" not in unsent
+    assert unsent["extra_headers"] == providers.Unsent(
+        "phrase", schema).headers()
     monkeypatch.setenv("LLM_SCHEMA", "all")
     sent = providers.formatted("llm", "phrase", schema)
     assert sent["response_format"]["json_schema"]["schema"] is schema

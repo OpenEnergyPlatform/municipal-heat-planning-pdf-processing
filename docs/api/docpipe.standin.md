@@ -15,8 +15,10 @@ a few documents, against this server, which answers as vLLM answers:
     GET  /v1/models            the served models, each with its window
     POST /tokenize             a count of the tokens of a text or a chat
     POST /v1/chat/completions  an answer; inside the reply schema where the
-                               request names one (the least the schema
-                               allows), else a short text
+                               request names one, as its grammar or in the
+                               header X-Reply-Form (the least the schema
+                               allows that finds something), else a short
+                               text
     POST /v1/embeddings        a unit vector per input, the same for the
                                same input (the OpenAI and the messages form)
     POST /rerank, /v1/rerank   a score per document, the same for the same
@@ -99,7 +101,7 @@ def tokenize(self, body: dict) -> dict
 #### StandIn.chat
 
 ```python
-def chat(self, body: dict) -> dict
+def chat(self, body: dict, header: Optional[str] = None) -> dict
 ```
 
 #### StandIn.embeddings
@@ -125,20 +127,37 @@ def metrics(self) -> str
 ### least
 
 ```python
-def least(schema: Any, defs: Optional[dict] = None, depth: int = 0) -> Any
+def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
+          find: bool = False) -> Any
 ```
 
 The smallest value *schema* (JSON Schema) allows: the required
 properties of an object, the fewest items of an array, the first entry
 of a list of options, the lowest number, the shortest string.
 
+With *find* the smallest answer that finds something (owner decision
+2026-12-05, on a rehearsal, whose graph was empty because
+every name was answered "no entry" and whose node check took no answer):
+a yes is true, a choice takes a named option ("new") before a bare
+number, and a list of objects keyed by a closed list (the verdicts of a
+node check, one per field) names each entry of that list once.
+
 ### reply_schema
 
 ```python
-def reply_schema(body: dict) -> Optional[dict]
+def reply_schema(body: dict, header: Optional[str] = None) -> Optional[dict]
 ```
 
-The schema a chat request asks its reply inside, None for none.
+The schema a chat request asks its reply inside, None for none: its
+grammar, else the form its header names (*header*).
+
+### form_of
+
+```python
+def form_of(header: Optional[str]) -> Optional[tuple]
+```
+
+(name, schema) of the reply form a header names, None for none.
 
 ### tokens_of_text
 

@@ -12,8 +12,10 @@ a few documents, against this server, which answers as vLLM answers:
     GET  /v1/models            the served models, each with its window
     POST /tokenize             a count of the tokens of a text or a chat
     POST /v1/chat/completions  an answer; inside the reply schema where the
-                               request names one (the least the schema
-                               allows), else a short text
+                               request names one, as its grammar or in the
+                               header X-Reply-Form (the least the schema
+                               allows that finds something), else a short
+                               text
     POST /v1/embeddings        a unit vector per input, the same for the
                                same input (the OpenAI and the messages form)
     POST /rerank, /v1/rerank   a score per document, the same for the same
@@ -55,17 +57,25 @@ PICTURE_TOKENS = 256
 
 # -- the least a schema allows -------------------------------------------------
 
-def least(schema: Any, defs: Optional[dict] = None, depth: int = 0) -> Any:
+def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
+          find: bool = False) -> Any:
     """The smallest value *schema* (JSON Schema) allows: the required
     properties of an object, the fewest items of an array, the first entry
-    of a list of options, the lowest number, the shortest string."""
+    of a list of options, the lowest number, the shortest string.
+
+    With *find* the smallest answer that finds something (owner decision
+    2026-12-05, on a rehearsal, whose graph was empty because
+    every name was answered "no entry" and whose node check took no answer):
+    a yes is true, a choice takes a named option ("new") before a bare
+    number, and a list of objects keyed by a closed list (the verdicts of a
+    node check, one per field) names each entry of that list once."""
     if depth > 40 or not isinstance(schema, dict):
         return None
     defs = defs if defs is not None else {
         **(schema.get("definitions") or {}), **(schema.get("$defs") or {})}
     if "$ref" in schema:
         name = str(schema["$ref"]).rsplit("/", 1)[-1]
-        return least(defs.get(name, {}), defs, depth + 1)
+        return least(defs.get(name, {}), defs, depth + 1, find)
     if "const" in schema:
         return schema["const"]
     if schema.get("enum"):
@@ -76,11 +86,15 @@ def least(schema: Any, defs: Optional[dict] = None, depth: int = 0) -> Any:
             usable = [one for one in options
                       if not (isinstance(one, dict)
                               and one.get("type") == "null")]
-            return least((usable or options)[0], defs, depth + 1)
+            if find:
+                named = [one for one in usable if isinstance(one, dict)
+                         and ("enum" in one or "const" in one)]
+                usable = named or usable
+            return least((usable or options)[0], defs, depth + 1, find)
     if schema.get("allOf"):
         merged: dict = {}
         for one in schema["allOf"]:
-            value = least(one, defs, depth + 1)
+            value = least(one, defs, depth + 1, find)
             if isinstance(value, dict):
                 merged.update(value)
         return merged
@@ -90,14 +104,19 @@ def least(schema: Any, defs: Optional[dict] = None, depth: int = 0) -> Any:
                     kind[0] if kind else None)
     if kind == "object" or (kind is None and "properties" in schema):
         properties = schema.get("properties") or {}
-        return {name: least(properties.get(name, {}), defs, depth + 1)
+        return {name: least(properties.get(name, {}), defs, depth + 1, find)
                 for name in schema.get("required") or ()}
     if kind == "array":
         item = schema.get("items") or {}
         prefix = schema.get("prefixItems") or []
         count = int(schema.get("minItems") or 0)
-        out = [least(one, defs, depth + 1) for one in prefix[:count]]
-        out += [least(item, defs, depth + 1)
+        keyed = _keyed_by(item, defs) if find else None
+        if keyed is not None:
+            name, entries = keyed
+            return [{**least(item, defs, depth + 1, find), name: entry}
+                    for entry in entries]
+        out = [least(one, defs, depth + 1, find) for one in prefix[:count]]
+        out += [least(item, defs, depth + 1, find)
                 for _ in range(max(0, count - len(out)))]
         return out
     if kind == "string":
@@ -109,16 +128,41 @@ def least(schema: Any, defs: Optional[dict] = None, depth: int = 0) -> Any:
         value = low if low is not None else 0
         return int(value) if kind == "integer" else float(value)
     if kind == "boolean":
-        return False
+        return find
     return None
 
 
-def reply_schema(body: dict) -> Optional[dict]:
-    """The schema a chat request asks its reply inside, None for none."""
+def _keyed_by(item: Any, defs: dict) -> Optional[tuple]:
+    """(property, its entries) where the items of a list are objects that
+    require a property with a closed list of entries, else None."""
+    if isinstance(item, dict) and "$ref" in item:
+        item = defs.get(str(item["$ref"]).rsplit("/", 1)[-1], {})
+    if not isinstance(item, dict):
+        return None
+    properties = item.get("properties") or {}
+    for name in item.get("required") or ():
+        entries = (properties.get(name) or {}).get("enum")
+        if entries:
+            return name, list(entries)
+    return None
+
+
+# The header a request names its reply form in where the form is not its
+# grammar (`docpipe.providers.REPLY_FORM_HEADER`; spelled out here, so the
+# stand-in imports nothing of the code it stands in for).
+REPLY_FORM_HEADER = "X-Reply-Form"
+
+
+def reply_schema(body: dict, header: Optional[str] = None) -> Optional[dict]:
+    """The schema a chat request asks its reply inside, None for none: its
+    grammar, else the form its header names (*header*)."""
     shape = body.get("response_format") or {}
     if isinstance(shape, dict) and shape.get("type") == "json_schema":
         inner = shape.get("json_schema") or {}
         return inner.get("schema") or {}
+    named = form_of(header)
+    if named is not None:
+        return named[1]
     extra = body.get("guided_json") or (
         body.get("structured_outputs") or {}).get("json")
     if isinstance(extra, str):
@@ -127,6 +171,19 @@ def reply_schema(body: dict) -> Optional[dict]:
         except ValueError:
             extra = None
     return extra if isinstance(extra, dict) else None
+
+
+def form_of(header: Optional[str]) -> Optional[tuple]:
+    """(name, schema) of the reply form a header names, None for none."""
+    if not header:
+        return None
+    try:
+        form = json.loads(header)
+    except ValueError:
+        return None
+    if not isinstance(form, dict) or not isinstance(form.get("schema"), dict):
+        return None
+    return str(form.get("name") or ""), form["schema"]
 
 
 # -- counts and vectors ----------------------------------------------------------
@@ -241,16 +298,18 @@ class StandIn:
                    "tokens": count})
         return {"count": count, "max_model_len": self.window, "tokens": []}
 
-    def chat(self, body: dict) -> dict:
-        schema = reply_schema(body)
-        text = (json.dumps(least(schema), ensure_ascii=False)
+    def chat(self, body: dict, header: Optional[str] = None) -> dict:
+        schema = reply_schema(body, header)
+        text = (json.dumps(least(schema, find=True), ensure_ascii=False)
                 if schema is not None else REPLY_TEXT)
         prompt = tokens_of_messages(body.get("messages") or [])
         answer = tokens_of_text(text)
         shape = (body.get("response_format") or {}).get("json_schema") or {}
+        named = form_of(header)
+        name = shape.get("name") or (named[0] if named else None)
         self.note({"path": "/v1/chat/completions",
                    "model": self.model_of(body),
-                   "schema": shape.get("name") if schema is not None else None,
+                   "schema": name if schema is not None else None,
                    "max_tokens": body.get("max_tokens"),
                    "prompt_tokens": prompt})
         count = max(1, int(body.get("n") or 1))
@@ -376,7 +435,11 @@ def handler_of(standin: StandIn):
             try:
                 if standin.delay:
                     time.sleep(standin.delay)
-                self._send(200, route(body))
+                if route == standin.chat:
+                    self._send(200, route(
+                        body, self.headers.get(REPLY_FORM_HEADER)))
+                else:
+                    self._send(200, route(body))
             except Exception as exc:       # noqa: BLE001 - said to the client
                 self._send(500, {"error": f"{type(exc).__name__}: {exc}"})
             finally:

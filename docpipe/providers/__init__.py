@@ -155,10 +155,38 @@ def reply_format(role: str, name: str, schema: dict, otherwise=None):
     return otherwise
 
 
+# The header a request carries its reply form in where the form does not go
+# out as the reply's grammar (owner decision 2026-12-05, on a rehearsal,
+# whose stand-in could not answer the node check: the check's
+# request names no form on a server of one's own, and the stand-in answered
+# it with plain text three times per node). The model reads no header, so
+# what it is asked stays word for word what it was; the stand-in
+# (`docpipe.standin`) answers inside the form it names.
+REPLY_FORM_HEADER = "X-Reply-Form"
+
+
+class Unsent:
+    """A reply form that does not go out as the grammar of its request:
+    its name and schema, sent in the header `REPLY_FORM_HEADER`."""
+
+    def __init__(self, name: str, schema: dict):
+        self.name = name
+        self.schema = schema
+
+    def headers(self) -> dict:
+        return {REPLY_FORM_HEADER: json.dumps(
+            {"name": self.name, "schema": self.schema}, ensure_ascii=True,
+            separators=(",", ":"))}
+
+
 def formatted(role: str, name: str, schema: dict, otherwise=None) -> dict:
-    """`reply_format` as keyword arguments: empty when nothing is sent."""
+    """`reply_format` as keyword arguments; where it sends no grammar, the
+    form goes in its header (`Unsent`)."""
     shape = reply_format(role, name, schema, otherwise)
-    return {} if shape is None else {"response_format": shape}
+    out = {} if shape is None else {"response_format": shape}
+    if shape is None or shape.get("type") != "json_schema":
+        out["extra_headers"] = Unsent(name, schema).headers()
+    return out
 
 
 def request_options(role: str) -> dict:

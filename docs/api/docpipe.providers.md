@@ -129,7 +129,8 @@ getting that unless LLM_SCHEMA=all.
 def formatted(role: str, name: str, schema: dict, otherwise=None) -> dict
 ```
 
-`reply_format` as keyword arguments: empty when nothing is sent.
+`reply_format` as keyword arguments; where it sends no grammar, the
+form goes in its header (`Unsent`).
 
 ### request_options
 
