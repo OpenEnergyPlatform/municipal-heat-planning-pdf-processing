@@ -617,18 +617,25 @@ SETTINGS = (
       "Address of the sandbox service; empty turns the calculation feature "
       "off.",
       stages=("extract", "chat")),
+    S("KWP_SANDBOX_BACKEND", "sandbox.backend", "str", "podman",
+      "What runs the sandbox's containers: podman (llm-sandbox, without a "
+      "network) or apptainer (instances of a SIF without the host's files, "
+      "home or environment, with its network).",
+      stages=("sandbox",)),
     S("KWP_SANDBOX_HOST", "sandbox.host", "str", "127.0.0.1",
       "Interface the sandbox service listens on.",
       stages=("sandbox",)),
     S("KWP_SANDBOX_IMAGE", "sandbox.image",
       "str", "localhost/kwp-sandbox:latest",
-      "Container image every sandbox run executes in.",
+      "Container image every sandbox run executes in; for apptainer the "
+      "path of a SIF file.",
       stages=("sandbox",)),
     S("KWP_SANDBOX_MAX_TIMEOUT", "sandbox.max_timeout", "int", "30",
       "Longest execution time in seconds one run may be given.",
       stages=("sandbox",)),
     S("KWP_SANDBOX_MEM", "sandbox.mem", "str", "512m",
-      "Memory limit of each sandbox container.",
+      "Memory limit of each sandbox container; for apptainer the limit of "
+      "each run's data.",
       stages=("sandbox",)),
     S("KWP_SANDBOX_PARALLEL", "sandbox.parallel", "int", "1",
       "Containers the sandbox service runs at a time.",

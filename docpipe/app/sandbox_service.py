@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
 """
-sandbox_service.py: Localhost HTTP wrapper around llm-sandbox.
+sandbox_service.py: Localhost HTTP wrapper around a sandbox for model code.
 
 The service keeps KWP_SANDBOX_PARALLEL containers for as long as it runs,
-with no network, resource limits, every capability dropped and an execution
-timeout, so untrusted, possibly prompt-injected LLM code cannot reach the
-host or the network. Each request runs in one of them, and what the run left
-behind, its processes and its files, is cleared before that container serves
-the next one. The server binds loopback only and is guarded by a bearer
-token; it must not be exposed directly.
+with resource limits, every capability dropped and an execution timeout, so
+untrusted, possibly prompt-injected LLM code cannot reach the host. Each
+request runs in one of them, and what the run left behind, its processes and
+its files, is cleared before that container serves the next one. The server
+binds loopback only and is guarded by a bearer token; it must not be exposed
+directly.
+
+Two backends (KWP_SANDBOX_BACKEND). `podman` (llm-sandbox) also takes the
+containers' network. `apptainer`, for a machine with Apptainer and no podman,
+keeps instances of a SIF (KWP_SANDBOX_IMAGE) that see none of the host's
+files, its home or the service's environment, with a memory limit on each
+run's data; they keep the host's network, which Apptainer can only take
+where the system grants users a network namespace.
 
     POST /run   Authorization: Bearer <KWP_SANDBOX_TOKEN>
        body: {"code": "<python>", "context": {"var": <json-value>, ...},
@@ -30,10 +37,17 @@ from __future__ import annotations
 
 import json
 import os
+import queue
+import shutil
 import signal
+import subprocess
+import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from types import SimpleNamespace
 
 try:
     from llm_sandbox.const import SandboxBackend
@@ -53,6 +67,7 @@ DEFAULT_TIMEOUT = int(os.environ.get("KWP_SANDBOX_TIMEOUT", "20"))
 MAX_TIMEOUT = int(os.environ.get("KWP_SANDBOX_MAX_TIMEOUT", "30"))
 MEM = os.environ.get("KWP_SANDBOX_MEM", "512m")
 PARALLEL = int(os.environ.get("KWP_SANDBOX_PARALLEL", "1"))
+BACKEND = os.environ.get("KWP_SANDBOX_BACKEND", "podman")
 
 # Container hardening. `network_mode: none` is the key guard. Resource limits are
 # best-effort under rootless cgroupfs but do not break container creation.
@@ -106,6 +121,183 @@ for top in ("/sandbox", "/tmp", "/var/tmp", "/dev/shm"):
 """
 CLEAR_TIMEOUT = 20
 
+# ── The apptainer backend ────────────────────────────────────────────────────
+# Each instance binds a work dir of its own at /sandbox and nothing else of the
+# host: --containall gives it its own /tmp, /var/tmp and /dev/shm, its own
+# processes and none of the service's environment; --no-mount bind-paths drops
+# the directories the system configuration binds into every container (on a
+# cluster the workspace with its keys). Apptainer starts with only the
+# environment below, so none of the job's APPTAINERENV_ names (the keys among
+# them) and no bind list reaches a container. One numerical thread per run: a
+# library that starts a thread per core of the host would spend the memory
+# limit on their stacks.
+APPTAINER = "apptainer"
+RUN_ENV = ("OPENBLAS_NUM_THREADS=1", "OMP_NUM_THREADS=1", "MKL_NUM_THREADS=1")
+# What apptainer itself may take beyond a run's own limit, before the
+# service gives up on the call.
+APPTAINER_SLACK = 30
+
+
+def _apptainer(argv: list, env: dict, timeout: float, cwd=None):
+    """One call of apptainer: (exit code, stdout, stderr), exit code None
+    where it took longer than *timeout* and was killed with its children."""
+    proc = subprocess.Popen([APPTAINER, *argv], env=env, cwd=cwd,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            start_new_session=True)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        out, err = proc.communicate()
+        return None, _text(out), _text(err)
+    return proc.returncode, _text(out), _text(err)
+
+
+def _text(data: bytes) -> str:
+    return (data or b"").decode("utf-8", errors="replace")
+
+
+def data_limit_kb(size: str) -> int:
+    """KWP_SANDBOX_MEM ("512m", "2g", "524288k", bytes without a unit) in the
+    KiB `ulimit -d` takes."""
+    size = str(size).strip().lower().rstrip("b")
+    units = {"k": 1, "m": 1024, "g": 1024 ** 2}
+    if size and size[-1] in units:
+        return max(1, int(float(size[:-1]) * units[size[-1]]))
+    return max(1, int(size) // 1024)
+
+
+def apptainer_env(home: str) -> dict:
+    """The environment apptainer starts with: a path, and a home of the
+    service's own, where apptainer keeps its instances' state and logs."""
+    return {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": home,
+            "LANG": "C.UTF-8"}
+
+
+def start_argv(image: str, work: str, name: str) -> list:
+    return ["instance", "start", "--containall", "--no-home",
+            "--no-mount", "bind-paths", "--bind", f"{work}:/sandbox",
+            image, name]
+
+
+def run_argv(name: str, script: str, timeout: int, mem_kb: int) -> list:
+    """A run of /sandbox/<script> in the instance: the data limit and the time
+    limit on the run itself, killed at its limit."""
+    return ["exec", "--cleanenv", "--pwd", "/sandbox", f"instance://{name}",
+            "env", *RUN_ENV, "/bin/sh", "-c",
+            'ulimit -d "$1" && exec timeout -s KILL "$2" python3 -I "$3"',
+            "sh", str(mem_kb), str(timeout), f"/sandbox/{script}"]
+
+
+def clear_argv(name: str, script: str) -> list:
+    """The clearing, run without a wrapper: it kills every process of the
+    instance but its init and itself, and a wrapper would be one of them."""
+    return ["exec", "--cleanenv", "--pwd", "/sandbox", f"instance://{name}",
+            "python3", "-I", f"/sandbox/{script}"]
+
+
+class ApptainerPool:
+    """KWP_SANDBOX_PARALLEL instances of the image, started with the service
+    and kept until it ends; one run at a time in each."""
+
+    def __init__(self, image: str, parallel: int, acquire_timeout: float = 600):
+        self.image = image
+        self.acquire_timeout = acquire_timeout
+        self.base = Path(tempfile.mkdtemp(prefix="kwp-sandbox-"))
+        home = self.base / "home"
+        home.mkdir()
+        self.env = apptainer_env(str(home))
+        self.idle: queue.Queue = queue.Queue()
+        self.names: list = []
+        try:
+            for i in range(parallel):
+                name = f"kwp-sandbox-{os.getpid()}-{i}"
+                work = self.base / f"work{i}"
+                work.mkdir()
+                self.names.append(name)
+                self.start(name, work)
+                self.idle.put((name, work))
+        except BaseException:           # a failed start, or the job's SIGTERM
+            self.close()
+            raise
+
+    def start(self, name: str, work: Path) -> None:
+        code, _, err = _apptainer(start_argv(self.image, str(work), name),
+                                  self.env, READY_TIMEOUT, cwd=str(work))
+        if code != 0:
+            raise RuntimeError(f"apptainer could not start {name}: "
+                               + err.strip()[-500:])
+
+    def stop(self, name: str) -> None:
+        _apptainer(["instance", "stop", name], self.env, 60)
+
+    def acquire(self):
+        try:
+            return self.idle.get(timeout=self.acquire_timeout)
+        except queue.Empty:
+            raise RuntimeError(f"no sandbox instance free in "
+                               f"{self.acquire_timeout:.0f} s") from None
+
+    def release(self, name: str, work: Path, broken: bool) -> None:
+        """Back into the pool; an instance a run or its clearing broke is
+        started anew first, on an emptied work dir."""
+        if broken:
+            self.stop(name)
+            shutil.rmtree(work, ignore_errors=True)
+            work.mkdir(exist_ok=True)
+            try:
+                self.start(name, work)
+            except RuntimeError as e:
+                print(f"sandbox: {e}; {name} is out of the pool",
+                      file=sys.stderr, flush=True)
+                return
+        self.idle.put((name, work))
+
+    def get_stats(self) -> dict:
+        return {"state_counts": {"idle": self.idle.qsize()}}
+
+    def close(self) -> None:
+        for name in self.names:
+            self.stop(name)
+        shutil.rmtree(self.base, ignore_errors=True)
+
+
+class ApptainerSession:
+    """One instance of the pool for one run and its clearing, the shape of
+    llm-sandbox's PooledSandboxSession that `_run` uses."""
+
+    def __init__(self, pool_manager: ApptainerPool):
+        self.pool = pool_manager
+        self.count = 0
+
+    def __enter__(self):
+        self.name, self.work = self.pool.acquire()
+        return self
+
+    def __exit__(self, kind, *_):
+        self.pool.release(self.name, self.work, broken=kind is not None)
+        return False
+
+    def run(self, code: str, timeout: int):
+        self.count += 1
+        script = f"run_{os.getpid()}_{threading.get_ident()}_{self.count}.py"
+        (self.work / script).write_text(code, encoding="utf-8")
+        clearing = code == CLEAR
+        argv = (clear_argv(self.name, script) if clearing
+                else run_argv(self.name, script, timeout, data_limit_kb(MEM)))
+        try:
+            exit_code, out, err = _apptainer(argv, self.pool.env,
+                                             timeout + APPTAINER_SLACK)
+        finally:
+            if clearing:
+                (self.work / script).unlink(missing_ok=True)
+        if exit_code is None:
+            raise TimeoutError(f"apptainer did not answer in "
+                               f"{timeout + APPTAINER_SLACK} s")
+        if exit_code == 137 and not clearing:
+            err += f"\nthe run was stopped at its time limit of {timeout} s"
+        return SimpleNamespace(exit_code=exit_code, stdout=out, stderr=err)
+
 
 def _preamble(context: dict) -> str:
     """Inject each context entry as a JSON-decoded variable before the user code."""
@@ -138,9 +330,11 @@ def run_code(code: str, context: dict | None, timeout: int) -> dict:
 
 def _run(code: str, context: dict | None, timeout: int) -> dict:
     full = _preamble(context or {}) + (code or "")
+    session_of = (ApptainerSession if BACKEND == "apptainer"
+                  else PooledSandboxSession)
     with _LOCK:
         try:
-            with PooledSandboxSession(pool_manager=POOL) as session:
+            with session_of(pool_manager=POOL) as session:
                 try:
                     result = session.run(full, timeout=timeout)
                 finally:
@@ -199,6 +393,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def open_pool():
     """The containers of this service, made when it starts."""
+    if BACKEND == "apptainer":
+        return ApptainerPool(IMAGE, PARALLEL,
+                             POOL_CONFIG["acquisition_timeout"])
     return create_pool_manager(backend=SandboxBackend.PODMAN, lang="python",
                                image=IMAGE, keep_template=True,
                                runtime_configs=HARDENING,
@@ -223,13 +420,20 @@ def main(argv=None) -> None:
     argparse.ArgumentParser(
         prog="docpipe sandbox",
         description="The service that runs code a model wrote, in a "
-                    "container without a network. It takes no arguments: "
+                    "container (podman: without a network; apptainer: "
+                    "without the host's files). It takes no arguments: "
                     "where it listens and what a run may use are settings "
                     "(`docpipe config --stage sandbox`), and "
                     "KWP_SANDBOX_TOKEN has to be set.").parse_args(argv)
-    if create_pool_manager is None:
+    if BACKEND not in ("podman", "apptainer"):
+        raise SystemExit(f"KWP_SANDBOX_BACKEND is podman or apptainer, "
+                         f"not {BACKEND!r}")
+    if BACKEND == "podman" and create_pool_manager is None:
         raise SystemExit("the sandbox service needs llm-sandbox: "
                          "pip install 'docpipe[sandbox]'")
+    if BACKEND == "apptainer" and shutil.which(APPTAINER) is None:
+        raise SystemExit("KWP_SANDBOX_BACKEND=apptainer, and there is no "
+                         "apptainer on the PATH")
     if not TOKEN:
         raise SystemExit("KWP_SANDBOX_TOKEN must be set")
     global POOL
@@ -243,7 +447,7 @@ def main(argv=None) -> None:
     wait_until_ready(POOL, READY_TIMEOUT)
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"kwp sandbox service listening on {HOST}:{PORT}, "
-          f"{PARALLEL} container(s)", flush=True)
+          f"{PARALLEL} container(s), {BACKEND}", flush=True)
     try:
         server.serve_forever()
     finally:

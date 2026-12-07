@@ -1958,6 +1958,11 @@ per run cost two to twelve seconds from an image store on a network disk. The
 service answers only once every container stands, which takes about half a
 minute each, one after the other (`KWP_SANDBOX_READY_TIMEOUT`): a run that came
 earlier made a container of its own while podman was still starting, and failed.
+Under apptainer (`KWP_SANDBOX_BACKEND`) the containers are instances of a SIF
+that stand in under a second each; the clearing is the same and runs in the
+instance without the wrapper of a run's limits, since it kills every process
+but the instance's own, and an instance whose clearing failed is started anew
+before it serves again.
 
 ### Completing a document from outside it
 

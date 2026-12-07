@@ -460,8 +460,13 @@ external viewer; it touches no database and imports no Streamlit, so it is
 tested alone. `pdfjs_overlay.js` is the client side of the highlight
 rectangles in such a viewer. `sandbox_service.py` is a separate HTTP server, not
 imported by the app, that a deployment runs and points `CODE_EXEC_URL` at
-(`docpipe sandbox`): one authenticated `POST /run` at a time, in a fresh
-container with no network, every capability dropped and a memory limit.
+(`docpipe sandbox`): one authenticated `POST /run` at a time, in one of the
+containers it keeps, every capability dropped and a memory limit. Under
+podman a container has no network. Under apptainer (`KWP_SANDBOX_BACKEND`,
+for a machine without podman) it is an instance of a SIF that sees none of
+the host's files, its home or the service's environment, with a limit on each
+run's data instead of a cgroup and with the host's network, which Apptainer
+can only take where the system grants users a network namespace.
 `scripts/inference_app_smoketest.py` checks a deployment's embedding backend
 by hand: vector dimension, normalisation, image and image-and-text queries,
 and batch against single. It is run by a person.
@@ -546,15 +551,22 @@ reads live in `db.py`.
 <details>
 <summary><code>docpipe/app/sandbox_service.py</code></summary>
 
-sandbox_service.py: Localhost HTTP wrapper around llm-sandbox.
+sandbox_service.py: Localhost HTTP wrapper around a sandbox for model code.
 
 The service keeps KWP_SANDBOX_PARALLEL containers for as long as it runs,
-with no network, resource limits, every capability dropped and an execution
-timeout, so untrusted, possibly prompt-injected LLM code cannot reach the
-host or the network. Each request runs in one of them, and what the run left
-behind, its processes and its files, is cleared before that container serves
-the next one. The server binds loopback only and is guarded by a bearer
-token; it must not be exposed directly.
+with resource limits, every capability dropped and an execution timeout, so
+untrusted, possibly prompt-injected LLM code cannot reach the host. Each
+request runs in one of them, and what the run left behind, its processes and
+its files, is cleared before that container serves the next one. The server
+binds loopback only and is guarded by a bearer token; it must not be exposed
+directly.
+
+Two backends (KWP_SANDBOX_BACKEND). `podman` (llm-sandbox) also takes the
+containers' network. `apptainer`, for a machine with Apptainer and no podman,
+keeps instances of a SIF (KWP_SANDBOX_IMAGE) that see none of the host's
+files, its home or the service's environment, with a memory limit on each
+run's data; they keep the host's network, which Apptainer can only take
+where the system grants users a network namespace.
 
     POST /run   Authorization: Bearer <KWP_SANDBOX_TOKEN>
        body: {"code": "<python>", "context": {"var": <json-value>, ...},

@@ -46,7 +46,7 @@ project file say when it is imported, so the command settles both first.
 | `pages` | build the page index the harvest searches beside the vectors (`docpipe pages DB`; `--check` says whether it is there and current, see [asking the corpus](inference.md)) |
 | `values-index` | build the vectors the chat finds harvested values by (see [asking the corpus](inference.md)) |
 | `chat` | the chat over a processed corpus (see [the app](app.md)) |
-| `sandbox` | the service that runs code a model wrote, in a container without a network |
+| `sandbox` | the service that runs code a model wrote, in a container (podman: without a network; apptainer: without the host's files) |
 | `init` | start a project in this folder |
 | `doctor` | check this installation |
 | `config` | every setting, its value and where the value comes from |
