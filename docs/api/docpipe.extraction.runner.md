@@ -1253,6 +1253,15 @@ def worded(words: str, payload: dict) -> str
 
 A message: its words, then what it shows as JSON.
 
+### asks_side_by_side
+
+```python
+def asks_side_by_side() -> bool
+```
+
+Does `run_each` run its jobs side by side? Where the run has its
+threads (`AHEAD`): the request limit is on.
+
 ### run_each
 
 ```python

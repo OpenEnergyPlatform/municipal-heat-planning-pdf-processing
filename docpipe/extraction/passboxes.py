@@ -25,9 +25,10 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import threading
 from collections import Counter
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from .. import rules
 from . import archive, fields, holes, trace
@@ -246,6 +247,107 @@ def box_open(run, doc: Doc, node: dict) -> None:
                                                for _p, _s, rows in work)
 
 
+# -- the dimensions of a document side by side --------------------------------
+
+class Alongside:
+    """A document as the dimensions of one of its parameters see it while
+    those of its other parameters run beside them (`by_parameter_beside`):
+    the dimension it is at (`unit`), what it counts (`stats`) and the rows
+    it makes refusals of (`demoted`) are its own; everything else it reads
+    and sets is the document's."""
+
+    OWN = ("unit", "stats", "demoted")
+
+    def __init__(self, doc: Doc):
+        object.__setattr__(self, "_doc", doc)
+        object.__setattr__(self, "unit", None)
+        object.__setattr__(self, "stats", Counter())
+        object.__setattr__(self, "demoted", [])
+
+    def __getattr__(self, name: str):
+        return getattr(self._doc, name)
+
+    def __setattr__(self, name: str, value) -> None:
+        if name in self.OWN:
+            object.__setattr__(self, name, value)
+        else:
+            setattr(self._doc, name, value)
+
+
+def by_parameter(items: list, parameter_of: Callable) -> list:
+    """[[item, ...]] *items* by their parameter (`parameter_of(item).uri`),
+    in the order of each parameter's first item, each parameter's items in
+    their order."""
+    groups: dict = {}
+    for item in items:
+        groups.setdefault(parameter_of(item).uri, []).append(item)
+    return list(groups.values())
+
+
+def by_parameter_beside(run, doc: Doc, items: list, parameter_of: Callable,
+                        step: Callable) -> bool:
+    """step(view, item) for each dimension of *items* of *doc*, the
+    dimensions of one parameter one after the other in their order and the
+    parameters side by side; False where they are to go one after the other
+    as before, and nothing was asked.
+
+    A dimension is asked over the rows of its parameter and changes those
+    rows alone (`sweep_ask`, `sweep_decide`): two parameters share no row,
+    so their dimensions wait for nothing of each other, while those of one
+    parameter do, since a request shows what its row has read. They go side
+    by side where the rows of one dimension do (the dependency "beside":
+    the run has threads and the drawing's frame of values asks together,
+    `surveyed.SurveyedHarvest.sweeps_together`; owner decision 2026-12-08,
+    "Ja, wie die Ernte"), each parameter on a thread of its own, apart from
+    the run's threads its rows are asked on (`runner.AHEAD`), so that no
+    thread waits for itself. What a dimension counts and the rows it makes
+    refusals of are its view's (`Alongside`) and come to the document when
+    every parameter has ended, the refusals in the order of *items*: the
+    document ends as one dimension after the other would have left it. Its
+    place in the stamp's list and its years are asked before
+    (`Doc.position`, `Doc.bases`), as the first dimension asks them before
+    anything is entered. Where a dimension fails, no other one starts, and
+    the first failure in the order of the parameters is raised."""
+    beside = (getattr(run, "deps", None) or {}).get("beside")
+    if beside is None or not beside(doc.document_id):
+        return False
+    groups = by_parameter(items, parameter_of)
+    if len(groups) < 2:
+        return False
+    from .. import inflight
+    doc.position
+    doc.bases
+    place = {id(item): at for at, item in enumerate(items)}
+    refused: dict = {}
+    failed = threading.Event()
+
+    def chain(group: list) -> Counter:
+        view = Alongside(doc)
+        try:
+            for item in group:
+                if failed.is_set():
+                    break
+                view.demoted = refused[place[id(item)]] = []
+                step(view, item)
+        except Exception:
+            failed.set()
+            raise
+        return view.stats
+
+    first = None
+    for _group, got in inflight.each(groups, chain, len(groups),
+                                     name="parameters"):
+        if isinstance(got, Exception):
+            first = first or got
+            continue
+        doc.stats.update(got)
+    for at in sorted(refused):
+        doc.demoted.extend(refused[at])
+    if first is not None:
+        raise first
+    return True
+
+
 # -- one dimension ------------------------------------------------------------
 
 def box_take_back(run, doc: Doc, node: dict) -> None:
@@ -298,15 +400,26 @@ def box_reopen_closed(run, doc: Doc, node: dict) -> None:
     asked. They carry `out_of_slice`, which is not a reading and not a
     finding about the plan: it says the row left before the question."""
     deps = run.deps
-    for parameter, slot, mine in reopened_by_gate(
-            doc.tuples, doc.doc_spec, deps.get("slice_gate") or {},
-            deps.get("frame_names") or ()):
-        doc.stats["closed rows reopened"] += len(mine)
-        doc.position
-        sweep = sweep_ask(mine, parameter, slot, doc.doc_spec, deps,
-                          doc.stats, bases=doc.bases)
-        _got, refused = sweep_decide(sweep, doc.stats, doc.position)
-        doc.demoted.extend(refused)
+    reopened = reopened_by_gate(doc.tuples, doc.doc_spec,
+                                deps.get("slice_gate") or {},
+                                deps.get("frame_names") or ())
+
+    def dimension(on, item) -> None:
+        parameter, slot, mine = item
+        on.stats["closed rows reopened"] += len(mine)
+        on.position
+        sweep = sweep_ask(mine, parameter, slot, on.doc_spec, deps,
+                          on.stats, bases=on.bases)
+        _got, refused = sweep_decide(sweep, on.stats, on.position)
+        on.demoted.extend(refused)
+
+    # The parameters side by side where the rows of a dimension go side by
+    # side, as in the frame "each dimension" (`by_parameter_beside`).
+    if by_parameter_beside(run, doc, reopened, lambda item: item[0],
+                           dimension):
+        return
+    for item in reopened:
+        dimension(doc, item)
 
 
 def box_demote(run, doc: Doc, node: dict) -> None:

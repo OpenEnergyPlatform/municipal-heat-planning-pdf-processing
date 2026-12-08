@@ -1202,7 +1202,15 @@ coordinates named are asked from there, own place first and then the search, wit
 the document's plan, its settings and years included. `topup.sweep_ask` hands
 the rows of every passage over at once, and they are asked side by side where
 the frame of values asks the values of a harvest side by side, each row as a
-value of its own. The pass's restore rules are
+value of its own. There, and where the run has its threads (`runner.AHEAD`),
+the dimensions of different parameters of a document go side by side as well,
+each parameter's dimensions one after the other in their order
+(`passboxes.by_parameter_beside`, the frame "each dimension" and
+`reopen_closed`): two parameters share no row, while a request shows what its
+row has read. What a dimension counts and the rows it makes refusals of come to
+the document when every parameter has ended, the refusals in the order of the
+dimensions, so the document ends as one dimension after the other would have
+left it. The pass's restore rules are
 unchanged. The second half of `--top-up-open` (`surveyed.append_unread`)
 reads the passages no stored order covers plus the passages the file holds as
 holes (scope `rest`), a reading's hole again for its own parameter alone; for a
@@ -2509,7 +2517,12 @@ search, since only then can a search bring anything:
    each row's own coordinates stay one after the other (owner decision
    2026-12-08, "Nicht immer messen, einfach schneller machen": a
    rehearsal swept about 3,800 open coordinates of one plan one
-   after the other and ran out of its 30 minutes).
+   after the other and ran out of its 30 minutes). The dimensions of
+   different parameters go side by side too, each parameter's one after
+   the other (`passboxes.by_parameter_beside`, owner decision 2026-12-08,
+   "Ja, wie die Ernte": a rehearsal asked its four documents'
+   dimensions one after the other, 36,039 requests in 21 minutes, 28 a
+   second against the 130 of its harvest).
 2. A value that does not hold is read a second time over its passage and
    the section above it (`review.review_row`). Where that reading agrees it
    stays; where it does not, the row becomes a refusal for `unbacked`, with
@@ -2546,9 +2559,11 @@ pieces per search, `runner.search_budget`, does not apply: `runner.read_to_end`)
 `unstated` after the whole document included; a coordinate still open keeps its
 old block, so a cut-short run leaves the file as it was. Documents are swept side
 by side, as many as the server has room for and at most `EXTRACT_BATCH_DOCS`
-(`topup.run_open`, with `runner.document_room`), and so are the rows of one
-dimension within a document (`SurveyedHarvest.sweep`), since each row's sweep to
-the end of the plan is many requests one after the other. Its trace goes to `trace-open`.
+(`passflow._beside`, the setting `parallel` of the flow's first step, with
+`runner.document_room`), and so are the rows of one dimension within a document
+(`SurveyedHarvest.sweep`) and the dimensions of different parameters
+(`passboxes.by_parameter_beside`), since each row's sweep to the end of the plan
+is many requests one after the other. Its trace goes to `trace-open`.
 Every file it replaces is archived first, under the pass name `top-up-open`.
 
 Then the passages the harvest never asked for values are read

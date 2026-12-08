@@ -139,6 +139,18 @@ plan one after the other and ran out of its 30 minutes). Each row is
 its own, as each value of a harvest is: what is asked and what is
 read are the same in either order.
 
+#### SurveyedHarvest.sweeps_together
+
+```python
+def sweeps_together(self, document_id: int) -> bool
+```
+
+Does a pass over a stored harvest hand the rows of a coordinate
+of *document_id* over to be asked side by side (`sweep`)? Where the
+run gave a way to (`each`) and the drawing's frame of values asks
+the values of a harvest side by side
+(`engine.Engine.sweeps_together`).
+
 ## Functions
 
 ### hole

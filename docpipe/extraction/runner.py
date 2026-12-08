@@ -2380,6 +2380,12 @@ def worded(words: str, payload: dict) -> str:
     return f"{words}\n\n{data}" if words else data
 
 
+def asks_side_by_side() -> bool:
+    """Does `run_each` run its jobs side by side? Where the run has its
+    threads (`AHEAD`): the request limit is on."""
+    return AHEAD is not None
+
+
 def run_each(jobs: list, run: Callable) -> list:
     """*run(job)* for each of *jobs*, side by side on the run's threads
     (`AHEAD`) where it has them, the results in the order of the jobs. Only
@@ -5542,7 +5548,11 @@ def follow_up_run(args, spec, current, documents, document_name, whole,
     plan, asked for the new parameters alone or for the passages nobody
     read)."""
     document_spec = document_spec_per_call(args.db, spec, document_axes)
+    # The dimensions of different parameters of a document go side by side
+    # where the rows of one dimension do (`passboxes.by_parameter_beside`).
     deps = {"sweep": sweep, "owner_sources": owner_sources,
+            "beside": lambda document_id: (
+                asks_side_by_side() and whole.sweeps_together(document_id)),
             "document_spec": document_spec,
             "frame_names": [slot.name for slot in frame_axes],
             "frame_axes": frame_axes, "year_states": year_states,

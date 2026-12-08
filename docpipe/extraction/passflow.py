@@ -54,8 +54,12 @@ FRAMES = ("dimension",)
 EACH = {"dimension": "The steps inside run once for each dimension that "
                      "the step before chose: the questions that may be "
                      "read again or the open dimensions, in the order that "
-                     "step gives them. To change it: switch the loop off, "
-                     "or choose in the step before which dimensions it "
+                     "step gives them. The dimensions of different "
+                     "parameters run side by side where the main flow asks "
+                     "its values side by side; those of one parameter one "
+                     "after the other, since a request shows what its row "
+                     "has read. To change it: switch the loop off, or "
+                     "choose in the step before which dimensions it "
                      "takes."}
 EACH_TITLES = {"dimension": "For each dimension"}
 
@@ -214,8 +218,8 @@ def problems(tree, known: Optional[dict] = None) -> list:
         _after(check, node, box, chain if box.scope == "chain" else seen_on)
         if box.inside:
             check.say(node, f"{box.label} stands in an each "
-                      f"{box.inside} frame, where the dimensions are "
-                      f"read one after the other")
+                      f"{box.inside} frame, where each dimension is read "
+                      f"with its rows")
         if box.scope == "chain":
             _how(check, node, box, chain)
         seen_on.append(rules.step_kind(node))
@@ -448,9 +452,26 @@ def run_node(run: Run, doc, node: dict) -> None:
     from . import passboxes
     with rules.in_step(stepped(node)):
         if "each" in node:
+            steps = node.get("steps") or ()
+
+            def dimension(on, unit) -> None:
+                on.unit = unit
+                for child in steps:
+                    if doc.stop:
+                        return
+                    run_node(run, on, child)
+
+            # The dimensions of different parameters side by side where the
+            # rows of a dimension go side by side, those of one parameter
+            # one after the other (`passboxes.by_parameter_beside`).
+            if passboxes.by_parameter_beside(run, doc, list(doc.units),
+                                             lambda unit: unit.parameter,
+                                             dimension):
+                doc.unit = None
+                return
             for unit in list(doc.units):
                 doc.unit = unit
-                for child in node.get("steps") or ():
+                for child in steps:
                     if doc.stop:
                         return
                     run_node(run, doc, child)

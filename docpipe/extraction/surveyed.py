@@ -356,13 +356,21 @@ class SurveyedHarvest:
             for slot in slots:
                 row.claim.pop(f"{slot.name}_state", None)
                 reader.coordinate(plan, read, row, slot, counts, clone)
-        if self.each is not None and of_document and all(
-                reader.engine.sweeps_together()
-                for reader, _plan, _counts in of_document.values()):
+        if of_document and all(self.sweeps_together(document_id)
+                               for document_id in of_document):
             self.each(work, ask)
             return
         for job in work:
             ask(job)
+
+    def sweeps_together(self, document_id: int) -> bool:
+        """Does a pass over a stored harvest hand the rows of a coordinate
+        of *document_id* over to be asked side by side (`sweep`)? Where the
+        run gave a way to (`each`) and the drawing's frame of values asks
+        the values of a harvest side by side
+        (`engine.Engine.sweeps_together`)."""
+        return self.each is not None and self.reader_of(
+            self.spec_for(document_id)).engine.sweeps_together()
 
 
 def take_found(whole: SurveyedHarvest, document_id: int, kept: list,

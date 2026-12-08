@@ -92,6 +92,24 @@ Where this pass will stand in the stamp's list. What it writes
 points at that position and the rows are written before the list
 is, so it is asked for before anything is entered.
 
+### Alongside
+
+```python
+class Alongside
+```
+
+A document as the dimensions of one of its parameters see it while
+those of its other parameters run beside them (`by_parameter_beside`):
+the dimension it is at (`unit`), what it counts (`stats`) and the rows
+it makes refusals of (`demoted`) are its own; everything else it reads
+and sets is the document's.
+
+#### Alongside.\_\_init\_\_
+
+```python
+def __init__(self, doc: Doc)
+```
+
 ## Functions
 
 ### not_held_key
@@ -152,6 +170,46 @@ def box_open(run, doc: Doc, node: dict) -> None
 
 Every dimension some row left open, each read to the end of the
 plan.
+
+### by_parameter
+
+```python
+def by_parameter(items: list, parameter_of: Callable) -> list
+```
+
+[[item, ...]] *items* by their parameter (`parameter_of(item).uri`),
+in the order of each parameter's first item, each parameter's items in
+their order.
+
+### by_parameter_beside
+
+```python
+def by_parameter_beside(run, doc: Doc, items: list, parameter_of: Callable,
+                        step: Callable) -> bool
+```
+
+step(view, item) for each dimension of *items* of *doc*, the
+dimensions of one parameter one after the other in their order and the
+parameters side by side; False where they are to go one after the other
+as before, and nothing was asked.
+
+A dimension is asked over the rows of its parameter and changes those
+rows alone (`sweep_ask`, `sweep_decide`): two parameters share no row,
+so their dimensions wait for nothing of each other, while those of one
+parameter do, since a request shows what its row has read. They go side
+by side where the rows of one dimension do (the dependency "beside":
+the run has threads and the drawing's frame of values asks together,
+`surveyed.SurveyedHarvest.sweeps_together`; owner decision 2026-12-08,
+"Ja, wie die Ernte"), each parameter on a thread of its own, apart from
+the run's threads its rows are asked on (`runner.AHEAD`), so that no
+thread waits for itself. What a dimension counts and the rows it makes
+refusals of are its view's (`Alongside`) and come to the document when
+every parameter has ended, the refusals in the order of *items*: the
+document ends as one dimension after the other would have left it. Its
+place in the stamp's list and its years are asked before
+(`Doc.position`, `Doc.bases`), as the first dimension asks them before
+anything is entered. Where a dimension fails, no other one starts, and
+the first failure in the order of the parameters is raised.
 
 ### box_take_back
 

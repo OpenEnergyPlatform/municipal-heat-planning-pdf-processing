@@ -105,7 +105,7 @@
  "{label} stands after {given}: it takes {words} where the flow gives it",
  "{label} stands at the top of the drawing only",
  "{label} stands in a round: it shows a supply a few pieces at a time",
- "{label} stands in an each {inside} frame, where the dimensions are read one after the other",
+ "{label} stands in an each {inside} frame, where each dimension is read with its rows",
  "{label} stands in the chain and not in an each dimension frame",
  "{label} stands right after a question that reads a value or coordinate ({attached})",
  "{label} takes an answer as {taken}, not a form of its own",
