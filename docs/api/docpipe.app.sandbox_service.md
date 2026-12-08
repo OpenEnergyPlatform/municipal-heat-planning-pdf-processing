@@ -168,8 +168,9 @@ def start_argv(image: str, work: str, name: str) -> list
 def run_argv(name: str, script: str, timeout: int, mem_kb: int) -> list
 ```
 
-A run of /sandbox/\<script> in the instance: the data limit and the time
-limit on the run itself, killed at its limit.
+A run of /sandbox/\<script> in the instance, under SUPERVISE: the data
+limit and the time limit on the run itself, and nothing it started left
+when it ends.
 
 ### clear_argv
 

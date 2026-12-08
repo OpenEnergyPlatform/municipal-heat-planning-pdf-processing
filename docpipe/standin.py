@@ -16,7 +16,8 @@ a few documents, against this server, which answers as vLLM answers:
                                header X-Reply-Form (the least the schema
                                allows that finds something: a find quotes
                                the first line the request shows, with its
-                               first word), else a short text
+                               first word, and a text is never empty),
+                               else a short text
     POST /v1/embeddings        a unit vector per input, the same for the
                                same input (the OpenAI and the messages form)
     POST /rerank, /v1/rerank   a score per document, the same for the same
@@ -65,7 +66,8 @@ PICTURE_TOKENS = 256
 # -- the least a schema allows -------------------------------------------------
 
 def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
-          find: bool = False, line: Optional["Line"] = None) -> Any:
+          find: bool = False, line: Optional["Line"] = None,
+          text: str = "") -> Any:
     """The smallest value *schema* (JSON Schema) allows: the required
     properties of an object, the fewest items of an array, the first entry
     of a list of options, the lowest number, the shortest string.
@@ -83,14 +85,22 @@ def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
     by its address ("at") or its words ("quote"), the words of an answer
     are the line's first word, and a number is at least 1, the first entry
     of a list where 0 is none. The line is one the request shows, so the
-    answer holds as the run checks it."""
+    answer holds as the run checks it.
+
+    With *find* a text says something (owner decision 2026-12-08, on a
+    rehearsal, whose node check ran over its limit: every search
+    sentence was answered with an empty text, which the run reads as no
+    answer and asks again, three times each, 37,185 times in its harvest):
+    the first word of the shown *line*, else *text*, the stand-in's own
+    where it finds (empty where it finds nothing), within the lengths the
+    schema allows."""
     if depth > 40 or not isinstance(schema, dict):
         return None
     defs = defs if defs is not None else {
         **(schema.get("definitions") or {}), **(schema.get("$defs") or {})}
     if "$ref" in schema:
         name = str(schema["$ref"]).rsplit("/", 1)[-1]
-        return least(defs.get(name, {}), defs, depth + 1, find, line)
+        return least(defs.get(name, {}), defs, depth + 1, find, line, text)
     if "const" in schema:
         return schema["const"]
     if schema.get("enum"):
@@ -105,11 +115,12 @@ def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
                 named = [one for one in usable if isinstance(one, dict)
                          and ("enum" in one or "const" in one)]
                 usable = named or usable
-            return least((usable or options)[0], defs, depth + 1, find, line)
+            return least((usable or options)[0], defs, depth + 1, find,
+                         line, text)
     if schema.get("allOf"):
         merged: dict = {}
         for one in schema["allOf"]:
-            value = least(one, defs, depth + 1, find, line)
+            value = least(one, defs, depth + 1, find, line, text)
             if isinstance(value, dict):
                 merged.update(value)
         return merged
@@ -128,7 +139,7 @@ def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
                        if find and line is not None and name in LINE_KEYS
                        + ("words",) and _takes_text(properties.get(name), defs)
                        else least(properties.get(name, {}), defs, depth + 1,
-                                  find, line))
+                                  find, line, text))
                 for name in names}
     if kind == "array":
         item = schema.get("items") or {}
@@ -137,17 +148,24 @@ def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
         keyed = _keyed_by(item, defs) if find else None
         if keyed is not None:
             name, entries = keyed
-            return [{**least(item, defs, depth + 1, find, line), name: entry}
+            return [{**least(item, defs, depth + 1, find, line, text),
+                     name: entry}
                     for entry in entries]
         if find and line is not None and _names_a_line(item, defs):
             count = max(count, 1)
-        out = [least(one, defs, depth + 1, find, line)
+        out = [least(one, defs, depth + 1, find, line, text)
                for one in prefix[:count]]
-        out += [least(item, defs, depth + 1, find, line)
+        out += [least(item, defs, depth + 1, find, line, text)
                 for _ in range(max(0, count - len(out)))]
         return out
     if kind == "string":
-        return "x" * int(schema.get("minLength") or 0)
+        said = (line.said("words") if line is not None else text)             if find else ""
+        shortest = int(schema.get("minLength") or 0)
+        if len(said) < shortest:
+            said = "x" * shortest
+        if schema.get("maxLength") is not None:
+            said = said[:int(schema["maxLength"])]
+        return said
     if kind in ("integer", "number"):
         low = schema.get("minimum")
         if low is None and schema.get("exclusiveMinimum") is not None:
@@ -459,8 +477,9 @@ class StandIn:
         schema = reply_schema(body, header)
         line = (shown_line(body.get("messages") or [])
                 if schema is not None and self.finds == "first" else None)
-        text = (json.dumps(least(schema, find=True, line=line),
-                           ensure_ascii=False)
+        text = (json.dumps(least(schema, find=True, line=line,
+                                 text=REPLY_TEXT if self.finds == "first"
+                                 else ""), ensure_ascii=False)
                 if schema is not None else REPLY_TEXT)
         prompt = tokens_of_messages(body.get("messages") or [])
         answer = tokens_of_text(text)

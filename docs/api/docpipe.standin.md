@@ -19,7 +19,8 @@ a few documents, against this server, which answers as vLLM answers:
                                header X-Reply-Form (the least the schema
                                allows that finds something: a find quotes
                                the first line the request shows, with its
-                               first word), else a short text
+                               first word, and a text is never empty),
+                               else a short text
     POST /v1/embeddings        a unit vector per input, the same for the
                                same input (the OpenAI and the messages form)
     POST /rerank, /v1/rerank   a score per document, the same for the same
@@ -155,7 +156,8 @@ def metrics(self) -> str
 
 ```python
 def least(schema: Any, defs: Optional[dict] = None, depth: int = 0,
-          find: bool = False, line: Optional["Line"] = None) -> Any
+          find: bool = False, line: Optional["Line"] = None,
+          text: str = "") -> Any
 ```
 
 The smallest value *schema* (JSON Schema) allows: the required
@@ -176,6 +178,14 @@ by its address ("at") or its words ("quote"), the words of an answer
 are the line's first word, and a number is at least 1, the first entry
 of a list where 0 is none. The line is one the request shows, so the
 answer holds as the run checks it.
+
+With *find* a text says something (owner decision 2026-12-08, on a
+rehearsal, whose node check ran over its limit: every search
+sentence was answered with an empty text, which the run reads as no
+answer and asks again, three times each, 37,185 times in its harvest):
+the first word of the shown *line*, else *text*, the stand-in's own
+where it finds (empty where it finds nothing), within the lengths the
+schema allows.
 
 ### first_word
 

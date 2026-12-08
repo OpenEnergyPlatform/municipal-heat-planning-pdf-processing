@@ -1961,10 +1961,19 @@ service answers only once every container stands, which takes about half a
 minute each, one after the other (`KWP_SANDBOX_READY_TIMEOUT`): a run that came
 earlier made a container of its own while podman was still starting, and failed.
 Under apptainer (`KWP_SANDBOX_BACKEND`) the containers are instances of a SIF
-that stand in under a second each; the clearing is the same and runs in the
-instance without the wrapper of a run's limits, since it kills every process
-but the instance's own, and an instance whose clearing failed is started anew
-before it serves again.
+that stand in under a second each. A run there has a wrapper (`SUPERVISE`)
+that sets its data limit and its time limit and is the subreaper of all the
+run starts: a process the run left in a session of its own or behind a
+double fork comes back to it, and it ends only when none is left, so the
+run's output is closed when the run ends. Without it such a process went to
+the instance's init, held the output open, and the service waited for it
+(a rehearsal). The wrapper reports a run ended by a signal as 128
+plus its number, as podman does, and a run it stopped at its time limit says
+so on stderr; a call of apptainer that outlived its limit is killed with its
+process group, and its output is let go after `PIPE_WAIT` seconds. The
+clearing is the same as under podman and runs in the instance without the
+wrapper, since it kills every process but the instance's own, and an
+instance whose clearing failed is started anew before it serves again.
 
 ### Completing a document from outside it
 

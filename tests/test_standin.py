@@ -92,7 +92,7 @@ def test_a_request_inside_a_reply_schema_is_answered_inside_it(server):
                                             "schema": SCHEMA}}})
     value = json.loads(reply["choices"][0]["message"]["content"])
     jsonschema.validate(value, SCHEMA)
-    assert value["found"] == [{"line": 1, "words": ""}]
+    assert value["found"] == [{"line": 1, "words": standin.REPLY_TEXT}]
 
 
 def test_the_least_value_breaks_a_schema_it_does_not_follow():
@@ -241,7 +241,7 @@ def test_a_form_named_in_the_header_is_answered_inside_it(server):
     jsonschema.validate(value, replies.node_check(names))
     # every field once, each holding: what the node check takes
     assert replies.node_check_verdicts(value, names) == {
-        name: (True, "") for name in names}
+        name: (True, standin.REPLY_TEXT) for name in names}
     lines = [json.loads(line) for line in log.read_text().splitlines()]
     assert lines[-1]["schema"] == "node_check_reply"
 
@@ -263,6 +263,32 @@ def test_a_name_is_answered_as_a_new_entry_and_a_yes_as_true():
     assert standin.least(entry) == {"entry": 0}
     assert standin.least(entry, find=True) == {"entry": addressed.NEW}
     assert standin.least({"type": "boolean"}, find=True) is True
+
+
+def test_a_text_the_run_asks_for_is_never_empty(server):
+    """A search sentence (`replies.phrase`), the text a run reads as no
+    answer where it is empty and asks again for (owner decision 2026-12-08,
+    on a rehearsal: 37,185 of them in its harvest)."""
+    from docpipe.extraction import replies
+    base, _log = server
+    reply = post(base, "/v1/chat/completions", {
+        "model": MODEL, "messages": asked({"parameter": "energy use"},
+                                          "Write a search sentence."),
+        "response_format": {"type": "json_schema", "json_schema": {
+            "name": "phrase_reply", "schema": replies.phrase()}}})
+    value = json.loads(reply["choices"][0]["message"]["content"])
+    jsonschema.validate(value, replies.phrase())
+    assert value == {"phrase": standin.REPLY_TEXT}
+    line = standin.Line("4", "Zieljahr 2045")
+    assert standin.least(replies.phrase(), find=True, line=line)         == {"phrase": "Zieljahr"}
+    bounded = {"type": "string", "minLength": 20, "maxLength": 25}
+    assert standin.least(bounded, find=True, line=line) == "x" * 20
+    assert standin.least({"type": "string", "maxLength": 3}, find=True,
+                         text="Stand-in") == "Sta"
+    # the failure by construction: the shortest text is empty, the answer
+    # the run asked again for; and a stand-in that finds nothing keeps it
+    assert standin.least(replies.phrase()) == {"phrase": ""}
+    assert standin.least(replies.phrase(), find=True) == {"phrase": ""}
 
 
 def test_a_request_without_a_form_still_gets_a_text(server):

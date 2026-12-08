@@ -479,8 +479,10 @@ completions that answer with the least value of the reply schema of the
 request that still finds something (a yes is true, a choice takes a named
 option such as "new", a list of verdicts names each field once; a find
 quotes the first line of the request's own passage it shows, by its address
-and its first word, and a number is at least 1, so a rehearsal's graph is
-written and checked), embeddings
+and its first word, a number is at least 1, and a text is never empty: the
+shown line's first word, else a text of the stand-in's own, so a rehearsal's
+graph is written and checked and no search sentence is asked again),
+embeddings
 as deterministic unit vectors of the given size,
 `/rerank`, `/metrics` and `/health`, and a JSON Lines log of every request.
 A request whose reply form is not its grammar (a server of one's own without

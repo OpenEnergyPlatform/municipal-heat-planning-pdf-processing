@@ -13,7 +13,7 @@ SCHEMA = {
                                            "required": True},
               "refers_to_sector": {"slot_uri": "oeo:OEO_00020519",
                                    "range": "SectorEnum", "required": True},
-              "covers_parameter": {"slot_uri": "mhpo:MHPO_0002028"}},
+              "covers_parameter": {"slot_uri": "mhpo:MHPO_00020028"}},
     "classes": {"Plan": {"class_uri": "mhpo:MHPO_00020003",
                          "slots": ["has_part"]},
                 "Part": {"class_uri": "mhpo:MHPO_00020007",
@@ -57,7 +57,7 @@ def test_terms_the_pin_lacks_are_named_not_refused():
     terms = {"OEO_00370001": {}, "OEO_00050016": {}, "OEO_00340065": {},
              "OEO_00000292": {}, "OEO_00000214": {}, "MHPO_00020003": {},
              "MHPO_00020007": {}}
-    assert mhpkg.missing_terms(SHAPE, terms) == ["mhpo:MHPO_0002028",
+    assert mhpkg.missing_terms(SHAPE, terms) == ["mhpo:MHPO_00020028",
                                                  "oeo:OEO_00020519"]
 
 

@@ -136,11 +136,107 @@ RUN_ENV = ("OPENBLAS_NUM_THREADS=1", "OMP_NUM_THREADS=1", "MKL_NUM_THREADS=1")
 # What apptainer itself may take beyond a run's own limit, before the
 # service gives up on the call.
 APPTAINER_SLACK = 30
+# Seconds the output of a call killed at its limit may stay open: a process
+# that left the call's process group holds it for as long as it lives.
+PIPE_WAIT = 5
+
+# The wrapper of each run, handed to `python3 -I -c` in the instance with the
+# data limit in KiB, the time limit and the script. The run is its child, and
+# it is the subreaper of all the run starts: a process the run left in a
+# session of its own or behind a double fork comes back to it when its
+# parent ends, and it ends only when none is left. Without it such a process
+# went to the instance's init and kept the run's output open, and the service
+# waited for it (a rehearsal, 2026-12-07). Its exit status is the
+# run's, a signal 128 plus its number as podman reports it, and a run stopped
+# at its time limit says so on stderr. Part of this file, because a job runs
+# the service as this one file.
+SUPERVISE = r'''
+import os, signal, subprocess, sys
+
+SIGKILL = getattr(signal, "SIGKILL", 9)
+
+
+def exit_status(code):
+    """A return code as a shell reports it: a signal 128 plus its number."""
+    return 128 - code if code < 0 else code
+
+
+def parent_in_stat(text):
+    """The parent's pid in /proc/<pid>/stat; the command name in brackets
+    before it may hold spaces and brackets of its own."""
+    return int(text.rsplit(")", 1)[1].split()[1])
+
+
+def children(me, proc="/proc"):
+    found = []
+    for name in os.listdir(proc):
+        if name.isdigit():
+            try:
+                with open(os.path.join(proc, name, "stat"),
+                          errors="replace") as stat:
+                    if parent_in_stat(stat.read()) == me:
+                        found.append(int(name))
+            except (OSError, IndexError, ValueError):
+                pass                    # ended while it was read
+    return found
+
+
+def clear(me, kill=os.kill, wait=os.waitpid, children=children):
+    """Kill every child and wait for one to end, until none is left: what a
+    killed process started comes back to *me* and is killed next."""
+    while True:
+        for pid in children(me):
+            try:
+                kill(pid, SIGKILL)
+            except OSError:
+                pass
+        try:
+            wait(-1, 0)
+        except ChildProcessError:
+            return
+
+
+def become_subreaper():
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(36, 1, 0, 0, 0) != 0:     # PR_SET_CHILD_SUBREAPER
+        sys.stderr.write("sandbox: not the subreaper of the run (errno %d), "
+                         "what it leaves is cleared after it\n"
+                         % ctypes.get_errno())
+
+
+def limit_data(kib):
+    import resource
+    resource.setrlimit(resource.RLIMIT_DATA, (kib * 1024, kib * 1024))
+
+
+def main(argv, popen=subprocess.Popen, subreaper=become_subreaper,
+         reap=clear):
+    data_kib, limit, script = int(argv[0]), int(argv[1]), argv[2]
+    subreaper()
+    run = popen([sys.executable, "-I", script],
+                preexec_fn=lambda: limit_data(data_kib))
+    try:
+        code = run.wait(timeout=limit)
+    except subprocess.TimeoutExpired:
+        run.kill()
+        code = run.wait()
+        sys.stderr.write("\nthe run was stopped at its time limit of %d s\n"
+                         % limit)
+        sys.stderr.flush()
+    reap(os.getpid())
+    return exit_status(code)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+'''
 
 
 def _apptainer(argv: list, env: dict, timeout: float, cwd=None):
-    """One call of apptainer: (exit code, stdout, stderr), exit code None
-    where it took longer than *timeout* and was killed with its children."""
+    """One call of apptainer: (exit code, stdout, stderr), a signal as 128
+    plus its number; exit code None where it took longer than *timeout* and
+    was killed with its children."""
     proc = subprocess.Popen([APPTAINER, *argv], env=env, cwd=cwd,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             start_new_session=True)
@@ -148,9 +244,16 @@ def _apptainer(argv: list, env: dict, timeout: float, cwd=None):
         out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
-        out, err = proc.communicate()
+        try:
+            out, err = proc.communicate(timeout=PIPE_WAIT)
+        except subprocess.TimeoutExpired:
+            proc.stdout.close()
+            proc.stderr.close()
+            proc.wait()
+            out = err = b""
         return None, _text(out), _text(err)
-    return proc.returncode, _text(out), _text(err)
+    code = proc.returncode
+    return (128 - code if code < 0 else code), _text(out), _text(err)
 
 
 def _text(data: bytes) -> str:
@@ -181,12 +284,12 @@ def start_argv(image: str, work: str, name: str) -> list:
 
 
 def run_argv(name: str, script: str, timeout: int, mem_kb: int) -> list:
-    """A run of /sandbox/<script> in the instance: the data limit and the time
-    limit on the run itself, killed at its limit."""
+    """A run of /sandbox/<script> in the instance, under SUPERVISE: the data
+    limit and the time limit on the run itself, and nothing it started left
+    when it ends."""
     return ["exec", "--cleanenv", "--pwd", "/sandbox", f"instance://{name}",
-            "env", *RUN_ENV, "/bin/sh", "-c",
-            'ulimit -d "$1" && exec timeout -s KILL "$2" python3 -I "$3"',
-            "sh", str(mem_kb), str(timeout), f"/sandbox/{script}"]
+            "env", *RUN_ENV, "python3", "-I", "-c", SUPERVISE,
+            str(mem_kb), str(timeout), f"/sandbox/{script}"]
 
 
 def clear_argv(name: str, script: str) -> list:
@@ -294,8 +397,6 @@ class ApptainerSession:
         if exit_code is None:
             raise TimeoutError(f"apptainer did not answer in "
                                f"{timeout + APPTAINER_SLACK} s")
-        if exit_code == 137 and not clearing:
-            err += f"\nthe run was stopped at its time limit of {timeout} s"
         return SimpleNamespace(exit_code=exit_code, stdout=out, stderr=err)
 
 

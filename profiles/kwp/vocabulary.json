@@ -60,7 +60,7 @@
   "oeo_sha256": "0642170268b6e207fe56ff7b455a6216cc41084a56dbe67190e4bc1caf17ea1a",
   "oeo_version_iri": "https://openenergyplatform.org/ontology/oeo/releases/2.14.0/oeo.owl",
   "sources": {
-   "mhpkg": "3d3e131ec1b5",
+   "mhpkg": "99bb27302110",
    "mhpo": "32d694a86b04",
    "oeo": "v2.14.0"
   }

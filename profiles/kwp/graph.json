@@ -536,7 +536,7 @@
       {
         "from": "part",
         "to": "value",
-        "property": "mhpo:MHPO_0002028",
+        "property": "mhpo:MHPO_00020028",
         "objects": "joined"
       },
       {

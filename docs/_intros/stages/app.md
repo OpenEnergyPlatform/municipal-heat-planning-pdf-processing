@@ -464,7 +464,11 @@ podman a container has no network. Under apptainer (`KWP_SANDBOX_BACKEND`,
 for a machine without podman) it is an instance of a SIF that sees none of
 the host's files, its home or the service's environment, with a limit on each
 run's data instead of a cgroup and with the host's network, which Apptainer
-can only take where the system grants users a network namespace.
+can only take where the system grants users a network namespace. Each run
+there has a wrapper of its own (`SUPERVISE`, handed to `python3 -I -c`), the
+subreaper of all the run starts: it kills what the run left when the run
+ends, and reports a run ended by a signal as 128 plus its number, as podman
+does.
 `scripts/inference_app_smoketest.py` checks a deployment's embedding backend
 by hand: vector dimension, normalisation, image and image-and-text queries,
 and batch against single. It is run by a person.
