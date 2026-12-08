@@ -442,10 +442,11 @@ def sweeping(monkeypatch, refusal=True):
            "provenance": {"owner_kind": "section", "owner_id": 1,
                           "document_id": 1}}
 
-    def sweep(batch, entries, slots):
-        for entry in entries:
-            entry.claim["carrier_state"] = "read"
-            entry.claim["carrier"] = "OEO_00000292"
+    def sweep(jobs, slots):
+        for _batch, entries in jobs:
+            for entry in entries:
+                entry.claim["carrier_state"] = "read"
+                entry.claim["carrier"] = "OEO_00000292"
 
     deps = {"owner_sources": lambda owners: {("section", 1): source},
             "sweep": sweep}
@@ -469,6 +470,38 @@ def test_a_refused_row_becomes_a_refusal_or_keeps_its_old_reading(
             [row], PARAMETER, SLOTS["carrier"], SPEC, deps, stats_)
     assert refused == [] and row == stored and settled is False
     assert stats_["kept after refused re-reading"] == 1
+
+
+def test_a_sweep_hands_the_rows_of_every_passage_over_at_once():
+    # The promise (owner decision 2026-12-08, "Nicht immer messen, einfach
+    # schneller machen"): the rows of one coordinate are handed to the
+    # harvest's sweep in one go, every passage's batch in it, so that they
+    # can be asked side by side, AND each row is handed with its coordinate
+    # taken off. Broken by construction: one batch a passage
+    # (`batch_sources` 1), which the sweep was once handed one at a time.
+    from collections import Counter
+    sources = {("section", n): SimpleNamespace(
+        owner_kind="section", owner_id=n, text=f"Erdgas {n} GWh",
+        provenance={"document_id": 1}) for n in (1, 2)}
+    rows = [{"kind": "tuple", "parameter": "energy_consumption",
+             "quote": f"Erdgas {n} GWh", "carrier": "OEO_00000292",
+             "carrier_state": "read",
+             "provenance": {"owner_kind": "section", "owner_id": n,
+                            "document_id": 1}} for n in (1, 2)]
+    handed = []
+
+    def sweep(jobs, slots):
+        handed.append([(len(batch.sources), [entry.claim.get("quote")
+                                             for entry in entries],
+                        [entry.claim.get("carrier_state")
+                         for entry in entries]) for batch, entries in jobs])
+    deps = {"owner_sources": lambda owners: sources, "sweep": sweep}
+    with rules.overlaid(batch_sources=1):
+        swept = topup.sweep_ask(rows, PARAMETER, SLOTS["carrier"], SPEC,
+                                deps, Counter())
+    assert len(swept.batches) == 2
+    assert handed == [[(1, ["Erdgas 1 GWh"], [None]),
+                       (1, ["Erdgas 2 GWh"], [None])]]
 
 
 def test_a_row_equal_to_a_stored_one_is_appended_unless_the_rule_says_so():

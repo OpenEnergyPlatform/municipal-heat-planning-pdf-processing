@@ -521,6 +521,23 @@ class Engine:
         if self.sweep_frame is None:
             self.sweep_frame = next((n for n, _ in flow_map.walk(self.tree)
                                      if n.get("each") == "coordinate"), None)
+        # The frame of values the frame of coordinates stands in: a pass
+        # over a stored harvest asks its rows as that frame asks the values
+        # of a harvest (`sweeps_together`).
+        self.sweep_values = next(
+            (next((f for f in reversed(frames) if f.get("each") == "value"),
+                  None)
+             for n, frames in flow_map.walk(self.tree)
+             if n is self.sweep_frame), None)
+
+    def sweeps_together(self) -> bool:
+        """Does a pass over a stored harvest ask the rows of a coordinate
+        side by side? Where the frame of values its frame of coordinates
+        stands in asks the values of a harvest side by side ("together"),
+        as the harvest asks them (owner decision 2026-12-08, "Nicht immer
+        messen, einfach schneller machen")."""
+        return bool(self.sweep_values is not None
+                    and self.sweep_values.get("together"))
 
     # -- the values a step sets for itself ------------------------------------
 

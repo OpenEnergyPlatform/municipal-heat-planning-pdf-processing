@@ -527,6 +527,7 @@ def sweep_ask(rows: list, parameter, slot, doc_spec: Spec, deps: dict,
     for batch in sweep.batches:
         # The document's, not the request's: they hold for every passage.
         batch.bases = tuple(bases)
+    jobs = []
     for index, batch in enumerate(sweep.batches):
         listed = sweep.by_batch.get(index) or []
         if not listed:
@@ -534,7 +535,11 @@ def sweep_ask(rows: list, parameter, slot, doc_spec: Spec, deps: dict,
         entries = [entry for _row, entry in listed]
         sweep.taken[index] = {entry.label: reopen(entry.claim, slot)
                               for entry in entries}
-        deps["sweep"](batch, entries, slots)
+        jobs.append((batch, entries))
+    # The rows of every batch in one go, so that they can be asked side by
+    # side (`surveyed.SurveyedHarvest.sweep`).
+    if jobs:
+        deps["sweep"](jobs, slots)
     return sweep
 
 

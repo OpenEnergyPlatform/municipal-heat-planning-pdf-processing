@@ -852,6 +852,86 @@ def test_a_pass_keeps_as_many_plans_as_the_rule_says():
     assert kept(2) == 2 and kept(8) == 5
 
 
+# A pass over a stored harvest asks the rows of a coordinate as the harvest
+# asks its values (owner decision 2026-12-08, "Nicht immer messen, einfach
+# schneller machen"; a rehearsal swept about 3,800 coordinates one
+# after the other). The promise: side by side, every batch's rows in one
+# pool, where the drawing's frame of values says "together", AND one after
+# the other where it does not or the run has no threads, AND each row's
+# coordinates in the order of the slots, AND what is read is the same in
+# either order.
+
+def test_the_sweep_goes_side_by_side_where_the_frame_of_values_does():
+    engine, _reader = engine_of()
+    assert engine.sweep_values is node(engine.tree, "values")
+    assert engine.sweeps_together() is True
+    # broken by construction: the frame of values one value after the other
+    drawing = default()
+    node(drawing, "values").pop("together")
+    assert Engine(Reading(), drawing).sweeps_together() is False
+
+
+def test_a_pass_asks_the_rows_of_a_coordinate_side_by_side(monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from docpipe.extraction import surveyed
+    from docpipe.extraction.surveyed import SurveyedHarvest
+    monkeypatch.setattr(surveyed, "locate_value",
+                        lambda plan, source, claim: {"owner": ["section", 1],
+                                                     "line": claim["value"]})
+    slots = [types.SimpleNamespace(name="year"),
+             types.SimpleNamespace(name="carrier")]
+
+    def swept(together: bool, threaded: bool) -> tuple:
+        asked, pools, lock = [], [], threading.Lock()
+
+        class Asking:
+            engine = types.SimpleNamespace(sweeps_together=lambda: together)
+
+            def coordinate(self, plan, read, row, slot, counts, clone):
+                with lock:
+                    asked.append((row.claim["value"], slot.name))
+                assert f"{slot.name}_state" not in row.claim
+                row.claim[slot.name] = f"{row.claim['at']['line']}/{slot.name}"
+                row.claim[f"{slot.name}_state"] = "read"
+                return []
+
+        def each(work, run):
+            pools.append(len(work))
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                return list(pool.map(run, work))
+        reader = Asking()
+        whole = SurveyedHarvest(SPEC, lambda spec: reader,
+                                lambda document_id: [TEXT],
+                                each=each if threaded else None)
+        monkeypatch.setattr(whole, "plan_of",
+                            lambda document_id: ("plan", "counts"))
+        item = types.SimpleNamespace(source=TEXT)
+        jobs = [(types.SimpleNamespace(document_id=7, items=[item, item]),
+                 [Row("0", 0, {"value": 1, "year_state": "exhausted"}),
+                  Row("1", 1, {"value": 2})]),
+                (types.SimpleNamespace(document_id=7, items=[item]),
+                 [Row("0", 0, {"value": 3, "carrier_state": "unbacked"})])]
+        whole.sweep(jobs, slots)
+        return [row.claim for _batch, rows in jobs for row in rows], \
+            asked, pools
+    together, asked, pools = swept(True, True)
+    assert pools == [3]                         # every batch's rows at once
+    for value in (1, 2, 3):                     # a row's slots in order
+        assert [s for v, s in asked if v == value] == ["year", "carrier"]
+    # one after the other where the frame says so, or without threads
+    for alone in (swept(False, True), swept(True, False)):
+        claims, asked_alone, pools_alone = alone
+        assert pools_alone == []
+        assert asked_alone == [(1, "year"), (1, "carrier"), (2, "year"),
+                               (2, "carrier"), (3, "year"), (3, "carrier")]
+        assert claims == together               # the same rows either way
+    assert together[2] == {"value": 3, "at": {"owner": ["section", 1],
+                                              "line": 3},
+                           "year": "3/year", "year_state": "read",
+                           "carrier": "3/carrier", "carrier_state": "read"}
+
+
 def test_the_value_of_a_rule_is_checked_against_its_bounds():
     for name, bad in (("plans_kept", 0), ("phrase_new_from_round", 0),
                       ("round_ends", "never"),

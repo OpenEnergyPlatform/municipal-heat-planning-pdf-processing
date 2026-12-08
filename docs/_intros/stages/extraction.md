@@ -1197,7 +1197,10 @@ half of `--top-up-open` ask a coordinate again as the harvest asks it
 the line its quote stands in (`surveyed.locate_value`, the cell where one cell
 alone holds its number or words; a value read with its address keeps it), and the
 coordinates named are asked from there, own place first and then the search, with
-the document's plan, its settings and years included. The pass's restore rules are
+the document's plan, its settings and years included. `topup.sweep_ask` hands
+the rows of every passage over at once, and they are asked side by side where
+the frame of values asks the values of a harvest side by side, each row as a
+value of its own. The pass's restore rules are
 unchanged. The second half of `--top-up-open` (`surveyed.append_unread`)
 reads the passages no stored order covers plus the passages the file holds as
 holes (scope `rest`), a reading's hole again for its own parameter alone; for a
@@ -2497,7 +2500,14 @@ search, since only then can a search bring anything:
    for each dimension) ask it again as `--top-up-open` asks an open
    coordinate, reading the document to its end, together with every
    coordinate the harvest left `exhausted` or `unanswered`. Where nothing
-   better is found it stays `unbacked` and out of the graph.
+   better is found it stays `unbacked` and out of the graph. The rows of a
+   dimension are asked side by side, every passage's rows in one pool
+   (`runner.AHEAD`), wherever the drawing's frame of values asks the values
+   of a harvest side by side (`together`, `engine.Engine.sweeps_together`);
+   each row's own coordinates stay one after the other (owner decision
+   2026-12-08, "Nicht immer messen, einfach schneller machen": a
+   rehearsal swept about 3,800 open coordinates of one plan one
+   after the other and ran out of its 30 minutes).
 2. A value that does not hold is read a second time over its passage and
    the section above it (`review.review_row`). Where that reading agrees it
    stays; where it does not, the row becomes a refusal for `unbacked`, with
@@ -2534,8 +2544,9 @@ pieces per search, `runner.search_budget`, does not apply: `runner.read_to_end`)
 `unstated` after the whole document included; a coordinate still open keeps its
 old block, so a cut-short run leaves the file as it was. Documents are swept side
 by side, as many as the server has room for and at most `EXTRACT_BATCH_DOCS`
-(`topup.run_open`, with `runner.document_room`), since one document's sweeps to
-its end are many requests one after the other. Its trace goes to `trace-open`.
+(`topup.run_open`, with `runner.document_room`), and so are the rows of one
+dimension within a document (`SurveyedHarvest.sweep`), since each row's sweep to
+the end of the plan is many requests one after the other. Its trace goes to `trace-open`.
 Every file it replaces is archived first, under the pass name `top-up-open`.
 
 Then the passages the harvest never asked for values are read

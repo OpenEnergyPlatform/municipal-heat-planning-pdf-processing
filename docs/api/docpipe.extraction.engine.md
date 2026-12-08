@@ -350,6 +350,18 @@ The drawing *tree* of a flow done for documents with the reading
 def __init__(self, reader, tree: Optional[list] = None)
 ```
 
+#### Engine.sweeps_together
+
+```python
+def sweeps_together(self) -> bool
+```
+
+Does a pass over a stored harvest ask the rows of a coordinate
+side by side? Where the frame of values its frame of coordinates
+stands in asks the values of a harvest side by side ("together"),
+as the harvest asks them (owner decision 2026-12-08, "Nicht immer
+messen, einfach schneller machen").
+
 #### Engine.own_values
 
 ```python

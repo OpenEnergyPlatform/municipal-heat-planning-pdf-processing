@@ -121,14 +121,23 @@ def forget(self, document_id: int) -> None
 #### SurveyedHarvest.sweep
 
 ```python
-def sweep(self, batch, rows, slots) -> None
+def sweep(self, jobs, slots) -> None
 ```
 
 What a pass over a stored harvest asks a coordinate again with
-(`topup._sweep_one`): each row's value at the line its quote stands
-in, each coordinate of *slots* asked as the harvest asks it
-(`addressed.Reader.coordinate`); what it leaves open is restored by
-the pass as it restores any sweep's.
+(`topup.sweep_ask`): for each (batch, rows) of *jobs*, each row's
+value at the line its quote stands in, each coordinate of *slots*
+asked as the harvest asks it (`addressed.Reader.coordinate`), one
+after the other; what it leaves open is restored by the pass as it
+restores any sweep's.
+
+The rows of every batch go side by side where the drawing asks the
+values of a harvest side by side (`engine.Engine.sweeps_together`,
+owner decision 2026-12-08: "Nicht immer messen, einfach schneller
+machen"; a rehearsal swept about 3,800 coordinates of one
+plan one after the other and ran out of its 30 minutes). Each row is
+its own, as each value of a harvest is: what is asked and what is
+read are the same in either order.
 
 ## Functions
 
