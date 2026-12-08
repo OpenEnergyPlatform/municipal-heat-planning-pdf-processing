@@ -1,6 +1,8 @@
 """The profile every test reads its spec, wording and decimal mark from,
 and the stand-in for a model that answers in turn."""
 import os
+import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -71,3 +73,27 @@ def joined(*threads, seconds: float = THREAD_WAIT) -> None:
         thread.join(seconds)
         assert not thread.is_alive(), (
             f"{thread.name} has not ended after {seconds} s")
+
+
+# What a test makes for its own use lies in pytest's temporary folder of the
+# run, which pytest clears (it keeps the last three runs), not in the system's
+# temporary folder, which nothing clears: on 2026-12-08 that held 4,743
+# folders, each with nothing but the empty database of a graph test.
+_RUN = {}
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _temporary_folder_of_the_run(tmp_path_factory):
+    """Hands pytest's temporary folder of the run to the helpers that are no
+    fixtures (`empty_db`)."""
+    _RUN["folder"] = tmp_path_factory
+    yield
+    _RUN.clear()
+
+
+def empty_db() -> Path:
+    """A database with no table: no document in it had pages a model read.
+    A new one each time, in pytest's temporary folder of the run."""
+    path = _RUN["folder"].mktemp("empty") / "empty.db"
+    sqlite3.connect(path).close()
+    return path

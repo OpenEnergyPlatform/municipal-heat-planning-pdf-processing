@@ -9,8 +9,6 @@ carries no label of ours. A region is the LCC country of its own name, else
 the one whose short name is among its labels, AND one that finds none or two
 stays unnamed."""
 import json
-import sqlite3
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -23,6 +21,8 @@ from docpipe.extraction.shapemodel import Model, SchemaError
 from docpipe.extraction.spec import load as load_spec
 from docpipe.profile import load_profile
 from profiles.scenarios import completion, kg, vocabulary
+
+from conftest import empty_db
 
 OEO = "https://openenergyplatform.org/ontology/oeo/"
 PROFILE = load_profile("scenarios")
@@ -46,13 +46,6 @@ def own(rows: list) -> list:
                 row[slot.name] = slot.keep
                 row[f"{slot.name}_state"] = fields.READ
     return rows
-
-
-def empty_db() -> Path:
-    """A database with no table: no document in it had pages a model read."""
-    path = Path(tempfile.mkdtemp()) / "empty.db"
-    sqlite3.connect(path).close()
-    return path
 
 
 def make_serializer(db, groups=None, names=None, strict=False):

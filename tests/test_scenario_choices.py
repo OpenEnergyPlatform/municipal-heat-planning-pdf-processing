@@ -47,7 +47,8 @@ from docpipe.extraction.spec import load as load_spec
 from docpipe.profile import load_profile
 from profiles.scenarios import choices, kg, oekg_api
 
-from test_graph_from_shapes import OEO, empty_db, make_serializer, own
+from conftest import empty_db
+from test_graph_from_shapes import OEO, make_serializer, own
 
 PROFILE = load_profile("scenarios")
 SPEC = load_spec(json.loads(

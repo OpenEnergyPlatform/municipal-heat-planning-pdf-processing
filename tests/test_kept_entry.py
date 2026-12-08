@@ -21,7 +21,8 @@ from docpipe.extraction import fields, graph as program
 from docpipe.extraction.bricks import Call
 from docpipe.extraction.spec import SpecError, load as load_spec
 from docpipe.profile import load_profile
-from test_graph_from_shapes import OEO, empty_db
+from conftest import empty_db
+from test_graph_from_shapes import OEO
 
 SPEC_PATH = (Path(__file__).resolve().parent.parent / "profiles"
              / "scenarios" / "extraction_spec.json")

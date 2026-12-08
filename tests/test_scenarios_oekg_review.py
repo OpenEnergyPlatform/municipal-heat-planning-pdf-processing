@@ -61,7 +61,8 @@ from docpipe.extraction import graph as program
 from docpipe.extraction.pipeline import DocumentReport
 from profiles.scenarios import completion, kg, known, oekg_api
 from test_catalogue_completion import SPEC, record, read
-from test_graph_from_shapes import OEO, PROFILE, empty_db, own
+from conftest import empty_db
+from test_graph_from_shapes import OEO, PROFILE, own
 
 LABEL = URIRef("http://www.w3.org/2000/01/rdf-schema#label")
 ACRONYM = URIRef("http://purl.org/dc/terms/acronym")
