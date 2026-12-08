@@ -17,6 +17,7 @@ from docpipe.extraction import archive, fields, runner, stats
 from docpipe.extraction.pipeline import Row, Source, merge_field
 from docpipe.extraction.remap import enter_producer
 from docpipe.extraction.spec import load as load_spec
+from conftest import joined
 
 SPEC = load_spec(json.loads(
     (Path(__file__).resolve().parent.parent / "profiles" / "kwp"
@@ -112,8 +113,7 @@ def test_concurrent_embeds_share_calls_and_each_gets_its_own_vectors():
         t.start()
     time.sleep(0.2)
     model.gate.set()
-    for t in threads:
-        t.join(5)
+    joined(*threads)
     assert len(got) == 12
     assert all(got[text] == [[len(text)], [2 * len(text)]] for text in got)
     assert len(model.calls) < 12

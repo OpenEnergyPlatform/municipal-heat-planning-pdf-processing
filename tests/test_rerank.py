@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 from docpipe import rules
 from docpipe.inference import rerank
+from conftest import joined
 
 
 def source(kind, owner_id, text=""):
@@ -191,8 +192,7 @@ def test_two_threads_asking_the_same_pair_send_it_once():
         second.scores(7, "q", found)))
     waiter.start()
     go.set()
-    worker.join(5)
-    waiter.join(5)
+    joined(worker, waiter)
     assert got == [[0.7], [0.7]]
     assert len(inner.bodies) == 1
 
@@ -240,8 +240,7 @@ def test_a_failed_scoring_is_left_to_the_waiting_thread():
         second.scores(7, "q", found)))
     waiter.start()
     go.set()
-    worker.join(5)
-    waiter.join(5)
+    joined(worker, waiter)
     assert failed == [True] and got == [[0.4]] and len(good.bodies) == 1
 
 

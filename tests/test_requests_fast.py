@@ -31,6 +31,7 @@ from docpipe.chunking import chunking
 from docpipe.chunking.database import EmbeddingWriter, get_existing_embeddings
 from docpipe.chunking.embedding import create_embeddings
 from docpipe.store import schema as store_schema
+from conftest import joined
 
 
 def counting_client(made: list, seen: list):
@@ -79,8 +80,7 @@ def test_requests_from_many_threads_share_one_client_and_keep_their_own_terms(
     threads = [threading.Thread(target=send, args=(n,)) for n in range(16)]
     for one in threads:
         one.start()
-    for one in threads:
-        one.join(30)
+    joined(*threads)
     assert len(made) == 1 and len(seen) == 80
     for url, timeout, auth in seen:
         n = int(url.split("n=")[1].split("-")[0])

@@ -28,6 +28,7 @@ import pytest
 
 from docpipe import standin, window
 from docpipe.llm_preflight import assert_reply_schema
+from conftest import joined
 
 MODEL = "Qwen/Stand-In"
 EMBEDDER = "Qwen/Stand-In-Embedding"
@@ -187,8 +188,7 @@ def test_requests_sent_side_by_side_are_seen_open_together(slow_server):
     threads = [threading.Thread(target=ask, args=(n,)) for n in range(4)]
     for one in threads:
         one.start()
-    for one in threads:
-        one.join(30)
+    joined(*threads)
     seen = lines_of(log)
     assert len(seen) == 4 and max(one["open"] for one in seen) == 4
     assert all(one["done"] - one["at"] >= 0.29 for one in seen)

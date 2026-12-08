@@ -18,6 +18,7 @@ from docpipe import shared
 from docpipe import rules
 from docpipe.extraction import scheduler, stats, trace
 from docpipe.extraction.throttle import AdaptiveLimit
+from conftest import joined
 
 
 def reply(content):
@@ -185,8 +186,7 @@ def test_a_twin_still_out_is_waited_for_and_not_sent_again():
     time.sleep(0.2)
     assert len(server.sent) == 1 and "second" not in got
     hold.set()
-    first.join(5)
-    second.join(5)
+    joined(first, second)
     assert len(server.sent) == 1
     assert got["second"].choices[0].message.content \
         == got["first"].choices[0].message.content
@@ -230,8 +230,7 @@ def test_a_waiting_twin_whose_first_fails_is_sent_itself():
     second.start()
     time.sleep(0.2)
     hold.set()
-    first.join(5)
-    second.join(5)
+    joined(first, second)
     assert failed == ["first"]
     assert len(server.sent) == 2
     assert got["second"].choices[0].message.content.startswith("answer 2")

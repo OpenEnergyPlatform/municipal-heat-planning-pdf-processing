@@ -30,6 +30,7 @@ import pytest
 
 from docpipe.editor import server, specs, start
 from docpipe.extraction import spec as spec_module
+from conftest import joined
 
 REPO = Path(__file__).resolve().parent.parent
 REAL_SPEC = REPO / "profiles" / "scenarios" / "extraction_spec.json"
@@ -491,7 +492,7 @@ def served(tmp_path):
     yield httpd
     httpd.shutdown()
     httpd.server_close()
-    thread.join(10)
+    joined(thread)
 
 
 @pytest.fixture
@@ -702,8 +703,7 @@ def test_a_switch_ends_the_server_once_its_answer_is_sent(tmp_path,
         status, _, raw = fetch(port, "POST", "/api/profile/switch",
                                SWITCH_HEADERS, json.dumps({"profile": "kwp"}))
         assert status == 200 and json.loads(raw)["restart"] is True
-        thread.join(10)
-        assert not thread.is_alive()
+        joined(thread)
         assert start.read_note(note) == ("kwp", port)
     finally:
         httpd.shutdown()
@@ -722,7 +722,7 @@ def test_a_server_stops_once_the_command_that_started_it_is_gone():
         assert not stopped.wait(0.3)
         os.close(write)
         assert stopped.wait(10)
-        thread.join(10)
+        joined(thread)
     # and a server without a standard input is never stopped for it
     called: list = []
     server.stop_when_closed(None, lambda: called.append(1))

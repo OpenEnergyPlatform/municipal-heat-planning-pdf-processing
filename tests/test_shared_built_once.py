@@ -30,7 +30,9 @@ from docpipe import rules, shared
 from docpipe.extraction import blocks
 from docpipe.extraction import flow as flow_map
 
-WAIT = 10
+from conftest import THREAD_WAIT, joined
+
+WAIT = THREAD_WAIT
 
 
 def started(*targets):
@@ -38,12 +40,6 @@ def started(*targets):
     for one in threads:
         one.start()
     return threads
-
-
-def joined(threads):
-    for one in threads:
-        one.join(WAIT)
-        assert not one.is_alive(), "a thread hangs"
 
 
 class FlagFirst:
@@ -82,7 +78,7 @@ def test_a_thread_asking_while_another_builds_sees_the_thing_whole():
     time.sleep(0.2)
     assert seen == []           # it waits, it does not see the half
     release.set()
-    joined(builder + asker)
+    joined(*builder, *asker)
     assert seen == [["half", "whole"]]
 
 
@@ -94,7 +90,7 @@ def test_the_pattern_marked_built_first_shows_the_half():
     assert began.wait(WAIT)
     seen.append(flag.get())     # does not wait: None, the half not even set
     release.set()
-    joined(builder)
+    joined(*builder)
     assert seen == [None]
 
 
@@ -114,7 +110,7 @@ def test_a_thing_is_built_once_however_many_threads_ask():
         gate.wait(WAIT)
         got.append(once.get())
 
-    joined(started(*[ask] * 16))
+    joined(*started(*[ask] * 16))
     assert len(builds) == 1 and len({id(one) for one in got}) == 1
 
 
@@ -147,7 +143,7 @@ def test_a_build_that_asks_for_itself_fails_at_once():
             once.get()
         done.append(1)
 
-    joined(started(ask))
+    joined(*started(ask))
     assert done == [1]
 
 
@@ -173,7 +169,7 @@ def test_one_build_per_key_and_other_keys_at_the_same_time():
 
     things = shared.PerKey("the test things")
     got = []
-    joined(started(*[lambda key=key: got.append(things.get(key, build(key)))
+    joined(*started(*[lambda key=key: got.append(things.get(key, build(key)))
                      for key in ("a", "b", "a", "b")]))
     assert sorted(builds) == ["a", "b"]
     assert sorted(got) == ["A", "A", "B", "B"]
@@ -193,7 +189,7 @@ def test_the_bound_holds_while_threads_ask_without_an_error():
         except Exception as exc:     # noqa: BLE001 - the test counts them
             errors.append(repr(exc))
 
-    joined(started(*[lambda n=n: ask(n) for n in range(32)]))
+    joined(*started(*[lambda n=n: ask(n) for n in range(32)]))
     assert errors == [] and len(things) <= 4
 
 
@@ -261,7 +257,7 @@ def test_a_thread_waiting_on_a_build_that_fails_goes_on_and_builds():
     time.sleep(0.2)
     assert got == []                    # it waits for the first build
     fail.set()
-    joined(threads)
+    joined(*threads)
     assert got == ["built"] and len(errors) == 1
     # broken by construction: a build whose end is never said keeps its
     # waiter waiting
@@ -274,7 +270,7 @@ def test_a_long_wait_for_a_build_is_said_in_the_log(monkeypatch, caplog):
         caplog.clear()
         once = shared.Once(lambda: time.sleep(0.4) or "built", "slow thing")
         with caplog.at_level("WARNING", logger="docpipe.shared"):
-            joined(started(once.get, once.get))
+            joined(*started(once.get, once.get))
         assert any("slow thing: waited" in r.getMessage()
                    for r in caplog.records) is said, said_after
 
@@ -291,7 +287,7 @@ def test_state_threads_change_loses_no_change_and_reads_a_copy():
             with counts.changing() as held:
                 held["asked"] = held["asked"] + 1
 
-    joined(started(*[add] * 16))
+    joined(*started(*[add] * 16))
     copied = counts.copy()
     copied["asked"] = -1
     assert counts.copy() == {"asked": 16000}
@@ -330,7 +326,7 @@ def test_a_thread_asking_while_the_library_fills_waits_for_it(monkeypatch):
     time.sleep(0.2)
     assert seen == []           # it waits for the library to be whole
     release.set()
-    joined(filler + asker)
+    joined(*filler, *asker)
     assert seen and seen[0] is not None and seen[0].profile == "slow"
 
 
@@ -352,7 +348,7 @@ def test_the_flow_and_the_rules_read_from_many_threads_at_once():
         except Exception as exc:     # noqa: BLE001 - the test counts them
             errors.append(repr(exc))
 
-    joined(started(*[read] * 16))
+    joined(*started(*[read] * 16))
     assert errors == []
 
 
@@ -371,7 +367,10 @@ def test_a_thing_kept_is_read_while_another_thread_holds_the_lock():
             target=lambda: got.append(things.get("k", lambda: "again")))
         with things._lock:                       # another thread holds it
             reader.start()
-            reader.join(0.5)
-            assert got == ([] if by_use else ["built"]), by_use
-        reader.join(WAIT)
+            if by_use:
+                reader.join(0.5)                 # it waits for the lock
+                assert got == [], by_use
+            else:
+                joined(reader)                   # it reads without it
+        joined(reader)
         assert got == ["built"], by_use

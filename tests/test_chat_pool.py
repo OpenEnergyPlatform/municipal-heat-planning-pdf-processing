@@ -10,6 +10,7 @@ from docpipe import rules
 from docpipe.extraction import scheduler
 from docpipe.inference import answer, chunker, compare, config, db, llm_client, pool
 from docpipe.inference import replies, statements
+from conftest import joined
 
 
 def places(monkeypatch, models, slots):
@@ -261,7 +262,7 @@ def test_leaving_withdraws_what_has_not_been_sent(monkeypatch, wide):
     assert next(answers) == 0
     answers.close()
     open_again.set()
-    busy.join(2)
+    joined(busy)
     while not outcome:
         time.sleep(0.001)
     assert outcome == ["withdrawn"]

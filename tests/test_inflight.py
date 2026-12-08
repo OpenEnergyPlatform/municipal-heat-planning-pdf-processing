@@ -67,6 +67,7 @@ from docpipe.preprocessing import rendering
 from test_context_sentence import Asker, doc
 from test_requests_fast import two_documents
 from test_search_pages import Embedder, corpus, render
+from conftest import joined
 
 
 def wait_until(test, seconds: float = 10.0) -> bool:
@@ -136,7 +137,7 @@ def test_the_next_request_goes_out_the_moment_one_is_answered():
     assert wait_until(lambda: 2 in gates.started)
     assert not gates.gates[0].is_set()
     gates.answer_all()
-    reader.join(10)
+    joined(reader)
     assert got == [(n, n) for n in range(5)]
 
 
@@ -149,7 +150,7 @@ def test_batch_after_batch_waits_for_the_slowest_of_its_batch():
     time.sleep(0.3)
     assert 2 not in gates.started         # 0 is out, so nothing more goes
     gates.answer_all()
-    reader.join(10)
+    joined(reader)
     assert [item for item, _ in got] == list(range(5))
 
 
@@ -350,7 +351,7 @@ def test_the_embedding_keeps_its_count_open_across_its_batches(tmp_path):
     gates.answer("b22")                   # the first batch's a1 is still out
     assert wait_until(lambda: "c333" in gates.started)
     gates.answer_all()
-    done.join(10)
+    joined(done)
     assert index.ntotal == 4
 
 
@@ -364,7 +365,7 @@ def test_batch_after_batch_held_the_next_batch_for_the_slowest(tmp_path):
     time.sleep(0.3)
     assert "c333" not in gates.started
     gates.answer_all()
-    done.join(10)
+    joined(done)
     assert index.ntotal == 4
 
 
@@ -833,7 +834,7 @@ def test_batches_streams_a_list_where_the_server_takes_its_items_alone():
     gates.answer(1)                       # 0 is still out
     assert wait_until(lambda: 2 in gates.started)
     gates.answer_all()
-    reader.join(10)
+    joined(reader)
     assert got == [(0, [0, 1], [0, 1]), (2, [2, 3], [2, 3]), (4, [4], [4])]
 
 
@@ -868,7 +869,7 @@ def reembed_with(embedder, background: bool = False):
         index, pending_of(), embedder, missed), kwargs={"batch_size": 2})
     run.start()
     if not background:
-        run.join(10)
+        joined(run)
     return index, missed, run
 
 
@@ -886,7 +887,7 @@ def test_the_reembedding_keeps_its_count_open_across_its_batches():
     gates.answer("b22")                   # the first batch's a1 is still out
     assert wait_until(lambda: "c333" in gates.started)
     gates.answer_all()
-    run.join(10)
+    joined(run)
     assert index.ntotal == 4 and not missed
 
 
@@ -899,7 +900,7 @@ def test_the_reembedding_batch_after_batch_held_the_next_batch():
     time.sleep(0.3)
     assert "c333" not in gates.started
     gates.answer_all()
-    run.join(10)
+    joined(run)
     assert index.ntotal == 4
 
 
@@ -999,7 +1000,7 @@ def test_the_values_index_keeps_its_count_open_across_its_batches(tmp_path):
     assert wait_until(lambda: len(gates.started) == 3)
     assert not gates.gates[first].is_set()
     gates.answer_all()
-    run.join(10)
+    joined(run)
     assert made["embedded"] == 3
     # By construction: sent whole, the next batch waits for the first line.
     whole = Gates()
@@ -1009,7 +1010,7 @@ def test_the_values_index_keeps_its_count_open_across_its_batches(tmp_path):
     time.sleep(0.3)
     assert len(whole.started) == 2
     whole.answer_all()
-    run.join(10)
+    joined(run)
     assert made["embedded"] == 3
 
 
@@ -1023,7 +1024,7 @@ def values_written(folder) -> list:
 def test_the_values_stream_writes_what_batch_after_batch_wrote(tmp_path):
     for name, one_by_one in (("stream", True), ("whole", False)):
         _made, run = build_values(tmp_path / name, Lines(one_by_one=one_by_one))
-        run.join(10)
+        joined(run)
     stream = values_written(tmp_path / "stream")
     assert len(stream) == 3 and stream == values_written(tmp_path / "whole")
 

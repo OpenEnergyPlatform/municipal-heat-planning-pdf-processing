@@ -24,7 +24,7 @@ from docpipe import rules
 from docpipe.extraction.addressed import Counts, Found, Names
 from docpipe.extraction.units import Line
 
-from conftest import step_node
+from conftest import joined, step_node
 from test_addressed import SCENARIOS, TEXT, Model, plan_of, reader_of
 
 
@@ -112,8 +112,7 @@ def asked_at_once(**values) -> tuple:
         for words in ("REF", "Reference scenario")]
     for thread in threads:
         thread.start()
-    for thread in threads:
-        thread.join(10)
+    joined(*threads)
     return ([entry.label for entry in plan.names["scenario"].entries],
             model.of("names"))
 
@@ -177,8 +176,7 @@ def test_a_name_still_new_against_the_grown_list_becomes_an_entry():
         for words in ("REF", "Delayed")]
     for thread in threads:
         thread.start()
-    for thread in threads:
-        thread.join(10)
+    joined(*threads)
     assert sorted(entry.label for entry in plan.names["scenario"].entries) \
         == ["Delayed", "REF"]
     assert len(model.of("names")) == 3

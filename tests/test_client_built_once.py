@@ -15,6 +15,7 @@ import time
 import types
 
 from docpipe import providers
+from conftest import joined
 
 ASKED_AT_ONCE = 8
 
@@ -52,8 +53,7 @@ def _at_once(ask) -> None:
     threads = [threading.Thread(target=one) for _ in range(ASKED_AT_ONCE)]
     for thread in threads:
         thread.start()
-    for thread in threads:
-        thread.join(10)
+    joined(*threads)
 
 
 def _own_server(monkeypatch, library) -> None:
@@ -141,8 +141,7 @@ def test_a_client_is_built_only_after_its_library_is_imported_whole(
         assert found == []              # it waits for the import to end
     finally:
         library.end.set()
-    importing.join(10)
-    asking.join(10)
+    joined(importing, asking)
     sys.modules.pop(library.NAME, None)
 
     assert found == [True]
@@ -174,7 +173,7 @@ def test_a_client_built_past_the_import_finds_the_library_half_made(
         providers.client("llm", base_url="http://none/v1")
     finally:
         library.end.set()
-    importing.join(10)
+    joined(importing)
     sys.modules.pop(library.NAME, None)
 
     assert found == [False]

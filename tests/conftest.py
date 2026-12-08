@@ -51,3 +51,23 @@ def in_turn(said, what: str = "the model"):
         return got
 
     return next_reply
+
+
+# How long a test waits for a thread it started. The values index's build of
+# three lines takes 0.5 to 1.2 s alone and took more than 10 s under the full
+# suite's sixteen workers (2026-12-08); a minute leaves that room several
+# times over and stays below the suite's faulthandler limit of 300 s, so a
+# thread that hangs fails its own test, by name.
+THREAD_WAIT = 60
+
+
+def joined(*threads, seconds: float = THREAD_WAIT) -> None:
+    """Waits until each of *threads* has ended, *seconds* at most for each,
+    and fails the test where one has not: a join with a limit says nothing
+    by itself, and a test that reads on reads half of what the thread makes,
+    or holds a file the thread then cannot replace (the values index's test
+    on 2026-12-08 opened the index while its build still ran)."""
+    for thread in threads:
+        thread.join(seconds)
+        assert not thread.is_alive(), (
+            f"{thread.name} has not ended after {seconds} s")

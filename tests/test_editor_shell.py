@@ -50,6 +50,7 @@ import pytest
 from docpipe import rules as rule_files
 from docpipe.editor import changes, graphpage, server
 from docpipe.profile import load_profile
+from conftest import joined
 
 ROOT = Path(__file__).resolve().parent.parent
 DRIVER = ROOT / "tests" / "editor_shell_driver.mjs"
@@ -462,8 +463,7 @@ def test_a_cancel_ends_the_process_and_the_next_writing_never_starts(
         time.sleep(0.5)
         assert thread.is_alive() and errors == []
         assert graphpage.cancel() is True
-        thread.join(20)
-        assert not thread.is_alive()
+        joined(thread)
         assert [type(e) for e in errors] == [graphpage.Cancelled]
         # the writing behind it: refused before a process starts
         with pytest.raises(graphpage.Cancelled):

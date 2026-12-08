@@ -20,8 +20,7 @@ from docpipe import llm_preflight, providers, rules
 from docpipe.extraction import runner, scheduler, throttle
 from docpipe.providers import base, governor
 
-from conftest import in_turn
-from conftest import step_node
+from conftest import in_turn, joined, step_node
 
 
 class Status(Exception):
@@ -795,7 +794,7 @@ def test_the_server_is_watched_with_the_numbers_of_the_rules():
     with rules.overlaid(server_probe_every_s=7, server_dead_after_s=20):
         thread = runner.watch_server(dead.append, probe=lambda: False,
                                      clock=lambda: clock[0], sleep=sleep)
-        thread.join(5)
+        joined(thread)
     assert set(looks) == {7} and dead and dead[0] >= 20
 
 
