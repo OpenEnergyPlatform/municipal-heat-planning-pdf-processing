@@ -584,16 +584,32 @@ def _split(obj: dict, pieces: dict) -> tuple:
     return kept, refs
 
 
+def _written_as(text: str, dump: dict) -> bool:
+    """Can *text* be a JSON object as *dump* writes one? Its first key
+    stands where that writing puts it: right after the brace, or on a line
+    of its own indented as far as the writing indents; an empty object is
+    written alike by every writing."""
+    if text == "{}":
+        return True
+    indent = dump.get("indent")
+    return text.startswith('{"' if indent is None
+                           else "{\n" + " " * indent + '"')
+
+
 def _text(text: str, pieces: dict):
     """A message text: as it is, a reference to it, or a JSON object split at
-    its keys with the writing that made it."""
+    its keys with the writing that made it. A text no writing of `DUMPS`
+    can have made (`_written_as`: the harvest's messages are indented by
+    one) is not read as JSON at all (owner decision 2026-12-08, "Nicht
+    immer messen, einfach schneller machen")."""
     if text.lstrip().startswith("{"):
+        dumps = [dump for dump in DUMPS if _written_as(text, dump)]
         try:
-            obj = json.loads(text)
+            obj = json.loads(text) if dumps else None
         except ValueError:
             obj = None
         if isinstance(obj, dict):
-            for dump in DUMPS:
+            for dump in dumps:
                 if json.dumps(obj, **dump) == text:
                     kept, refs = _split(obj, pieces)
                     return {"json": kept, "dump": dump, "pieces": refs}

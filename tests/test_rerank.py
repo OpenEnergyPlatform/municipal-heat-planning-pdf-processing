@@ -258,3 +258,35 @@ def test_a_document_is_dropped_when_no_reranker_is_on_it():
     assert 7 in store.scores
     two.order(8, ["q"], [source("section", 1), source("section", 2)])
     assert 7 not in store.scores and len(server.bodies) == 2
+
+
+# The flow's number of lines a piece holds is read once for a ranking, not
+# once for each passage it ranks (owner decision 2026-12-08, "Nicht immer
+# messen, einfach schneller machen": reading it looks the profile's files up,
+# and per passage that was a third of the harvest's time), AND the pieces
+# are those the number read per passage gives.
+
+def test_the_lines_of_a_piece_are_read_once_for_a_ranking(monkeypatch):
+    from docpipe.chunking import pieces
+    reads = []
+
+    def counted():
+        reads.append(1)
+        return 2
+
+    monkeypatch.setattr(pieces, "piece_lines", counted)
+    text = "Eins ist gut. Zwei ist gut. Drei ist gut."
+    found = [source("section", n, text) for n in range(1, 6)]
+    server = Server({})
+    rerank.Reranker(base_url="http://x", pool=10, post=server).order(
+        7, ["q"], found)
+    assert len(reads) == 1
+    sent = server.bodies[0]["documents"]
+    assert len(sent) == 10                       # two pieces of each passage
+    assert sent[:2] == [piece.render() for _, piece
+                        in rerank.pieces_of(found[0], 2)]
+    # the control by construction: cut one by one, each passage reads it
+    reads.clear()
+    for one in found:
+        rerank.pieces_of(one)
+    assert len(reads) == len(found)

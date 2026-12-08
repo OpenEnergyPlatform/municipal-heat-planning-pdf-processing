@@ -354,3 +354,24 @@ def test_the_flow_and_the_rules_read_from_many_threads_at_once():
 
     joined(started(*[read] * 16))
     assert errors == []
+
+
+# A thing kept is read without waiting for the lock where things are dropped
+# by when they were built (owner decision 2026-12-08, "Nicht immer messen,
+# einfach schneller machen"): it is whole when it is kept, and reading it
+# changes nothing. Where things are dropped by use, a read moves the thing,
+# so it waits for the lock: the control by construction.
+
+def test_a_thing_kept_is_read_while_another_thread_holds_the_lock():
+    for by_use in (False, True):
+        things = shared.PerKey("the test things", by_use=by_use)
+        things.get("k", lambda: "built")
+        got = []
+        reader = threading.Thread(
+            target=lambda: got.append(things.get("k", lambda: "again")))
+        with things._lock:                       # another thread holds it
+            reader.start()
+            reader.join(0.5)
+            assert got == ([] if by_use else ["built"]), by_use
+        reader.join(WAIT)
+        assert got == ["built"], by_use

@@ -236,3 +236,35 @@ def test_the_schema_takes_a_request_with_what_came_back_and_a_piece(traced):
                              "kind": "table", "owner": 1, "values": 1,
                              "asked": 1, "input": {}},
                             schema.trace_schema())
+
+
+# A message text no writing of the trace's own (`trace.DUMPS`) can have made
+# is not read as JSON (owner decision 2026-12-08, "Nicht immer messen,
+# einfach schneller machen"): the harvest indents its messages by one, and
+# each was read and written four times to find no writing. The promise: a
+# text each writing made is split with the writing the full search gives,
+# AND a text indented by one is kept whole without being read.
+
+def test_a_message_is_read_as_json_only_where_a_writing_can_have_made_it(
+        monkeypatch):
+    obj = {"value": PASSAGE, "n": 1, "Wärme": ["a", {"b": 2}]}
+    for dump in trace.DUMPS + ({"ensure_ascii": False, "indent": 1},):
+        text = json.dumps(obj, **dump)
+        full = next((one for one in trace.DUMPS
+                     if json.dumps(obj, **one) == text), None)
+        got = trace._text(text, {})
+        if full is None:                           # indented by one
+            assert got == {"piece": trace._ref(text, {})}
+        else:
+            assert got["dump"] == full and got["json"]["n"] == 1
+    for empty in ("{}",):                         # every writing makes it
+        assert trace._text(empty, {})["dump"] == trace.DUMPS[0]
+    # the control by construction: a text indented by one is not read
+    read = []
+    real = json.loads
+    monkeypatch.setattr(trace.json, "loads",
+                        lambda text, *a, **k: read.append(1) or real(text))
+    trace._text(json.dumps(obj, ensure_ascii=False, indent=1), {})
+    assert read == []
+    trace._text(json.dumps(obj, ensure_ascii=False, indent=2), {})
+    assert read == [1]

@@ -184,7 +184,13 @@ class PerKey(Generic[T]):
 
     def get(self, key: Hashable, build: Callable[[], T]) -> T:
         """The thing for *key*, built now with *build* if no thread has
-        built it yet."""
+        built it yet. A thing kept is read without the lock where things
+        are dropped by when they were built: it is whole when it is kept,
+        and reading it changes nothing."""
+        if not self.by_use:
+            value = self._values.get(key, _NOT_BUILT)
+            if value is not _NOT_BUILT:
+                return value
         while True:
             with self._lock:
                 if key in self._values:

@@ -511,7 +511,8 @@ def passage_of(source: Source, transcript=None) -> Passage
 figure's transcribed lines (*transcript*, `figure_lines`: its caption,
 its title first, then its numbers), else its sentences. The caption of
 a figure with numbers is shown with every piece of it, as a table's
-title and head are.
+title and head are. A text is numbered once per state of the rules
+(`rules.of_text`), and each caller gets a passage of its own.
 
 ### chunks_of
 

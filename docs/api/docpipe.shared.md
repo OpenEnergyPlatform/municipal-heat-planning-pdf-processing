@@ -143,7 +143,9 @@ def get(self, key: Hashable, build: Callable[[], T]) -> T
 ```
 
 The thing for *key*, built now with *build* if no thread has
-built it yet.
+built it yet. A thing kept is read without the lock where things
+are dropped by when they were built: it is whole when it is kept,
+and reading it changes nothing.
 
 #### PerKey.peek
 

@@ -118,3 +118,63 @@ def test_the_head_rows_over_one_cell_are_joined_by_the_rule_s_words():
     # to join, whatever the joiner is
     with at("coord", {"head_joiner": " | "}):
         assert passage.head_of(2) == "Bedarf"
+
+
+# -- a text numbered once per state of the rules ------------------------------
+#
+# The same passage is numbered for every search that ranks it (owner decision
+# 2026-12-08, "Nicht immer messen, einfach schneller machen"). The promise:
+# a text is numbered once per state of the rules, AND a step that sets a rule
+# the numbering reads numbers it anew, AND each caller gets a passage of its
+# own, so that what one changes no other sees.
+
+def test_a_text_is_numbered_once_per_state_of_the_rules(monkeypatch):
+    built = []
+    real = units._numbered
+
+    def counted(kind, text):
+        built.append(kind)
+        return real(kind, text)
+
+    monkeypatch.setattr(units, "_numbered", counted)
+    text = "Eins ist gut. Zwei ist gut! Drei?"
+    section = Source("section", 1, text, {"page": 1})
+    first = units.passage_of(section)
+    again = units.passage_of(Source("section", 2, text, {"page": 2}))
+    assert built == ["text"]
+    assert [line.text for line in first.lines] == [
+        "Eins ist gut.", "Zwei ist gut!", "Drei?"]
+    assert again.lines == first.lines and again.source.owner_id == 2
+    # each passage has lines of its own: a line found in one is not the line
+    # of the other (`engine.box_settle` keeps each line by what it is)
+    assert all(mine is not other
+               for mine, other in zip(first.lines, again.lines))
+    # what a fresh numbering gives, the remembered one gives
+    assert first.lines == [units.Line(*line)
+                           for line in real("text", text)[0]]
+    # broken by construction: a step that ends sentences at "!" alone
+    with at("split", {"sentence_marks": "!"}):
+        other = units.passage_of(section)
+    assert [line.text for line in other.lines] == [
+        "Eins ist gut. Zwei ist gut!", "Drei?"]
+    assert built == ["text", "text"]
+    # a caller's own passage: what it changes stays its own
+    first.lines.append(units.Line(9, "mine"))
+    first.parents[1] = (9,)
+    fresh = units.passage_of(section)
+    assert len(fresh.lines) == 3 and fresh.parents == {}
+    assert built == ["text", "text"]
+
+
+def test_a_table_and_a_figure_are_numbered_by_their_kind():
+    table = "Titel\n| a | b |\n| --- | --- |\n| 1 | 2 |"
+    lines, fixed = units.table_lines(table)
+    for _ in range(2):                              # fresh, then remembered
+        as_table = units.passage_of(Source("table", 1, table, {}))
+        assert as_table.lines == lines and as_table.fixed == fixed
+        as_text = units.passage_of(Source("section", 1, table, {}))
+        assert {line.role for line in as_text.lines} == {"text"}
+        figure = units.passage_of(Source("figure", 1, "Bild eins. Bild zwei.",
+                                         {}))
+        assert figure.drawn and figure.fixed == (1,)
+        assert [line.role for line in figure.lines] == ["figure", "figure"]

@@ -288,13 +288,14 @@ def _learn_window(base: str, model: str, api_key: str,
         picture=lambda _image: most)
 
 
-def pieces_of(source) -> list:
+def pieces_of(source, size: Optional[int] = None) -> list:
     """[(place, piece)] of a passage as the reranker reads it: the pieces
     the harvest cuts it into (`docpipe.chunking.pieces.IndexPiece`, the
-    flow's `piece_lines` lines each), a section's with its heading, place
-    the piece's number; a piece the harvest hands over (an owner id that is
-    a passage and a place) is itself, as a `units.Chunk` where it brings
-    one, else its text."""
+    flow's `piece_lines` lines each, *size* where the caller read it
+    already), a section's with its heading, place the piece's number; a
+    piece the harvest hands over (an owner id that is a passage and a
+    place) is itself, as a `units.Chunk` where it brings one, else its
+    text."""
     if not isinstance(source.owner_id, (int, str)):
         chunk = getattr(source, "chunk", None)
         if chunk is not None:
@@ -311,7 +312,8 @@ def pieces_of(source) -> list:
     text = _with_heading(heading, source.text or "")
     passage = units.passage_of(Source(kind, source.owner_id, text,
                                       provenance))
-    chunks = units.chunks_of(passage, piece_lines())
+    chunks = units.chunks_of(passage,
+                             piece_lines() if size is None else size)
     if not chunks:
         return [((), None)]
     return [((chunk.index,), IndexPiece(
@@ -473,15 +475,17 @@ class Reranker:
             return self._window
         return window_for(self.base_url, self.model, self.api_key, self.post)
 
-    def units_of(self, probe: str, source, image) -> list:
+    def units_of(self, probe: str, source, image,
+                 size: Optional[int] = None) -> list:
         """[(place, text)] that *source* is read as for *probe*: each of
-        its pieces (`pieces_of`), whole where the pair fits the window,
+        its pieces (`pieces_of`, *size* lines each where the caller read
+        the flow's number already), whole where the pair fits the window,
         else in parts, each with the lines its piece carries; place is the
         piece's number and the part's."""
         from docpipe.window import TooLong
         window = self.window()
         out: list = []
-        for place, piece in pieces_of(source):
+        for place, piece in pieces_of(source, size):
             text = (source.text or "") if piece is None else piece.render()
             if window is None or _pair_fits(window, probe, text, image):
                 out.append((place + (0,), text))
@@ -512,6 +516,12 @@ class Reranker:
             self._document = document_id
         model = self.model
         pictures = bool(rules.get("rerank_with_images"))
+        # The flow's number of lines a piece holds, read once for the
+        # passages of this ranking and not once for each: reading it looks
+        # the profile's files up (owner decision 2026-12-08, "Nicht immer
+        # messen, einfach schneller machen": a third of the harvest's time).
+        from docpipe.chunking.pieces import piece_lines
+        size = piece_lines()
         # Every piece (and part) a pair of its own, scored once for the
         # document; a passage counts with its best.
         unit_keys: list = []
@@ -519,7 +529,7 @@ class Reranker:
         for source in sources:
             image = self.image_of(source) if pictures else None
             keys = []
-            for place, text in self.units_of(probe, source, image):
+            for place, text in self.units_of(probe, source, image, size):
                 key = (model, pictures, probe, source.owner_kind,
                        source.owner_id) + tuple(place)
                 keys.append(key)

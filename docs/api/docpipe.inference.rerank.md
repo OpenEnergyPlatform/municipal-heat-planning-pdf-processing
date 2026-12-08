@@ -189,11 +189,13 @@ asks no other server.
 #### Reranker.units_of
 
 ```python
-def units_of(self, probe: str, source, image) -> list
+def units_of(self, probe: str, source, image,
+             size: Optional[int] = None) -> list
 ```
 
 [(place, text)] that *source* is read as for *probe*: each of
-its pieces (`pieces_of`), whole where the pair fits the window,
+its pieces (`pieces_of`, *size* lines each where the caller read
+the flow's number already), whole where the pair fits the window,
 else in parts, each with the lines its piece carries; place is the
 piece's number and the part's.
 
@@ -336,15 +338,16 @@ caller asks at a time; the others wait for its answer.
 ### pieces_of
 
 ```python
-def pieces_of(source) -> list
+def pieces_of(source, size: Optional[int] = None) -> list
 ```
 
 [(place, piece)] of a passage as the reranker reads it: the pieces
 the harvest cuts it into (`docpipe.chunking.pieces.IndexPiece`, the
-flow's `piece_lines` lines each), a section's with its heading, place
-the piece's number; a piece the harvest hands over (an owner id that is
-a passage and a place) is itself, as a `units.Chunk` where it brings
-one, else its text.
+flow's `piece_lines` lines each, *size* where the caller read it
+already), a section's with its heading, place the piece's number; a
+piece the harvest hands over (an owner id that is a passage and a
+place) is itself, as a `units.Chunk` where it brings one, else its
+text.
 
 ### document_of
 

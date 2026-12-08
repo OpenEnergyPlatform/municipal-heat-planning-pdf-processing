@@ -351,18 +351,38 @@ def figure_lines(transcript) -> tuple:
     return clean(caption), clean(numbers)
 
 
+def _numbered(kind: str, text: str) -> tuple:
+    """(lines, fixed, parents, drawn) of a passage of *kind* whose text is
+    *text* (`passage_of`), a figure's transcription aside; each line as
+    the fields it is made of, so that every passage made of them has lines
+    of its own (a line is the line of its passage: `engine.box_settle`
+    keeps each line found once by what it is, not by what it says)."""
+    def fields(lines) -> tuple:
+        return tuple((line.number, line.text, line.cells, line.role)
+                     for line in lines)
+
+    if kind == "table":
+        got = table_lines(text)
+        if got is not None:
+            parents = row_parents(got[0]) \
+                if rules.get("table_parent_rows") else {}
+            return fields(got[0]), got[1], parents, False
+    if kind == "figure":
+        lines = [Line(i, line, line_cells(line), "figure")
+                 for i, line in enumerate(sentences_of(text), start=1)]
+        return fields(lines), (1,) if lines else (), {}, True
+    lines = [Line(i, line, line_cells(line))
+             for i, line in enumerate(sentences_of(text), start=1)]
+    return fields(lines), (), {}, False
+
+
 def passage_of(source: Source, transcript=None) -> Passage:
     """*source* as numbered lines: a table's title, head and rows, a
     figure's transcribed lines (*transcript*, `figure_lines`: its caption,
     its title first, then its numbers), else its sentences. The caption of
     a figure with numbers is shown with every piece of it, as a table's
-    title and head are."""
-    if source.owner_kind == "table":
-        got = table_lines(source.text)
-        if got is not None:
-            parents = row_parents(got[0]) \
-                if rules.get("table_parent_rows") else {}
-            return Passage(source, got[0], got[1], parents=parents)
+    title and head are. A text is numbered once per state of the rules
+    (`rules.of_text`), and each caller gets a passage of its own."""
     if source.owner_kind == "figure":
         caption, numbers = figure_lines(transcript)
         if caption or numbers:
@@ -379,12 +399,13 @@ def passage_of(source: Source, transcript=None) -> Passage:
             seen = replace(source, text="\n".join(caption + numbers),
                            body=None)
             return Passage(seen, lines, fixed, drawn=True)
-        lines = [Line(i, text, line_cells(text), "figure") for i, text
-                 in enumerate(sentences_of(source.text), start=1)]
-        return Passage(source, lines, (1,) if lines else (), drawn=True)
-    lines = [Line(i, text, line_cells(text)) for i, text
-             in enumerate(sentences_of(source.text), start=1)]
-    return Passage(source, lines)
+    kind = source.owner_kind if source.owner_kind in ("table", "figure") \
+        else "text"
+    lines, fixed, parents, drawn = rules.of_text(
+        f"units.passage.{kind}", source.text,
+        lambda: _numbered(kind, source.text))
+    return Passage(source, [Line(*line) for line in lines], fixed,
+                   drawn=drawn, parents=dict(parents))
 
 
 class Chunk:

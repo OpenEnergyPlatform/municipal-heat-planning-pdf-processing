@@ -228,7 +228,11 @@ place, the nearest last. Nothing of either is cut. The rule `show_title_page` se
 request built only to measure one (`Plan.measuring`, a flag of the calling context
 alone) records nothing as that first request, so marks other threads set stay.
 `H`, `T` and `F` are numbered from 1 in the block; every line of a passage keeps
-one number in every request that shows it.
+one number in every request that shows it. A text is numbered once per state of
+the rules and of the step's own values (`rules.of_text`), since the same passage
+is numbered again for every search that ranks it; each caller gets a passage with
+lines of its own (owner decision 2026-12-08, "Nicht immer messen, einfach
+schneller machen").
 
 A piece (`units.Chunk`) is at most `piece_lines` lines of its passage, a number
 of the flow (a profile that wants another number writes it into its own
@@ -1368,8 +1372,9 @@ numbers of the flow; `runner.search_budget`), and has the reranker order them on
 sentence (owner decisions 2026-11-08 and 2026-11-09: pieces are ordered by the
 reranker with the same sentence; `Reader.shown_order`). A piece goes as its text, a
 figure's as its transcribed lines. The reranker scores the pieces of the harvest
-(`rerank.pieces_of`: with heading, title and head), a passage counts with its best
-piece, and a pair over the reranker's window (from the server's `max_model_len`) is
+(`rerank.pieces_of`: with heading, title and head; the flow's `piece_lines` is
+read once for a ranking, not once for each of its passages), a passage counts
+with its best piece, and a pair over the reranker's window (from the server's `max_model_len`) is
 split into parts, each with the lines its piece carries, and counts with its best
 part. The window and the frame of a pair are learned once per server and model
 (`rerank.window_for`) and kept only when learned whole: a window or frame that
@@ -2105,8 +2110,10 @@ they waited for a place or asked one after another. A text the
 requests of a document repeat, such as a system prompt, a reply format, a
 passage, a list of options or a picture, stands once in its trace as a
 `piece` event that the requests refer to by hash; a JSON payload is split at
-its top-level keys first, and `trace.sent` puts each request back together
-character for character. The readers (`trace.lines`, `trace.files`,
+its top-level keys first, where one of the trace's writings (`trace.DUMPS`)
+made it, and a text whose form none of them writes (the harvest indents its
+messages by one) is not read as JSON at all; `trace.sent` puts each request
+back together character for character. The readers (`trace.lines`, `trace.files`,
 `trace.path_of`) also read a trace an earlier run wrote uncompressed as
 `<document>.trace.jsonl`, and stop where a killed run left the file.
 

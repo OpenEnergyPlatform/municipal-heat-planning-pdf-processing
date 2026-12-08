@@ -42,7 +42,7 @@ is for and what it hands to what; this is the reference.
 - [docpipe.profile](docpipe.profile.md): A profile is everything a project contributes to the generic pipeline: where its documents come from, what extra tables it needs, which prompts it overrides and which filters its app offers. (2 classes, 14 functions)
 - [docpipe.prompts](docpipe.prompts.md): Loads a profile's prompts, one Markdown file per stage, from `profiles/<profile>/prompts/<stage>/<name>.md`. (3 classes, 16 functions)
 - [docpipe.reading](docpipe.reading.md): The one JSON object a stage asked a model for, or why there is none. (2 classes, 8 functions)
-- [docpipe.rules](docpipe.rules.md): The rules a run follows, read from a file of the profile. (6 classes, 21 functions)
+- [docpipe.rules](docpipe.rules.md): The rules a run follows, read from a file of the profile. (6 classes, 22 functions)
 - [docpipe.run](docpipe.run.md): `docpipe run`, the stages that turn a folder into a corpus. (5 functions)
 - [docpipe.sentences](docpipe.sentences.md): where a sentence ends, defined once. (5 functions)
 - [docpipe.settings](docpipe.settings.md): What an installation can set, in one list, and where each value came from. (2 classes, 12 functions)

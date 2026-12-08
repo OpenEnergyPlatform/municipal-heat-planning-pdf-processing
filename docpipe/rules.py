@@ -1197,6 +1197,14 @@ _taken: Optional[tuple] = None
 _ambient = shared.PerKey("the ambient profile's rules", kept=32)
 # What was made of the rules (`derived`), once per key (`shared`).
 _derived = shared.PerKey("what is made of the rules", kept=512)
+# What was made of a text under the rules (`of_text`, the numbered lines of
+# a passage), once per text and state (`shared`): a document's passages are
+# numbered again for every search that ranks them. As many are kept as the
+# passages of the documents a run reads side by side; one dropped is made
+# again.
+TEXTS_KEPT = 16384
+_of_text = shared.PerKey("what is made of a text under the rules",
+                         kept=TEXTS_KEPT)
 ENVS = tuple(one.env for one in RULES if one.env)
 
 
@@ -1208,6 +1216,7 @@ def use(profile=None, environ=None) -> Rules:
     with _lock:
         _taken = (getattr(profile, "name", None) or "", made)
         _derived.clear()
+        _of_text.clear()
     return made
 
 
@@ -1219,6 +1228,7 @@ def reset() -> None:
         _taken = None
         _ambient.clear()
         _derived.clear()
+        _of_text.clear()
         _loaded.clear()
         _owned.clear()
 
@@ -1377,6 +1387,21 @@ def derived(key: str, build: Callable):
     return _derived.get(slot, build)
 
 
+def of_text(key: str, text: str, build: Callable):
+    """What *build* makes of *text* under the rules in effect (the numbered
+    lines of a passage), made once per text and per state of the rules and
+    of the step's own values, as `derived` is made once per state: the same
+    passage is numbered for every search that ranks it. What *build* makes
+    is shared by every caller, so it is never changed. Made anew while the
+    reads are recorded (`recording`), so that each of them is noted."""
+    if _reads is not None:
+        return build()
+    step = STEP.get()
+    slot = (key, text, current().state,
+            step.state if step is not None else "")
+    return _of_text.get(slot, build)
+
+
 def of_tab(tab: str, profile=None) -> list:
     """The rules of *tab* a run of *profile* reads, in their order."""
     return [one for one in registry(profile).values() if one.tab == tab]
@@ -1407,6 +1432,7 @@ class overlaid:
             self._before = _taken
             _taken = (os.environ.get("DOCPIPE_PROFILE") or "", made)
             _derived.clear()
+            _of_text.clear()
         return made
 
     def __exit__(self, *exc) -> None:
@@ -1414,3 +1440,4 @@ class overlaid:
         with _lock:
             _taken = self._before
             _derived.clear()
+            _of_text.clear()

@@ -445,7 +445,11 @@ thing is built through `docpipe/shared.py`, by five rules:
    the function a thread runs.
 
 `PerKey` keeps at most `kept` things, the oldest dropped first (0 keeps
-nothing; `by_use` drops the one asked for least recently). A thread that
+nothing; `by_use` drops the one asked for least recently). A thing kept is
+read without the lock where things are dropped by when they were built: it
+is whole when it is kept, and reading it changes nothing; with `by_use` a
+read moves the thing and waits for the lock (owner decision 2026-12-08,
+"Nicht immer messen, einfach schneller machen"). A thread that
 waits for the build of another longer than `WAIT_SAID` (300 s) says so in
 the log, with what is built and the thread building it, and again each time
 as long, so that a build that does not end shows itself.

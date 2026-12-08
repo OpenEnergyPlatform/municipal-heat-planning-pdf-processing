@@ -321,6 +321,19 @@ What *build* makes of the rules in effect, made once per state of
 the rules and of the step's own values: a pattern compiled from a list
 of words.
 
+### of_text
+
+```python
+def of_text(key: str, text: str, build: Callable)
+```
+
+What *build* makes of *text* under the rules in effect (the numbered
+lines of a passage), made once per text and per state of the rules and
+of the step's own values, as `derived` is made once per state: the same
+passage is numbered for every search that ranks it. What *build* makes
+is shared by every caller, so it is never changed. Made anew while the
+reads are recorded (`recording`), so that each of them is noted.
+
 ### of_tab
 
 ```python
