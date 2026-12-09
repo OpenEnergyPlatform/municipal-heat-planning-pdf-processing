@@ -324,6 +324,34 @@ def test_the_wording_and_the_answer_s_address_are_parts_too():
         == ["https://example.org/target/plan"]
 
 
+def test_a_part_s_value_is_turned_by_its_block_before_it_is_written():
+    doc = document()
+    part = {"of": "quantity", "form": "iri", "prefix": "oeo"}
+    turn = {"brick": "lookup", "settings": {"table": {QUANTITY: "OEO_1"}}}
+    assert parts(doc, [dict(part, turn=turn)], reading()) \
+        == [PREFIXES["oeo"] + "OEO_1"]
+    # The same part without its block writes the class read.
+    assert parts(doc, [part], reading()) == [PREFIXES["oeo"] + QUANTITY]
+    # An absent value is not turned: the part stays absent.
+    assert parts(doc, [{"of": "technology", "absent": "empty",
+                        "turn": turn}], reading()) == [""]
+
+
+def test_a_part_turned_by_no_value_block_is_refused_by_the_check():
+    year = {"of": "year"}
+    assert graphblocks.part_problem(dict(year, turn={"brick": "lookup"}),
+                                    set(), {}) is None
+    for turn in (5, {"if": {"all": []}, "reason": "x"},
+                 {"steps": [{"brick": "lookup"}]}):
+        assert graphblocks.part_problem(dict(year, turn=turn), set(), {})
+    value = {"id": "value", "count": "per_value",
+             "of": ["energy_consumption"],
+             "address": {"folder": "value", "from": [
+                 dict(year, turn={"brick": "answer_class"})]}}
+    said = graph.check(drawing(boxes=[value], arrows=[]), PROFILE)
+    assert any("not a value brick" in one for one in said)
+
+
 def test_a_part_from_nowhere_is_refused_by_the_check():
     assert graphblocks.part_problem({"from": "elsewhere"}, set(), {})
     assert graphblocks.part_problem({"from": "answer_address", "of": "x",

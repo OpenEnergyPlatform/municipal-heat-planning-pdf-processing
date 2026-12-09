@@ -1531,7 +1531,9 @@ def check(drawing: Drawing, profile, spec=None, bricks=None) -> list:
                 said = graphblocks.part_problem(token, fields, drawing.box)
                 if said:
                     problems.append(f"{where}: {said}")
-                elif (token.get("from") or "reading") == "reading":
+                    continue
+                brick(token.get("turn"), "value", where)
+                if (token.get("from") or "reading") == "reading":
                     field(token.get("of"), where, coordinates=True)
                 elif token.get("from") == "chosen":
                     field(token.get("of"), where)

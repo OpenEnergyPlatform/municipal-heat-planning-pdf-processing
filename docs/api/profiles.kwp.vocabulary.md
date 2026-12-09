@@ -93,7 +93,8 @@ def forget() -> None
 ```
 
 Drop what this process has read of the profile's files, after
-`docpipe edit` applied a fetch: the schema is read anew.
+`docpipe edit` applied a fetch: the schema and its context shapes are
+read anew.
 
 ### shapes
 

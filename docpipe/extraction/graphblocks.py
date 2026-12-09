@@ -20,7 +20,9 @@ may set one of these instead:
         profile's own module `kg`, `log`, `literal`, `in_graph`, `is_class`
         and `ttl_string`
 
-and an address may be made of parts (`address_part`). Every block becomes a
+and an address may be made of parts (`address_part`), each of which a
+value block may turn into another before it is written ("turn": a brick or
+Python of the kind "value"). Every block becomes a
 `Brick`, so the writer calls a block as it calls a brick, and a drawing
 that names only bricks is written as before. A block put in from a preset
 keeps the preset's name under "preset" (`name_of`), changed or not.
@@ -472,7 +474,18 @@ def part_value(doc, box: dict, part, node=None, row: Optional[dict] = None,
                label: str = "", holds: Optional[Callable] = None):
     """What one part of an address is before it is written: a string token
     as a drawing has always had it (@name, @key, @fact:x, a field whose one
-    reading the document gives), or a part {"from", "of", "box", "when"}."""
+    reading the document gives), or a part {"from", "of", "box", "when"},
+    turned by its value block where it has one ("turn")."""
+    value = _part_made(doc, box, part, node, row, label)
+    turn = part.get("turn") if isinstance(part, dict) else None
+    if turn is None or value in (None, ""):
+        return value
+    return doc.writer.call(turn, "value", doc=doc, node=node, row=row,
+                           value=value, label=label)
+
+
+def _part_made(doc, box: dict, part, node, row: Optional[dict], label: str):
+    """A part's value as it is made, before any block turns it."""
     if isinstance(part, str):
         if part == "@name":
             return None if node is None else node.name
@@ -551,8 +564,10 @@ def part_problem(part, fields: set, boxes: dict) -> Optional[str]:
         return "a part is a field's name or an object"
     for key in part:
         if key not in ("from", "of", "box", "form", "prefix", "family",
-                       "total", "when", "absent"):
+                       "total", "when", "absent", "turn"):
             return f"a part has no {key!r}"
+    if "turn" in part and shape(part["turn"]) not in ("brick", "python"):
+        return "a part turns its value by a brick or by Python"
     source = part.get("from") or "reading"
     if source not in PART_FROM:
         return f"a part is made from {', '.join(PART_FROM)}, not {source!r}"

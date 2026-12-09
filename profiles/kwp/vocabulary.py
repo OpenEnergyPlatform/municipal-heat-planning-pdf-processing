@@ -130,12 +130,19 @@ def refresh(cache: Path = upstream.CACHE, out: Optional[Path] = None) \
     if not schema:
         raise upstream.UpstreamError(f"{mhpkg.SCHEMA_FILE} not in the "
                                      f"MHPKG files pulled")
-    text = Path(schema[0]).read_text(encoding="utf-8")
-    with io.open(out / mhpkg.SCHEMA_PATH.name, "w", encoding="utf-8",
-                 newline="\n") as handle:
-        handle.write(text)
+    context = [path for path in upstream.files(records["mhpkg"], ".ttl")
+               if Path(path).as_posix().endswith(mhpkg.CONTEXT_FILE)]
+    if not context:
+        raise upstream.UpstreamError(f"{mhpkg.CONTEXT_FILE} not in the "
+                                     f"MHPKG files pulled")
+    for source, kept in ((schema[0], mhpkg.SCHEMA_PATH),
+                         (context[0], mhpkg.CONTEXT_PATH)):
+        text = Path(source).read_text(encoding="utf-8")
+        with io.open(out / kept.name, "w", encoding="utf-8",
+                     newline="\n") as handle:
+            handle.write(text)
     if out == HERE:
-        mhpkg._SHAPE.reset()
+        forget()
     closure = upstream.files(records["oeo"], ".owl")[0]
     mhpo = next(iter(upstream.files(records["mhpo"])), None)
     snapshot = build(closure, mhpo,
@@ -150,14 +157,16 @@ def refresh(cache: Path = upstream.CACHE, out: Optional[Path] = None) \
 
 
 # The files a refresh writes into the profile's folder.
-WRITES = ("vocabulary.json", "mhpkg_schema.yaml")
+WRITES = ("vocabulary.json", "mhpkg_schema.yaml", "mhpkg_context.shacl.ttl")
 
 
 def forget() -> None:
     """Drop what this process has read of the profile's files, after
-    `docpipe edit` applied a fetch: the schema is read anew."""
+    `docpipe edit` applied a fetch: the schema and its context shapes are
+    read anew."""
     from profiles.kwp import mhpkg
     mhpkg._SHAPE.reset()
+    mhpkg._BOUNDS.reset()
 
 
 def shapes(cache: Path = upstream.CACHE) -> list:

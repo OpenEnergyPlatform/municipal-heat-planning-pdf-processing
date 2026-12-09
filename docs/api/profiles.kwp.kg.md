@@ -126,16 +126,40 @@ def schema_class_of(row: dict, table: dict) -> Optional[str]
 The schema class this value is in its part: the class the model
 chose, or the schema's value class it falls under, or None.
 
+### slot_keys
+
+```python
+def slot_keys(drawing: dict, box_id: str) -> dict
+```
+
+{property IRI: key of the reading} the arrows into *box_id* write.
+
+### out_of_bounds
+
+```python
+def out_of_bounds(row: dict, container: str, keys: dict) -> Optional[str]
+```
+
+`out_of_range:<slot>` where the reading's number for a slot breaks a
+bound the context shapes set on the values of its part (a value inside
+a target scenario is for 2024 or later), else None. *keys* says which
+key of the reading the graph writes for which property (`slot_keys`);
+a property the graph does not write is no business of the reading.
+
 ### strict_refusal
 
 ```python
-def strict_refusal(row: dict, table: dict, total: dict) -> Optional[str]
+def strict_refusal(row: dict, table: dict, total: dict,
+                   keys: Optional[dict] = None) -> Optional[str]
 ```
 
 Why this value has no place in the strict graph, or None: the strict
 graph holds what the schema's shapes take, a value class the part
-holds, every required slot, and every slot's answer from the schema's
-own closed list.
+holds, every required slot, every slot's answer from the schema's own
+closed list, and every bound the context shapes set on the values of
+its part (owner decision 2026-12-09: a target-scenario value before
+2024 stays in the full graph only). *keys* is `slot_keys` of the box of
+the numbers, the drawing's where not given.
 
 ### document_identity
 

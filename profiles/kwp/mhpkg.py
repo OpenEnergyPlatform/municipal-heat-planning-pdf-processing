@@ -25,6 +25,11 @@ HERE = Path(__file__).resolve().parent
 SCHEMA_PATH = HERE / "mhpkg_schema.yaml"
 # Where the refresh finds the schema in the OEKG repository.
 SCHEMA_FILE = "mhpkg/schema/mhpkg_target_scenario.yaml"
+# The shapes that hang on where a node sits, which LinkML cannot say (a value
+# inside a target scenario is for 2024 or later): written by hand beside the
+# schema in the OEKG repository, kept beside the profile as the schema is.
+CONTEXT_PATH = HERE / "mhpkg_context.shacl.ttl"
+CONTEXT_FILE = "mhpkg/schema/mhpkg_context.shacl.ttl"
 
 
 class Shape:
@@ -53,6 +58,21 @@ class Shape:
         if not uri:
             raise KeyError(f"the MHPKG schema has no class {name!r}")
         return uri
+
+    def iri(self, curie: str) -> str:
+        """A curie of the schema, `oeo:OEO_00020440`, as the IRI it stands
+        for. An unbound prefix raises rather than defaults."""
+        prefix, _, local = str(curie).partition(":")
+        if not local or not self.prefixes.get(prefix):
+            raise KeyError(f"{curie!r} is bound to no prefix of the MHPKG "
+                           f"schema")
+        return self.prefixes[prefix] + local
+
+    def slot_at(self, iri: str) -> Optional[str]:
+        """The slot whose predicate is *iri*, or None."""
+        return next((name for name, block in self.slots.items()
+                     if (block or {}).get("slot_uri")
+                     and self.iri(block["slot_uri"]) == iri), None)
 
     def class_named(self, curie: str) -> Optional[str]:
         """The schema class whose class_uri is *curie*, or None."""
@@ -127,6 +147,49 @@ def load(path: Path = SCHEMA_PATH) -> Shape:
     if path == SCHEMA_PATH:
         return _SHAPE.get()
     return _parse(path)
+
+
+# The bounds a shape sets on a number, as SHACL names them.
+BOUNDS = ("minInclusive", "maxInclusive", "minExclusive", "maxExclusive")
+
+
+def _bounds_of(path: Path) -> dict:
+    """{target class IRI: [(path as IRIs, bound, number)]}: every bound
+    (`BOUNDS`) a shape sets on a path from the nodes of a class."""
+    if not Path(path).is_file():
+        raise FileNotFoundError(
+            f"{path} missing: `python -m profiles.kwp.vocabulary --refresh` "
+            f"pulls the MHPKG context shapes")
+    import rdflib
+    from rdflib.collection import Collection
+    sh = rdflib.Namespace("http://www.w3.org/ns/shacl#")
+    graph = rdflib.Graph().parse(str(path), format="turtle")
+    out: dict = {}
+    for shape, target in graph.subject_objects(sh.targetClass):
+        for prop in graph.objects(shape, sh.property):
+            way = graph.value(prop, sh.path)
+            if way is None:
+                continue
+            steps = tuple(str(step) for step in Collection(graph, way)) \
+                if graph.value(way, rdflib.RDF.first) is not None \
+                else (str(way),)
+            for bound in BOUNDS:
+                number = graph.value(prop, sh[bound])
+                if number is not None:
+                    out.setdefault(str(target), []).append(
+                        (steps, bound, number.toPython()))
+    return out
+
+
+_BOUNDS = shared.Once(lambda: _bounds_of(CONTEXT_PATH),
+                      "the MHPKG context shapes")
+
+
+def bounds(target: str, path: Optional[Path] = None) -> list:
+    """[(path as IRIs, bound, number)] the context shapes the last refresh
+    pulled set on paths from a node of the class *target* (an IRI)."""
+    found = _BOUNDS.get() if path is None else _bounds_of(path)
+    return list(found.get(target) or ())
 
 
 def missing_terms(shape: Shape, terms: dict) -> list:

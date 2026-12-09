@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import operator
 import re
 import sqlite3
 from pathlib import Path
@@ -210,11 +211,50 @@ def schema_class_of(row: dict, table: dict) -> Optional[str]:
     return None
 
 
-def strict_refusal(row: dict, table: dict, total: dict) -> Optional[str]:
+def slot_keys(drawing: dict, box_id: str) -> dict:
+    """{property IRI: key of the reading} the arrows into *box_id* write."""
+    prefixes = drawing.get("prefixes") or {}
+    out = {}
+    for arrow in drawing.get("arrows") or ():
+        prefix, _, local = str(arrow.get("property") or "").partition(":")
+        if arrow.get("to") == box_id and local and prefixes.get(prefix):
+            out[prefixes[prefix] + local] = arrow.get("from")
+    return out
+
+
+# Whether a number keeps a bound of a shape (`mhpkg.BOUNDS`).
+_KEEPS = {"minInclusive": operator.ge, "maxInclusive": operator.le,
+          "minExclusive": operator.gt, "maxExclusive": operator.lt}
+
+
+def out_of_bounds(row: dict, container: str, keys: dict) -> Optional[str]:
+    """`out_of_range:<slot>` where the reading's number for a slot breaks a
+    bound the context shapes set on the values of its part (a value inside
+    a target scenario is for 2024 or later), else None. *keys* says which
+    key of the reading the graph writes for which property (`slot_keys`);
+    a property the graph does not write is no business of the reading."""
+    through = SHAPE.iri(SHAPE.slot(CONTAINER_SLOT))
+    for steps, bound, limit in mhpkg.bounds(SHAPE.iri(SHAPE.cls(container))):
+        if len(steps) != 2 or steps[0] != through or steps[1] not in keys:
+            continue
+        try:
+            number = float(row.get(keys[steps[1]]))
+        except (TypeError, ValueError):
+            continue
+        if not _KEEPS[bound](number, limit):
+            return f"out_of_range:{SHAPE.slot_at(steps[1]) or steps[1]}"
+    return None
+
+
+def strict_refusal(row: dict, table: dict, total: dict,
+                   keys: Optional[dict] = None) -> Optional[str]:
     """Why this value has no place in the strict graph, or None: the strict
     graph holds what the schema's shapes take, a value class the part
-    holds, every required slot, and every slot's answer from the schema's
-    own closed list."""
+    holds, every required slot, every slot's answer from the schema's own
+    closed list, and every bound the context shapes set on the values of
+    its part (owner decision 2026-12-09: a target-scenario value before
+    2024 stays in the full graph only). *keys* is `slot_keys` of the box of
+    the numbers, the drawing's where not given."""
     name = schema_class_of(row, table)
     if name is None:
         return "class"
@@ -239,7 +279,9 @@ def strict_refusal(row: dict, table: dict, total: dict) -> Optional[str]:
             continue
         if not SHAPE.admits(name, slot, qualified(value)):
             return f"off_list:{slot}"
-    return None
+    container = (table.get(row.get("scenario")) or {}).get("schema_class")
+    return out_of_bounds(row, container, slot_keys(drawing(), "value")
+                         if keys is None else keys)
 
 
 def _iso_date(raw) -> str:
@@ -410,22 +452,39 @@ def class_iri(identifier) -> Optional[str]:
 def _schema_admits(call: Call) -> Optional[str]:
     drawing = call.doc.writer.drawing
     part = call.settings.get("part", "part")
+    box = call.settings.get("box", "value")
     why = strict_refusal(call.row, drawing.box[part].get("table") or {},
-                         totals(drawing.raw, call.settings.get("box",
-                                                               "value")))
+                         totals(drawing.raw, box), slot_keys(drawing.raw, box))
     return f"mhpkg:{why}" if why else None
+
+
+def _schema_value_class(call: Call):
+    """The value class the MHPKG schema gives a class read in the reading's
+    part (`schema_class_of`), bare; the class read where it gives none."""
+    drawing = call.doc.writer.drawing
+    table = drawing.box[call.settings.get("part", "part")].get("table") or {}
+    name = schema_class_of(dict(call.row or {}, quantity=call.value), table)
+    return _bare(SHAPE.cls(name)) if name else call.value
 
 
 BRICKS = (
     Brick("schema_admits", "condition",
           "Takes a number only where the MHPKG schema's shapes take it: a "
           "value class its part holds, every required slot, every answer "
-          "from the schema's closed lists.", "a reading", "a reason",
+          "from the schema's closed lists, every bound the shapes set on "
+          "the values of its part.", "a reading", "a reason",
           _schema_admits,
           (Setting("part", "text", "the box of the plan parts", "part",
                    title="Box of the plan parts"),
            Setting("box", "text", "the box of the numbers", "value",
                    title="Box of the numbers"))),
+    Brick("schema_value_class", "value",
+          "Gives for the class a number was read as the value class the "
+          "MHPKG schema gives it in its plan part, and the class read where "
+          "the schema gives none.", "a class", "a class",
+          _schema_value_class,
+          (Setting("part", "text", "the box of the plan parts", "part",
+                   title="Box of the plan parts"),)),
 )
 
 
@@ -564,12 +623,15 @@ PRESETS = (
                   "aggregation:{aggregation}", "any")},
     {"name": "value_identity", "kind": "address",
      "does": "A number's address from the IRI policy's dimensions: plan "
-             "part, class, carrier, sector, year, aggregation, sub-area and "
+             "part, the value class the MHPKG schema gives it (else the "
+             "class read), carrier, sector, year, aggregation, sub-area and "
              "technology, and the plan's words where they split it.",
      "block": {"folder": "value", "key": "value", "from": [
          {"from": "answer_address", "box": "part", "of": "scenario",
           "absent": "empty"},
-         {"of": "quantity", "form": "iri", "prefix": "oeo"},
+         {"of": "quantity", "form": "iri", "prefix": "oeo",
+          "turn": {"brick": "schema_value_class",
+                   "settings": {"part": "part"}}},
          {"of": "carrier", "total": True, "form": "class", "prefix": "oeo",
           "family": "OEO_", "absent": "empty"},
          {"of": "sector", "total": True, "form": "class", "prefix": "oeo",

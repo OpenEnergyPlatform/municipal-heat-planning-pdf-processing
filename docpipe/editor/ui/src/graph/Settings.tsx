@@ -5,11 +5,11 @@ import { Accordion, ActionIcon, Alert, Badge, Box, Button, Divider, Group, Nativ
 import { IconTrash } from '@tabler/icons-react';
 import { AreaBox, NumberBox, TextBox } from '../components/Inputs';
 import { Help } from '../components/Bits';
-import { rich, t, tr } from '../lib/i18n';
+import { rich, t } from '../lib/i18n';
 import {
   BrickList, Flag, FieldSelect, FieldsSelect, PairsEditor, bricksOf, type Kit,
 } from './inputs';
-import { BlockEditor, PartsEditor, PresetSelect, TryBlock } from './blocks';
+import { BlockEditor, OptionalBrick, PartsEditor, TryBlock } from './blocks';
 import { formOf } from './forms';
 import {
   COUNT_WORDS, arrowKey, boxTitle, classOf, fieldsOfBox, kindOfArrow, localName, rowsOf, subjectOf, takesFields, type Constraint, type Cur,
@@ -218,29 +218,6 @@ function TryAddress({ k, where }: { k: Kit; where: Obj }) {
   return <TryBlock k={k} where={where} />;
 }
 
-function OptionalBrick({ k, kind, label, value, onChange, where }: {
-  k: Kit; kind: string; label: string; value: Obj | undefined; onChange: (v: Obj | undefined) => void; where?: Obj;
-}) {
-  if (!value) {
-    return (
-      <Box>
-        <Text size="sm" fw={500}>{label}</Text>
-        <Select placeholder={t('None')} data={bricksOf(k.d, kind).map(b => ({ value: b.name, label: tr(b.does) }))} value={null} onChange={v => v && onChange({ brick: v })}
-          comboboxProps={{ width: 460 }} />
-        <Group gap="xs" mt={4}>
-          <PresetSelect k={k} kind={kind} onPick={b => onChange(b)} />
-          <Button size="compact-xs" variant="subtle" onClick={() => onChange({ python: 'def run(call):\n    return None\n' })}>{t('Python')}</Button>
-        </Group>
-      </Box>
-    );
-  }
-  return (
-    <Box>
-      <Group justify="space-between"><Text size="sm" fw={500}>{label}</Text><Button size="compact-xs" variant="subtle" color="red" onClick={() => onChange(undefined)}>{t('Remove')}</Button></Group>
-      <BlockEditor k={k} kind={kind} refer={value} onChange={v => onChange(v)} where={where} />
-    </Box>
-  );
-}
 
 /* ---- an arrow ---- */
 export function ArrowSettings({ P, arrow }: { P: Panel; arrow: Obj }) {

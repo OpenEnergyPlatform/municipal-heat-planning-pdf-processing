@@ -279,7 +279,13 @@
             {
               "of": "quantity",
               "form": "iri",
-              "prefix": "oeo"
+              "prefix": "oeo",
+              "turn": {
+                "brick": "schema_value_class",
+                "settings": {
+                  "part": "part"
+                }
+              }
             },
             {
               "of": "carrier",

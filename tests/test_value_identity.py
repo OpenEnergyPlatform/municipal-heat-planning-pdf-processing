@@ -3,8 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from docpipe.extraction import graphblocks, graphkit, readings
-from docpipe.extraction.graph import load_drawing
+from docpipe.extraction import bricks, graphblocks, graphkit, readings
+from docpipe.extraction.graph import Writer, load_drawing
 from docpipe.graphfile import load as load_graph_file
 from docpipe.profile import load_profile
 
@@ -15,7 +15,9 @@ VALUE = DRAWING.box["value"]
 # The graph's own folding of a name and the stand-in of a document that
 # mints the coordinates themselves, as the parts of the address see them.
 DOC = SimpleNamespace(
-    writer=SimpleNamespace(drawing=DRAWING),
+    writer=SimpleNamespace(drawing=DRAWING, call=Writer(
+        DRAWING, spec=None, rules={},
+        bricks=bricks.registry(PROFILE)).call),
     address_of_answer=lambda box, answer: "part",
     prefixes=DRAWING.prefixes,
     fold=lambda text: graphkit.normalise(str(text), DRAWING.legal_forms),

@@ -358,7 +358,10 @@ in `graph.json`: the register lookup, the gates of a number, its identity,
 class, unit, passage and provenance claims). The terms come from the MHPKG LinkML data
 schema (`mhpkg/schema/mhpkg_target_scenario.yaml` of the OEKG repository):
 `python -m profiles.kwp.vocabulary --refresh` pulls it each time into
-`profiles/kwp/mhpkg_schema.yaml` beside the OEO and MHPO snapshots; the
+`profiles/kwp/mhpkg_schema.yaml` beside the OEO and MHPO snapshots, and the
+hand-written shapes that hang on where a node sits
+(`mhpkg/schema/mhpkg_context.shacl.ttl`) into
+`profiles/kwp/mhpkg_context.shacl.ttl`; the
 arrows of the drawing write the schema's slots as their properties (`refers to
 energy carrier` and the like), and `profiles/kwp/mhpkg.py` gives the bricks
 the schema's classes and closed lists. A schema term the
@@ -414,7 +417,12 @@ directly from the register key, `heatplan/AGS_<ags>_<published>` and
 inventory part's path segment is `inventoryanalysis`.
 
 A value's identity is a UUIDv5 over its own coordinates joined in order:
-the scenario part's IRI, the quantity class, the carrier and sector
+the scenario part's IRI, the value class the MHPKG schema gives the
+number in its part (the brick `schema_value_class` turns the quantity
+class read into it: `relational quantity value` for every share of a
+target scenario, `greenhouse gas emission value` for a CO2 emission
+value, as the schema's own `mint_slice.py` mints them; owner decision
+2026-12-09), else the quantity class read, the carrier and sector
 classes where they are real OEO classes (`is_class`; a deliberate
 `out:` answer or an unmapped wording is left out exactly like an
 absent one), the year, the aggregation, and, only for a named sub area,
@@ -445,10 +453,15 @@ would invalidate the node it documents (the preset `value_passage`,
 Each serialize call writes two graphs. `<graph>.ttl` holds everything that
 was read, in our classes. `<graph>.strict.ttl` (the same drawing
 written a second time, the document's `strict`) holds only the values the data schema takes: a
-class the part holds, every required slot, and carrier, sector and technology
-from the schema's own lists; a plan with no target-scenario value is left
+class the part holds, every required slot, carrier, sector and technology
+from the schema's own lists, and every bound the schema's context shapes
+set on the values of a part (`mhpkg_context.shacl.ttl`, pulled by the
+refresh beside `mhpkg_schema.yaml`: a value inside a target scenario is for
+2024 or later; owner decision 2026-12-09, the full graph keeps such a
+value); a plan with no target-scenario value is left
 out. Each refusal is counted as `mhpkg:<reason>` (`class`, `area`,
-`no_slot:<slot>`, `missing:<slot>`, `off_list:<slot>`). A class outside the schema
+`no_slot:<slot>`, `missing:<slot>`, `off_list:<slot>`,
+`out_of_range:<slot>`). A class outside the schema
 stays in the full graph and the strict graph refuses it under those reasons. A
 value without `aggregation` is written without that edge, never set to a year's
 sum, and the strict graph refuses it as `missing:<slot>` where the schema's class

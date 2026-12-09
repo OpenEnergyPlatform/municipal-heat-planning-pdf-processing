@@ -336,8 +336,8 @@ is for and what it hands to what; this is the reference.
 - [profiles.kwp.compute](profiles.kwp.compute.md): What a heat plan leaves to be worked out from its printed numbers. (27 functions)
 - [profiles.kwp.config](profiles.kwp.config.md): Constants for the fileprocessing module. (1 function)
 - [profiles.kwp.extraction](profiles.kwp.extraction.md): Extraction stage wiring: the kwp spec, the frame, and what a plan says about itself. (2 functions)
-- [profiles.kwp.kg](profiles.kwp.kg.md): The bricks only the kwp profile's graph needs, and how the answer app asks that graph. (23 functions)
-- [profiles.kwp.mhpkg](profiles.kwp.mhpkg.md): The MHPKG data shape this profile's graph is written in. (1 class, 2 functions)
+- [profiles.kwp.kg](profiles.kwp.kg.md): The bricks only the kwp profile's graph needs, and how the answer app asks that graph. (25 functions)
+- [profiles.kwp.mhpkg](profiles.kwp.mhpkg.md): The MHPKG data shape this profile's graph is written in. (1 class, 3 functions)
 - [profiles.kwp.migrate_convoy_group_keys](profiles.kwp.migrate_convoy_group_keys.md): Regroup convoy documents by their smallest ags. (4 functions)
 - [profiles.kwp.migrate_profile_split](profiles.kwp.migrate_profile_split.md): Bring a pre-refactoring KWP.db up to the core schema. (5 functions)
 - [profiles.kwp.profile](profiles.kwp.profile.md): Kommunale Wärmeplanung: German municipal heat plans from the KWW register.

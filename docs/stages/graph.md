@@ -169,6 +169,7 @@ an object with these keys:
 | `box` | with `answer_address`, the box whose table holds the answer |
 | `form` | how the part is written: `text` (default), `iri` or `class` (with the `prefix`; `class` only where the value is a class of the `family`), `fold` (the name folded to one spelling) |
 | `total` | a total answer (`out:total`) takes the `total_class` of the arrow that writes that field to this box |
+| `turn` | a brick or Python of the kind `value` that turns the part's value into another before it is written (`call.value`, with `call.row` and `call.doc`); an absent value is not turned. The kwp profile turns the class a number was read as into the value class the MHPKG schema gives it in its part (`schema_value_class`) |
 | `when` | a condition (as above) under which the part is there |
 | `absent` | what a part that is not there does: `refuse` (default, no address), `empty` (an empty part) or `omit` |
 

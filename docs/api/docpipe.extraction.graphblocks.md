@@ -23,7 +23,9 @@ may set one of these instead:
         profile's own module `kg`, `log`, `literal`, `in_graph`, `is_class`
         and `ttl_string`
 
-and an address may be made of parts (`address_part`). Every block becomes a
+and an address may be made of parts (`address_part`), each of which a
+value block may turn into another before it is written ("turn": a brick or
+Python of the kind "value"). Every block becomes a
 `Brick`, so the writer calls a block as it calls a brick, and a drawing
 that names only bricks is written as before. A block put in from a preset
 keeps the preset's name under "preset" (`name_of`), changed or not.
@@ -177,7 +179,8 @@ def part_value(doc, box: dict, part, node=None, row: Optional[dict] = None,
 
 What one part of an address is before it is written: a string token
 as a drawing has always had it (@name, @key, @fact:x, a field whose one
-reading the document gives), or a part {"from", "of", "box", "when"}.
+reading the document gives), or a part {"from", "of", "box", "when"},
+turned by its value block where it has one ("turn").
 
 ### part_written
 

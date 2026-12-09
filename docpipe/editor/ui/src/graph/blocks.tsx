@@ -337,6 +337,31 @@ export function TryBlock({ k, where }: { k: Kit; where: Obj }) {
   );
 }
 
+/* a block a place may have or not: none, or one of the kind */
+export function OptionalBrick({ k, kind, label, value, onChange, where }: {
+  k: Kit; kind: string; label: string; value: Obj | undefined; onChange: (v: Obj | undefined) => void; where?: Obj;
+}) {
+  if (!value) {
+    return (
+      <Box>
+        <Text size="sm" fw={500}>{label}</Text>
+        <Select placeholder={t('None')} data={bricksOf(k.d, kind).map(b => ({ value: b.name, label: tr(b.does) }))} value={null} onChange={v => v && onChange({ brick: v })}
+          comboboxProps={{ width: 460 }} />
+        <Group gap="xs" mt={4}>
+          <PresetSelect k={k} kind={kind} onPick={b => onChange(b)} />
+          <Button size="compact-xs" variant="subtle" onClick={() => onChange({ python: 'def run(call):\n    return None\n' })}>{t('Python')}</Button>
+        </Group>
+      </Box>
+    );
+  }
+  return (
+    <Box>
+      <Group justify="space-between"><Text size="sm" fw={500}>{label}</Text><Button size="compact-xs" variant="subtle" color="red" onClick={() => onChange(undefined)}>{t('Remove')}</Button></Group>
+      <BlockEditor k={k} kind={kind} refer={value} onChange={v => onChange(v)} where={where} />
+    </Box>
+  );
+}
+
 /* ---- an address made of parts ---- */
 const partWords = () => ({
   reading: t('a key of the reading'), chosen: t('the one reading of a field the document gives'), name: t('the name of the node'),
@@ -404,6 +429,8 @@ export function PartsEditor({ k, parts, onChange }: { k: Kit; parts: unknown[]; 
                   <Flag label={t('out:total becomes the class the arrow sets for it')} help={t('A number its table does not split by this dimension takes the class the arrow from this dimension writes for it.')}
                     checked={!!p.total} onChange={v => put('total', v)} />
                 )}
+                <OptionalBrick k={k} kind="value" label={t('Block that turns the value before it is written')} value={p.turn as Obj | undefined}
+                  onChange={v => put('turn', v)} />
                 <Select size="xs" label={t('Where it is absent')} allowDeselect={false} data={(k.d.part_absent || []).map(v => ({ value: v, label: aw[v] || v }))} value={p.absent || 'refuse'}
                   onChange={v => put('absent', v === 'refuse' ? undefined : v)} />
                 <Box>

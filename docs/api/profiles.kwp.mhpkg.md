@@ -47,6 +47,23 @@ def cls(self, name: str) -> str
 
 The class's curie, `mhpo:MHPO_00020007`.
 
+#### Shape.iri
+
+```python
+def iri(self, curie: str) -> str
+```
+
+A curie of the schema, `oeo:OEO_00020440`, as the IRI it stands
+for. An unbound prefix raises rather than defaults.
+
+#### Shape.slot_at
+
+```python
+def slot_at(self, iri: str) -> Optional[str]
+```
+
+The slot whose predicate is *iri*, or None.
+
 #### Shape.class_named
 
 ```python
@@ -128,6 +145,15 @@ def load(path: Path = SCHEMA_PATH) -> Shape
 ```
 
 The schema the last refresh pulled, parsed once per process.
+
+### bounds
+
+```python
+def bounds(target: str, path: Optional[Path] = None) -> list
+```
+
+[(path as IRIs, bound, number)] the context shapes the last refresh
+pulled set on paths from a node of the class *target* (an IRI).
 
 ### missing_terms
 
