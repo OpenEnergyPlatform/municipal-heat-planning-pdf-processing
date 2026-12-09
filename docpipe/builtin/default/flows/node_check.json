@@ -5,6 +5,7 @@
       "box": "stored",
       "set": {
         "files": "to_harvest",
+        "parallel": true,
         "trace": "trace-node-check",
         "archive": "node-check",
         "label": "node-check"

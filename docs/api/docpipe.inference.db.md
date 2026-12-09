@@ -77,10 +77,19 @@ def get_candidate_faiss_ids(
 
 Every (faiss_id, embedding_type, owner_kind, owner_id) belonging to
 `document_id` whose embedding_type is in `embedding_types`, across all three
-owner kinds (section / table / figure). Empty list if no type matches.
+owner kinds: the sections' first, then the tables', then the figures', each
+by owner, type, piece and part (the order of the table's uniqueness). Empty
+list if no type matches.
 
-sqlite3 cannot bind a list into `IN (...)`, so the placeholder lists are
-built per branch and the parameters flattened.
+Each read starts at the document's sections and goes from them to their
+vectors (`CROSS JOIN` keeps that order in SQLite), so what it reads grows
+with the document and not with the corpus. The planner's own order walked
+every vector of an owner kind in the corpus once per document: on the KWP
+corpus (505,816 vectors) 100 ms a call, 99 % of what the database did in a
+node check.
+
+sqlite3 cannot bind a list into `IN (...)`, so the placeholder list is
+built per read.
 
 ### pieces_of
 

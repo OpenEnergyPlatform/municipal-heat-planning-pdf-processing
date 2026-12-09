@@ -331,7 +331,11 @@ Reading the tables back out is not this package's job.
   lookups at retrieval time and turning a retrieved
   `(owner_kind, owner_id)` pair, or a placeholder id such as `p17_img1`,
   into citable text (`get_candidate_faiss_ids`, `fetch_owner_content`,
-  `request_item`; `docpipe/inference/db.py:66` to `287`).
+  `request_item`; `docpipe/inference/db.py:83` to `335`). The candidates
+  of a search are read the same way: from the document's `Sections`
+  (through its `Tables` and `Images` for those owners) into `Embeddings`
+  with `CROSS JOIN`, so what one read touches grows with the document and
+  not with the corpus (see Measured behaviour).
 - Version linking determines what later stages read: extraction (stage 7)
   and the app's document picker both select `is_current = 1` documents by
   default, so a superseded document is never harvested or shown, even
@@ -413,6 +417,17 @@ Reading the tables back out is not this package's job.
   `owner_kind` alone; a plain `JOIN` was measured at 338 ms against
   1.1 ms per document at corpus scale
   (`docpipe/chunking/database.py:47` to `52`, comment).
+- The search's candidate read (`get_candidate_faiss_ids`) had the same
+  fault until 2026-12-08: SQLite drove it from `Embeddings` on
+  `owner_kind`, reading every vector of an owner kind in the corpus once
+  per document, 100 ms a call on the KWP corpus (505,816 vectors) and 99 %
+  of what the database did in a node check. Read from the document's
+  sections it returns the same rows in the same order on three KWP
+  databases (12 documents; a copy grown to the corpus's 506,106 vectors;
+  a format-1 database of 618 documents), with 200 to 700 times fewer
+  SQLite steps on the two large ones, and as many steps however many
+  other documents the corpus holds
+  (`tests/test_search_reads_its_document.py`).
 - The corpus holds on the order of 134,000 `Sections` rows, with far more
   `Segments` beneath them.
 - Two processed directories with no `Documents` row put 1,096 dead

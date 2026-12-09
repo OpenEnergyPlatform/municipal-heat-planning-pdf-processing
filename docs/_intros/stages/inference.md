@@ -687,7 +687,7 @@ function's own docstring (`answer.py:160-188`, the dict built at
 | `compute`, `requested` | the sandbox runs made (`{"code", "output"}`, numbered from 1 in the turn), and the block ids of delivered crop requests |
 | `cache_hit` | whether the query embedding came from `query_cache` |
 
-One citation carries `db.fetch_owner_content`'s fields (`db.py:224-304`)
+One citation carries `db.fetch_owner_content`'s fields (`db.py:254-335`)
 plus what `answer.py` adds:
 
 | field | holds |
@@ -695,7 +695,7 @@ plus what `answer.py` adds:
 | `owner_kind`, `owner_id` | `section`, `table` or `figure`, and that row's id |
 | `title`, `text` | the resolved title and body; a section's placeholders are annotated with their caption, a table's or figure's body is unchanged |
 | `page_number`, `image_path`, `section_number`, `section_title`, `document_id` | citation/scoping fields; `image_path` relative to `IMAGE_ROOT`, `None` for a section |
-| `caption_stored`, `section_id`, `block_id` | table/figure owners only: the stored caption before title resolution, the section's id, and the block id (`db.py:290, 294-295`) |
+| `caption_stored`, `section_id`, `block_id` | table/figure owners only: the stored caption before title resolution, the section's id, and the block id (`db.py:320, 324-325`) |
 | `quote`, `visual` | the accepted quote or reading, and whether it was read off an image or a crop the model asked for; added by `statements.citations_of` |
 | `computed`, `run` | whether it backs a calculated value, and the number in the turn, from 1, of the run that printed it (else `None`) |
 | `n` | the number the `[n]` marks of the answer refer to, from 1; a JSON answer has no marks and its citations have no `n` |

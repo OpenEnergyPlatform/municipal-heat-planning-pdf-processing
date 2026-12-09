@@ -414,9 +414,9 @@ once as a one-time backfill, `enrich_caption`, for the corpus
 built before Stage 3 settled captions at write time
 (`docpipe/chunking/database.py:222-251`), and once on every read, so a
 document the backfill has not reached still shows a resolved title
-(`section_item_captions`, `docpipe/inference/db.py:131-153`;
+(`section_item_captions`, `docpipe/inference/db.py:178-200`;
 `fetch_owner_content`, which keeps the original as `caption_stored`,
-`:273`). `enrich_caption` records the outcome in a `caption_source`
+`:320`). `enrich_caption` records the outcome in a `caption_source`
 column, `'stage'` kept, `'section_text'` replaced; the resume logic
 reads the same column: without `force=True` a row already marked is
 skipped (`docpipe/chunking/database.py:237-240,251,268`).

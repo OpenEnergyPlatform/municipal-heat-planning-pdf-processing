@@ -2296,7 +2296,10 @@ again; the stat lines count it as `stamps left, a request ended on 429 or
 5xx` (`topup.py`). A row whose passage no longer carries
 its stored quote is left untouched, and top-up traces land under their
 own `trace-topup/` directory, `open_trace` first closing any file an
-earlier directory left open. A re-swept `year` that neither the value's place nor the
+earlier directory left open. Its documents go side by side, as many as the
+server has room for, as the harvest reads them (the setting `parallel` of
+the step `stored`, `passflow._beside`; owner decision 2026-12-08, "Ja, wie
+die Ernte"). A re-swept `year` that neither the value's place nor the
 search reads is asked last with the plan's base and target years, as in the main
 harvest: the sweep asks the document's plan (`SurveyedHarvest.plan_of`), which asks
 the plan's settings and years once, so a re-swept year that names only "Basisjahr"
@@ -2520,7 +2523,11 @@ search, since only then can a search bring anything:
    the other (`passboxes.by_parameter_beside`, owner decision 2026-12-08,
    "Ja, wie die Ernte": a rehearsal asked its four documents'
    dimensions one after the other, 36,039 requests in 21 minutes, 28 a
-   second against the 130 of its harvest).
+   second against the 130 of its harvest). And the documents go side by
+   side, as many as the server has room for, as the harvest reads them (the
+   setting `parallel` of the step `stored`, `passflow._beside`): a
+   rehearsal still checked its four documents one after the other
+   and asked 27 a second.
 2. A value that does not hold is read a second time over its passage and
    the section above it (`review.review_row`). Where that reading agrees it
    stays; where it does not, the row becomes a refusal for `unbacked`, with

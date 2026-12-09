@@ -88,59 +88,53 @@ def get_candidate_faiss_ids(
     """
     Every (faiss_id, embedding_type, owner_kind, owner_id) belonging to
     `document_id` whose embedding_type is in `embedding_types`, across all three
-    owner kinds (section / table / figure). Empty list if no type matches.
+    owner kinds: the sections' first, then the tables', then the figures', each
+    by owner, type, piece and part (the order of the table's uniqueness). Empty
+    list if no type matches.
 
-    sqlite3 cannot bind a list into `IN (...)`, so the placeholder lists are
-    built per branch and the parameters flattened.
+    Each read starts at the document's sections and goes from them to their
+    vectors (`CROSS JOIN` keeps that order in SQLite), so what it reads grows
+    with the document and not with the corpus. The planner's own order walked
+    every vector of an owner kind in the corpus once per document: on the KWP
+    corpus (505,816 vectors) 100 ms a call, 99 % of what the database did in a
+    node check.
+
+    sqlite3 cannot bind a list into `IN (...)`, so the placeholder list is
+    built per read.
     """
     wanted = set(embedding_types)
-    section_types = sorted(wanted & SECTION_EMBEDDING_TYPES)
-    table_types   = sorted(wanted & TABLE_EMBEDDING_TYPES)
-    figure_types  = sorted(wanted & FIGURE_EMBEDDING_TYPES)
-
-    branches: list[str] = []
-    params: list = []
-
-    if section_types:
-        ph = ",".join("?" * len(section_types))
-        branches.append(
-            "SELECT e.faiss_id, e.embedding_type, e.owner_kind, e.owner_id "
-            "FROM Embeddings e "
-            "JOIN Sections s ON e.owner_kind = 'section' AND e.owner_id = s.id "
-            f"WHERE s.document = ? AND e.embedding_type IN ({ph})"
-        )
-        params.extend([document_id, *section_types])
-
-    if table_types:
-        ph = ",".join("?" * len(table_types))
-        branches.append(
-            "SELECT e.faiss_id, e.embedding_type, e.owner_kind, e.owner_id "
-            "FROM Embeddings e "
-            "JOIN Tables t ON e.owner_kind = 'table' AND e.owner_id = t.id "
-            "JOIN Sections s ON t.section = s.id "
-            f"WHERE s.document = ? AND e.embedding_type IN ({ph})"
-        )
-        params.extend([document_id, *table_types])
-
-    if figure_types:
-        ph = ",".join("?" * len(figure_types))
-        branches.append(
-            "SELECT e.faiss_id, e.embedding_type, e.owner_kind, e.owner_id "
-            "FROM Embeddings e "
-            "JOIN Images i ON e.owner_kind = 'figure' AND e.owner_id = i.id "
-            "JOIN Sections s ON i.section = s.id "
-            f"WHERE s.document = ? AND e.embedding_type IN ({ph})"
-        )
-        params.extend([document_id, *figure_types])
-
-    if not branches:
-        return []
-
-    sql = " UNION ALL ".join(branches)
-    return [
-        (int(r[0]), str(r[1]), str(r[2]), int(r[3]))
-        for r in conn.execute(sql, params).fetchall()
-    ]
+    columns = {row[1] for row in conn.execute(
+        'PRAGMA table_info("Embeddings")').fetchall()}
+    # Format 1 has no pieces: a vector per owner and type.
+    order = ("e.owner_id, e.embedding_type, e.piece, e.part"
+             if "piece" in columns else "e.owner_id, e.embedding_type")
+    reads = (
+        (SECTION_EMBEDDING_TYPES,
+         "FROM Sections s CROSS JOIN Embeddings e "
+         "ON e.owner_kind = 'section' AND e.owner_id = s.id"),
+        (TABLE_EMBEDDING_TYPES,
+         "FROM Sections s CROSS JOIN Tables t ON t.section = s.id "
+         "CROSS JOIN Embeddings e "
+         "ON e.owner_kind = 'table' AND e.owner_id = t.id"),
+        (FIGURE_EMBEDDING_TYPES,
+         "FROM Sections s CROSS JOIN Images i ON i.section = s.id "
+         "CROSS JOIN Embeddings e "
+         "ON e.owner_kind = 'figure' AND e.owner_id = i.id"),
+    )
+    found: list[tuple[int, str, str, int]] = []
+    for types, joined in reads:
+        chosen = sorted(wanted & types)
+        if not chosen:
+            continue
+        ph = ",".join("?" * len(chosen))
+        found.extend(
+            (int(r[0]), str(r[1]), str(r[2]), int(r[3]))
+            for r in conn.execute(
+                "SELECT e.faiss_id, e.embedding_type, e.owner_kind, "
+                f"e.owner_id {joined} WHERE s.document = ? "
+                f"AND e.embedding_type IN ({ph}) ORDER BY {order}",
+                [document_id, *chosen]).fetchall())
+    return found
 
 def pieces_of(conn: sqlite3.Connection, faiss_ids) -> dict:
     """{faiss_id: {"piece", "part", "page", "first_line", "last_line",

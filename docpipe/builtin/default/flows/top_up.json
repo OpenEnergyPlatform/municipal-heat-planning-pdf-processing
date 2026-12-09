@@ -5,6 +5,7 @@
       "box": "stored",
       "set": {
         "files": "all",
+        "parallel": true,
         "trace": "trace-topup",
         "archive": "top-up",
         "label": "top-up"

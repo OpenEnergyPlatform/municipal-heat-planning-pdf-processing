@@ -17,6 +17,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import json
+import threading
 from argparse import Namespace
 from pathlib import Path
 from types import SimpleNamespace
@@ -223,6 +224,55 @@ def test_the_two_passes_stop_sharing_when_a_profile_moves_one_folder(profile):
     assert passflow.shared_trace("top_up", "top_up_parameters",
                                  profile) is None
     assert passflow.shared_trace("top_up", "top_up_parameters") is not None
+
+
+# -- the documents of a pass side by side -------------------------------------
+
+def documents_met(tmp_path: Path, tree: list, wait: float) -> dict:
+    """Run the first chain of *tree* over the files a and b, two documents
+    allowed at once: does a, which waits for b to begin, see it begin?"""
+    out = tmp_path / f"harvest_{wait}"
+    out.mkdir()
+    for stem in ("a", "b"):
+        (out / f"{stem}.jsonl").write_text(
+            json.dumps({"kind": "summary", "document_id": 1}) + "\n",
+            encoding="utf-8")
+        (out / f"{stem}.stamp.json").write_text("{}", encoding="utf-8")
+    began = threading.Event()
+    met: dict = {}
+
+    def stored(run, doc, node):
+        if doc.name == "b":
+            began.set()
+        else:
+            met[doc.name] = began.wait(wait)
+        doc.stop = True
+
+    first = copy.deepcopy(tree[0])
+    first["set"]["files"] = "all"
+    run = passflow.Run(out=out, spec=SPEC, current={}, in_flight=2,
+                       document_spec=lambda document_id: SPEC)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(passboxes.ACTS, "stored", stored)
+        passflow.run_flow([first], run)
+    return met
+
+
+@pytest.mark.parametrize("name", ["node_check", "top_up", "top_up_open"])
+def test_a_pass_that_reads_dimensions_again_takes_its_documents_side_by_side(
+        tmp_path, name):
+    """The node check and the top-ups take their documents side by side,
+    as many as the run has room for, as the harvest does (owner decision
+    2026-12-08, "Ja, wie die Ernte", on a rehearsal, whose
+    node check read its four documents one after the other): a document
+    waits for nothing of another."""
+    tree = passflow.load(name)
+    assert passflow.setting(tree[0], "parallel") is True
+    assert documents_met(tmp_path, tree, 30.0) == {"a": True}
+    # the failure by construction: with the switch off, a waits alone
+    serial = copy.deepcopy(tree)
+    serial[0]["set"]["parallel"] = False
+    assert documents_met(tmp_path, serial, 0.2) == {"a": False}
 
 
 # -- the profile's own file wins ----------------------------------------------
