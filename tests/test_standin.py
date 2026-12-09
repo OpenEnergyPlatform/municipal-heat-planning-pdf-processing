@@ -17,7 +17,12 @@ Promises, each with a case that breaks it by construction:
 6. Each log line says when its request came, how many requests were open
    then, itself counted, AND when its answer was ready: requests sent side
    by side are seen open together, requests sent one after another never.
+8. Its side of a connection the client keeps open sends each write at once:
+   the body of an answer does not wait for the client's acknowledgement of
+   its head, as vLLM's does not.
 """
+import http.client
+import socket
 import json
 import threading
 import time
@@ -378,3 +383,45 @@ def test_a_stand_in_told_to_find_nothing_finds_nothing(tmp_path):
         assert len(found["found"]) == expected
     with pytest.raises(ValueError):
         standin.StandIn([MODEL], 65536, 8, finds="some")
+
+
+# -- 8. an answer is not held for the client's acknowledgement --------------------
+# (a rehearsal on Linux: 41.5 ms of the 43 ms of each request went by
+# between the stand-in's answer and the client's having it.)
+
+def nodelay_of_a_kept_connection(nagle_off=None) -> int:
+    """TCP_NODELAY of the stand-in's side of a connection the client keeps
+    open, after one request on it; *nagle_off* in place of the stand-in's
+    own setting where given."""
+    httpd = standin.serve(standin.StandIn([MODEL], 65536, 8), "127.0.0.1", 0)
+    if nagle_off is not None:
+        httpd.RequestHandlerClass.disable_nagle_algorithm = nagle_off
+    accepted = []
+    take = httpd.get_request
+
+    def get_request():
+        connection, address = take()
+        accepted.append(connection)
+        return connection, address
+    httpd.get_request = get_request
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = http.client.HTTPConnection("127.0.0.1",
+                                            httpd.server_address[1],
+                                            timeout=30)
+        for _ in range(2):          # the same connection, kept open
+            client.request("GET", "/health")
+            client.getresponse().read()
+        assert len(accepted) == 1
+        return accepted[0].getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY)
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        joined(thread)
+
+
+def test_the_stand_in_sends_each_write_of_a_kept_connection_at_once():
+    assert nodelay_of_a_kept_connection() != 0
+    # the server as it was: the body waited for the head's acknowledgement
+    assert nodelay_of_a_kept_connection(nagle_off=False) == 0

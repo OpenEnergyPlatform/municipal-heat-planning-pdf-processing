@@ -498,7 +498,10 @@ on the CPU before the job gets a card. Each log line also says when its
 request came (`at`), how many were open then, itself counted (`open`), and
 when its answer was ready (`done`); with `--delay` standing in for the time a
 model takes, a step that makes the server wait on the code shows as one that
-keeps fewer requests open than it may. With `--finds none` no find names a
+keeps fewer requests open than it may. Its side of a connection the client
+keeps open sends each write at once (no Nagle), as vLLM's does: the body of an
+answer waited for the client's delayed acknowledgement of its head, 41.5 ms of
+the 43 ms of each request of a rehearsal on Linux. With `--finds none` no find names a
 line: the answers of a run that finds nothing, for a rehearsal's control
 whose graph must stay empty.
 

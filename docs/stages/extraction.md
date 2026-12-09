@@ -1616,7 +1616,13 @@ of a run next to `start_limit`, loads the served model's own tokenizer
 cache, `HF_HOME`) and sets `runner.PROMPT_COUNTER`, a `PromptCounter`. It runs the
 messages through the model's chat template with the `chat_template_kwargs`
 every request carries and counts the tokens exactly; a crop still counts
-`IMAGE_TOKENS`, the most one can take. A tokenizer that cannot be loaded ends
+`IMAGE_TOKENS`, the most one can take. Threads count side by side: a fast
+tokenizer's `encode_batch` reads the tokenizer without changing it and lets go
+of the interpreter lock while it counts (a slow tokenizer still counts one
+prompt at a time). Counted one at a time under a lock, 3.6 ms for a search
+request of 3,500 tokens, the whole run sent at most 275 requests a second, and
+the node check of a rehearsal kept 216 rows open with two requests
+in flight. A tokenizer that cannot be loaded ends
 the run at that point, before the first request. A hosted API (its tokenizer is
 its own) and a recorded run (nothing is sent) keep the old estimate, characters
 divided by `PROMPT_CHARS_PER_TOKEN`, estimated high.

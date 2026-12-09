@@ -233,6 +233,15 @@ every digit a token of its own: requests went out one token over the
 window and were refused, and a refused request that carried a crop broke
 the server's multimodal cache (vLLM before 0.28, CVE-2026-105753).
 
+Every request of the run is counted here, so threads count side by side:
+a fast tokenizer's `encode_batch` reads the tokenizer without changing
+it and lets go of the interpreter lock while it counts. Under one lock,
+with `encode`, the run counted one prompt at a time: 3.6 ms for a search
+request of 3,500 tokens, 275 requests a second whatever the server took,
+and 1,222 s of the node check of a rehearsal went by with 216
+rows open and two requests in flight. A tokenizer without that path
+(a slow one) still counts one prompt at a time.
+
 #### PromptCounter.\_\_init\_\_
 
 ```python

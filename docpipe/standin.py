@@ -552,6 +552,12 @@ class StandIn:
 def handler_of(standin: StandIn):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        # An answer goes out in two writes, the head and the body, on a
+        # connection the client keeps open: held for the client's
+        # acknowledgement of the first (Nagle), the body waited for the
+        # client's delayed one, 41.5 ms of the 43 ms of each request of a
+        # rehearsal on Linux. vLLM answers without that wait.
+        disable_nagle_algorithm = True
 
         def log_message(self, *args):     # the log is the request log
             return
