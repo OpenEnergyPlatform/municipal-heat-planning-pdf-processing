@@ -950,13 +950,13 @@ def test_the_connections_to_the_server_are_the_rule_s(monkeypatch):
     with rules.overlaid(http_connections=7):
         client = runner.shared_http(SimpleNamespace(maximum=18))
     try:
-        assert client._transport._pool._max_connections == 7
+        assert client.most == 7
     finally:
         client.close()
     monkeypatch.setattr(runner, "_HTTP", shared.PerKey("http client"))
     client = runner.shared_http(SimpleNamespace(maximum=18))
     try:
-        assert client._transport._pool._max_connections == 18
+        assert client.most == 18
     finally:
         client.close()
 

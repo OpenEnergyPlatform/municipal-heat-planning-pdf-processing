@@ -36,6 +36,16 @@ returns each message character for character. The file is compressed
 uncompressed (`<name>.trace.jsonl`), and ends quietly where a killed run left
 it.
 
+One thread writes every file (`_write_all`): a thread that traces hands its
+line over and goes on, and never waits for a file or for another thread's
+writing (owner decision 2026-12-08, "Ja, wie die Ernte": the threads of a
+node check waited three quarters of their time on the one lock every line
+was written under, whose holder gave the interpreter up for the
+compression and the disk while it held the lock). The writer takes what
+was handed over in its order and writes the lines of a document in one go.
+`flush`, `close` and `set_head` wait until every line handed over before
+them is written, and the end of the process writes what is left.
+
 The rule `trace_on` (setting `EXTRACT_TRACE=0` turns it off) decides whether
 a run traces at all: off, every call to record an event returns immediately.
 `trace_requests` says whether an event carries its request and reply;
@@ -57,12 +67,14 @@ Author: Felix Vossel
 """
 from __future__ import annotations
 
+import atexit
 import contextlib
 import contextvars
 import gzip
 import hashlib
 import json
 import logging
+import queue
 import threading
 import time
 import zlib
@@ -93,9 +105,14 @@ DUMPS = ({"ensure_ascii": False, "indent": 2}, {"ensure_ascii": False},
          {"indent": 2}, {})
 
 # The open files ("files": document id -> file) and the pieces each holds
-# ("written": document id -> pieces). Every thread writes, so each write is
-# made under its lock.
+# ("written": document id -> pieces), changed by the writer alone
+# (`_write_all`, `_do`).
 _open = shared.Shared({"files": {}, "written": {}}, "open traces")
+# What is handed to the writer, in the order it was handed over: a line of a
+# document with the pieces it refers to, or something to do between the
+# lines (`_Do`).
+_QUEUE: queue.SimpleQueue = queue.SimpleQueue()
+# The most the writer takes from the queue at once.
 # (the folder traces go to, the function that names a file): set together,
 # so that no thread sees the new folder with the old function.
 _where = shared.Shared((None, None), "trace folder")
@@ -124,6 +141,121 @@ def _make_head() -> dict:
 
 # Made by the first trace opened, whole before any other thread sees it.
 _head = shared.Once(_make_head, "head of the traces")
+
+
+class _Do:
+    """Something the writer does between the lines (`_do`): *work(held)*
+    with the open files, once every line handed over before it is
+    written."""
+
+    def __init__(self, work: Callable):
+        self.work = work
+        self.done = threading.Event()
+        self.error: Optional[BaseException] = None
+
+    def run(self, held: dict) -> None:
+        try:
+            self.work(held)
+        except BaseException as exc:             # handed to the caller
+            self.error = exc
+        finally:
+            self.done.set()
+
+
+def _write_all() -> None:
+    """The writer: what is handed over, in its order, for as long as the
+    process runs; what waits when it wakes, in one go (what is handed over
+    meanwhile goes in the next). A line that cannot be written is dropped,
+    never the writer."""
+    while True:
+        batch = [_QUEUE.get()]
+        for _ in range(_QUEUE.qsize()):
+            try:
+                batch.append(_QUEUE.get_nowait())
+            except queue.Empty:
+                break
+        try:
+            lines: dict = {}
+            with _open.changing() as held:
+                for item in batch:
+                    if isinstance(item, _Do):
+                        _write(held, lines)
+                        lines = {}
+                        item.run(held)
+                    else:
+                        lines.setdefault(item[0], []).append(item[1:])
+                _write(held, lines)
+        except Exception as exc:                 # pragma: no cover - defensive
+            log.debug("trace: lines dropped: %s", exc)
+
+
+def _write(held: dict, lines: dict) -> None:
+    """*lines* ({document id: [(pieces, line)]}) into their files, the
+    lines of a document in one write, each piece once per file and before
+    the first line that refers to it."""
+    for document_id, entries in lines.items():
+        try:
+            handle = _handle(held, document_id)
+            written = held["written"][document_id]
+            parts = []
+            for pieces, line in entries:
+                for key, text in pieces.items():
+                    if key not in written:
+                        parts.append(json.dumps(
+                            {"t": PIECE, "doc": document_id, "id": key,
+                             "text": text}, ensure_ascii=False) + "\n")
+                        written.add(key)
+                parts.append(line + "\n")
+            handle.write("".join(parts))
+        except Exception as exc:                 # pragma: no cover - defensive
+            log.debug("trace: lines of %s dropped: %s", document_id, exc)
+
+
+def _start_writer() -> threading.Thread:
+    writer = threading.Thread(target=_write_all, name="trace-writer",
+                              daemon=True)
+    writer.start()
+    return writer
+
+
+# The writer, started with the first thing handed over.
+_writer = shared.Once(_start_writer, "trace writer")
+
+
+def _put(document_id: int, pieces: dict, line: str) -> None:
+    """Hand a line of *document_id* over to the writer, with the pieces it
+    refers to."""
+    _writer.get()
+    _QUEUE.put((document_id, pieces, line))
+
+
+def _do(work: Callable) -> None:
+    """*work(held)* done by the writer once every line handed over before is
+    written, and waited for; what it raises is raised here. Not waited for
+    where the writer is gone."""
+    writer = _writer.get()
+    if threading.current_thread() is writer:
+        with _open.changing() as held:
+            work(held)
+        return
+    item = _Do(work)
+    _QUEUE.put(item)
+    while not item.done.wait(1.0):
+        if not writer.is_alive():                # pragma: no cover - defensive
+            log.warning("trace: the writer is gone, nothing more is written")
+            return
+    if item.error is not None:
+        raise item.error
+
+
+def _at_exit() -> None:
+    """At the end of the process, every line handed over goes into its
+    file, and every file is closed whole."""
+    if _writer.built():
+        close()
+
+
+atexit.register(_at_exit)
 
 
 def _root_of() -> Optional[Path]:
@@ -269,11 +401,13 @@ def stage_request(kind: str, sent: dict, attempt: int, asked_at: float, *,
 def set_head(maker: Optional[Callable]) -> None:
     """What every document's trace starts with: *maker()* -> {field: value},
     made once a run, the first time a trace is opened (`run`). None: no
-    head."""
-    global _head_maker
-    with _open.changing():
+    head. A trace a line handed over before opens with the head before."""
+    def work(held: dict) -> None:
+        global _head_maker
         _head_maker = maker
         _head.reset()
+
+    _do(work)
 
 
 def blanked(values: dict, known: Optional[dict] = None) -> dict:
@@ -505,26 +639,19 @@ def event(kind: str, document_id: Optional[int] = None, /, **fields) -> None:
             record.update(_times(times))
             if once:
                 record["once"] = True
-        line = json.dumps(record, ensure_ascii=False, default=str)
-        with _open.changing() as held:
-            handle = _handle(held, document_id)
-            written = held["written"][document_id]
-            for key, text in pieces.items():
-                if key not in written:
-                    handle.write(json.dumps(
-                        {"t": PIECE, "doc": document_id, "id": key,
-                         "text": text}, ensure_ascii=False) + "\n")
-                    written.add(key)
-            handle.write(line + "\n")
+        _put(document_id, pieces,
+             json.dumps(record, ensure_ascii=False, default=str))
     except Exception as exc:                      # pragma: no cover - defensive
         log.debug("trace: %s dropped: %s", kind, exc)
 
 
 def flush(document_id: Optional[int] = None) -> None:
-    """Push what is buffered to disk, for one document or for all of them."""
+    """Push what is buffered to disk, for one document or for all of them:
+    every line handed over before."""
     if not enabled() or _root_of() is None:
         return
-    with _open.changing() as held:
+
+    def work(held: dict) -> None:
         files = held["files"]
         targets = ([files[document_id]] if document_id in files
                    else list(files.values()) if document_id is None else [])
@@ -533,6 +660,8 @@ def flush(document_id: Optional[int] = None) -> None:
                 handle.flush()
             except Exception:                     # pragma: no cover - defensive
                 pass
+
+    _do(work)
 
 
 def close_stage() -> None:
@@ -544,8 +673,9 @@ def close_stage() -> None:
 
 
 def close() -> None:
-    """Close every open trace. Safe to call twice."""
-    with _open.changing() as held:
+    """Close every open trace, with every line handed over before. Safe to
+    call twice."""
+    def work(held: dict) -> None:
         for handle in held["files"].values():
             try:
                 handle.close()
@@ -553,6 +683,8 @@ def close() -> None:
                 pass
         held["files"].clear()
         held["written"].clear()
+
+    _do(work)
     with _numbers.changing() as numbers:
         numbers.clear()
 

@@ -154,7 +154,8 @@ def peek(self, key: Hashable, default: Any = None) -> Any
 ```
 
 The thing for *key* where it is built, else *default*; never
-builds.
+builds. Read without the lock where things are dropped by when they
+were built, as `get` reads them.
 
 #### PerKey.put
 

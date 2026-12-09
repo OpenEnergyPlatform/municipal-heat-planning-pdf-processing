@@ -226,7 +226,11 @@ class PerKey(Generic[T]):
 
     def peek(self, key: Hashable, default: Any = None) -> Any:
         """The thing for *key* where it is built, else *default*; never
-        builds."""
+        builds. Read without the lock where things are dropped by when they
+        were built, as `get` reads them."""
+        if not self.by_use:
+            value = self._values.get(key, _NOT_BUILT)
+            return default if value is _NOT_BUILT else value
         with self._lock:
             return self._hit(key) if key in self._values else default
 

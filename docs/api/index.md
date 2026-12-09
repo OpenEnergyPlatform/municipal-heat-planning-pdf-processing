@@ -30,7 +30,7 @@ is for and what it hands to what; this is the reference.
 - [docpipe.dotenv](docpipe.dotenv.md): Populate os.environ from a `.env` file before anything reads it. (2 functions)
 - [docpipe.estimate](docpipe.estimate.md): What a run will cost, before it runs. (3 classes, 8 functions)
 - [docpipe.graphfile](docpipe.graphfile.md): How a harvest becomes the graph, read from a file of the profile (owner, 2026-11-10: "sodass man steuern kann, wie die Ernte in den Graphen aufgenommen wird und welche constraints erfüllt sein müssen"). (2 classes, 18 functions)
-- [docpipe.httpclient](docpipe.httpclient.md): One HTTP client for the servers a stage asks beside its chat client: the embedder, the reranker and the tokenizer of a served model. (3 functions)
+- [docpipe.httpclient](docpipe.httpclient.md): One HTTP client for the servers a stage asks beside its chat client: the embedder, the reranker and the tokenizer of a served model. (1 class, 4 functions)
 - [docpipe.inflight](docpipe.inflight.md): How the code keeps a model server busy (owner request 2026-12-01: "mach die Optimierungen auch bei der regulären Pipeline, auch da sollten wir keine Bottlenecks haben"). (2 classes, 7 functions)
 - [docpipe.jsonl](docpipe.jsonl.md): The lines of a JSON Lines file. (2 functions)
 - [docpipe.llm_preflight](docpipe.llm_preflight.md): Asks the server what it can do, before the first document. (1 class, 15 functions)

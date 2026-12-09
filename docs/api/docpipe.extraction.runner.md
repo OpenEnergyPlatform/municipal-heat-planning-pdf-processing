@@ -1491,7 +1491,7 @@ every *every* (rule `server_probe_every_s`), then stops watching.
 def shared_http(limit=None)
 ```
 
-The one connection pool every request of the run goes out through.
+The one client every request of the run goes out through.
 
 Each kind of request has a client of its own (finding, coordinates,
 lists, the search, the check, ...), and each client used to keep a
@@ -1499,9 +1499,13 @@ pool of its own:
 connections it had opened stayed open while it sent nothing, so a probe
 with 18 requests in flight held 40 connections to the proxy, and a server
 that takes about 20 at once refused the rest outright (one probe,
-1,110 requests refused). One pool for all, as large as the requests the
-run may have open at once (*limit*, the run's `LIMIT`), holds no more
-connections than requests in flight. Made once, with the first client.
+1,110 requests refused). One client for all, which sends each request
+through a client of its own that no other thread uses meanwhile
+(`httpclient.Clients`), at most as many as the requests the run may
+have open at once (*limit*, the run's `LIMIT`), each with one connection
+kept open, holds no more connections than requests in flight; a request
+takes an idle one without waiting for another's turn. Made once, with
+the first client.
 
 ### asked_again
 

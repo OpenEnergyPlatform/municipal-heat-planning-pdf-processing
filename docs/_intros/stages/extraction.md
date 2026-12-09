@@ -1451,12 +1451,18 @@ full of values, which then read as tables without any.
 ### Requests the server did not serve
 
 Every client of the run (the requests of the harvest, the search sentences, the
-review, the compute step) sends through one connection pool
-(`runner.shared_http`), as large as the requests the run may have open at once
-(`LIMIT.maximum`). With a pool per client, the connections a client had opened
-stayed open while it sent nothing: a probe with 18 requests in flight held 40
-connections to the proxy, and the model server behind it, which takes about 20
-at once, refused the rest outright (1,110 requests of one probe).
+review, the compute step) sends through one client (`runner.shared_http`),
+which holds at most as many connections as the requests the run may have open
+at once (`LIMIT.maximum`). With a pool per client, the connections a client had
+opened stayed open while it sent nothing: a probe with 18 requests in flight
+held 40 connections to the proxy, and the model server behind it, which takes
+about 20 at once, refused the rest outright (1,110 requests of one probe).
+Each request goes out through a client of its own that no other thread uses
+until it is answered (`httpclient.Clients`), at most that many, each keeping
+one connection open, and an idle one is taken without a lock: in one pool for
+all, the thread that held the pool's lock looked at each idle connection's
+socket in turn, giving the interpreter up for every look, and the senders of a
+node check waited a sixth of their time for that lock (2026-12-09).
 
 Every request loop of this stage hands a failed request to one rule,
 `runner.Failures`, which reads the exception's HTTP status to tell three ends
@@ -2131,6 +2137,16 @@ messages by one) is not read as JSON at all; `trace.sent` puts each request
 back together character for character. The readers (`trace.lines`, `trace.files`,
 `trace.path_of`) also read a trace an earlier run wrote uncompressed as
 `<document>.trace.jsonl`, and stop where a killed run left the file.
+One thread writes every file (`trace._write_all`, owner decision 2026-12-08,
+"Ja, wie die Ernte"): a thread that traces hands its line over and goes on.
+With every line written under one lock by the thread that traced it, the
+threads of a node check waited three quarters of their time for that lock,
+since its holder gave the interpreter up for the compression and the disk
+while it held it (31,487 requests over the stored harvest of two plans,
+2026-12-09). The writer writes the lines of a document it finds waiting in
+one go; `trace.flush`, `trace.close` and `trace.set_head` wait until every
+line handed over before them is written, and the end of the process writes
+what is left.
 
 The trace holds what a run needs to be reconstructed (owner decision
 2026-11-14). It opens with one `run` event per document: the code's true commit

@@ -446,10 +446,12 @@ thing is built through `docpipe/shared.py`, by five rules:
 
 `PerKey` keeps at most `kept` things, the oldest dropped first (0 keeps
 nothing; `by_use` drops the one asked for least recently). A thing kept is
-read without the lock where things are dropped by when they were built: it
-is whole when it is kept, and reading it changes nothing; with `by_use` a
-read moves the thing and waits for the lock (owner decision 2026-12-08,
-"Nicht immer messen, einfach schneller machen"). A thread that
+read without the lock where things are dropped by when they were built,
+asked for (`get`) or looked at (`peek`): it is whole when it is kept, and
+reading it changes nothing; with `by_use` a read moves the thing and waits
+for the lock (owner decision 2026-12-08, "Nicht immer messen, einfach
+schneller machen"; the reranker's window, looked at for every pair, made the
+threads of a node check wait a fifth of their time, 2026-12-09). A thread that
 waits for the build of another longer than `WAIT_SAID` (300 s) says so in
 the log, with what is built and the thread building it, and again each time
 as long, so that a build that does not end shows itself.
@@ -768,7 +770,14 @@ tokenizer of a served model. It is built once and kept. A request sent with
 embedding step sent one per entry: 223 entries took 38 s against the
 stand-in, 31 of them in building clients, and take 7 s through the one
 client. `tests/test_shared_structure.py` refuses a request sent with a
-function of the module httpx itself.
+function of the module httpx itself. The one client sends each request
+through a client of its own that no other thread uses until it is answered
+(`Clients`, with one set of certificates for all of them), and takes an idle
+one without a lock: in one pool for all, the thread that held the pool's lock
+looked at each idle connection's socket in turn and gave the interpreter up
+for every look, and the other threads waited for it. The chat client of the
+run is one of these, with at most as many clients as the run may have
+requests open (`runner.shared_http`).
 
 `inflight.py` holds how a stage keeps a model server busy (owner request
 2026-12-01, "auch da sollten wir keine Bottlenecks haben"). In the scenario

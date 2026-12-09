@@ -39,6 +39,16 @@ returns each message character for character. The file is compressed
 uncompressed (`<name>.trace.jsonl`), and ends quietly where a killed run left
 it.
 
+One thread writes every file (`_write_all`): a thread that traces hands its
+line over and goes on, and never waits for a file or for another thread's
+writing (owner decision 2026-12-08, "Ja, wie die Ernte": the threads of a
+node check waited three quarters of their time on the one lock every line
+was written under, whose holder gave the interpreter up for the
+compression and the disk while it held the lock). The writer takes what
+was handed over in its order and writes the lines of a document in one go.
+`flush`, `close` and `set_head` wait until every line handed over before
+them is written, and the end of the process writes what is left.
+
 The rule `trace_on` (setting `EXTRACT_TRACE=0` turns it off) decides whether
 a run traces at all: off, every call to record an event returns immediately.
 `trace_requests` says whether an event carries its request and reply;
@@ -140,7 +150,7 @@ def set_head(maker: Optional[Callable]) -> None
 
 What every document's trace starts with: *maker()* -> {field: value},
 made once a run, the first time a trace is opened (`run`). None: no
-head.
+head. A trace a line handed over before opens with the head before.
 
 ### blanked
 
@@ -257,7 +267,8 @@ collide with the signature rather than land in the record.
 def flush(document_id: Optional[int] = None) -> None
 ```
 
-Push what is buffered to disk, for one document or for all of them.
+Push what is buffered to disk, for one document or for all of them:
+every line handed over before.
 
 ### close_stage
 
@@ -275,7 +286,8 @@ head of its own or with none.
 def close() -> None
 ```
 
-Close every open trace. Safe to call twice.
+Close every open trace, with every line handed over before. Safe to
+call twice.
 
 ### is_trace
 

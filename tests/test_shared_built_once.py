@@ -354,23 +354,28 @@ def test_the_flow_and_the_rules_read_from_many_threads_at_once():
 
 # A thing kept is read without waiting for the lock where things are dropped
 # by when they were built (owner decision 2026-12-08, "Nicht immer messen,
-# einfach schneller machen"): it is whole when it is kept, and reading it
-# changes nothing. Where things are dropped by use, a read moves the thing,
-# so it waits for the lock: the control by construction.
+# einfach schneller machen"), whether it is asked for (`get`) or looked at
+# (`peek`; the reranker's window, looked at for every pair, made the threads
+# of a node check wait a fifth of their time, 2026-12-09): it is whole when it
+# is kept, and reading it changes nothing. Where things are dropped by use, a
+# read moves the thing, so it waits for the lock: the control by
+# construction.
 
 def test_a_thing_kept_is_read_while_another_thread_holds_the_lock():
-    for by_use in (False, True):
-        things = shared.PerKey("the test things", by_use=by_use)
-        things.get("k", lambda: "built")
-        got = []
-        reader = threading.Thread(
-            target=lambda: got.append(things.get("k", lambda: "again")))
-        with things._lock:                       # another thread holds it
-            reader.start()
-            if by_use:
-                reader.join(0.5)                 # it waits for the lock
-                assert got == [], by_use
-            else:
-                joined(reader)                   # it reads without it
-        joined(reader)
-        assert got == ["built"], by_use
+    reads = (lambda things: things.get("k", lambda: "again"),
+             lambda things: things.peek("k"))
+    for read in reads:
+        for by_use in (False, True):
+            things = shared.PerKey("the test things", by_use=by_use)
+            things.get("k", lambda: "built")
+            got = []
+            reader = threading.Thread(target=lambda: got.append(read(things)))
+            with things._lock:                   # another thread holds it
+                reader.start()
+                if by_use:
+                    reader.join(0.5)             # it waits for the lock
+                    assert got == [], by_use
+                else:
+                    joined(reader)               # it reads without it
+            joined(reader)
+            assert got == ["built"], by_use

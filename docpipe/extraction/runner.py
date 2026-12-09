@@ -60,7 +60,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable, Optional, Sequence
 
-import httpx
 import jsonschema
 from PIL import Image
 
@@ -2854,7 +2853,7 @@ _HTTP = threads.PerKey("shared http client")
 
 
 def shared_http(limit=None):
-    """The one connection pool every request of the run goes out through.
+    """The one client every request of the run goes out through.
 
     Each kind of request has a client of its own (finding, coordinates,
     lists, the search, the check, ...), and each client used to keep a
@@ -2862,17 +2861,19 @@ def shared_http(limit=None):
     connections it had opened stayed open while it sent nothing, so a probe
     with 18 requests in flight held 40 connections to the proxy, and a server
     that takes about 20 at once refused the rest outright (one probe,
-    1,110 requests refused). One pool for all, as large as the requests the
-    run may have open at once (*limit*, the run's `LIMIT`), holds no more
-    connections than requests in flight. Made once, with the first client.
+    1,110 requests refused). One client for all, which sends each request
+    through a client of its own that no other thread uses meanwhile
+    (`httpclient.Clients`), at most as many as the requests the run may
+    have open at once (*limit*, the run's `LIMIT`), each with one connection
+    kept open, holds no more connections than requests in flight; a request
+    takes an idle one without waiting for another's turn. Made once, with
+    the first client.
     """
     def build():
+        from .. import httpclient
         most = rules.get("http_connections") or getattr(
             limit if limit is not None else LIMIT, "maximum", None)
-        return httpx.Client(
-            limits=httpx.Limits(max_connections=most,
-                                max_keepalive_connections=most),
-            timeout=llm_timeout())
+        return httpclient.Clients(most, timeout=llm_timeout())
 
     return _HTTP.get("client", build)
 
@@ -2880,8 +2881,8 @@ def shared_http(limit=None):
 def _client():
     """The one client shape this stage uses, for the provider it is set to.
     A request that timed out is repeated with the time of a repeat
-    (`_repeating`). Every client of the run sends through one connection
-    pool (`shared_http`)."""
+    (`_repeating`). Every client of the run sends through one HTTP client
+    (`shared_http`)."""
     shared = ({"http_client": shared_http()}
               if providers.provider("llm") == providers.OPENAI_COMPATIBLE
               else {})
