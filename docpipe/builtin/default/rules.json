@@ -247,6 +247,7 @@
     "llm_provider": "openai-compatible",
     "model": "",
     "thinking": false,
+    "trust_remote_code": false,
     "reasoning_effort": "low",
     "tool_choice": "none",
     "request_options": "",

@@ -1629,7 +1629,10 @@ prompt at a time). Counted one at a time under a lock, 3.6 ms for a search
 request of 3,500 tokens, the whole run sent at most 275 requests a second, and
 the node check of a rehearsal kept 216 rows open with two requests
 in flight. A tokenizer that cannot be loaded ends
-the run at that point, before the first request. A hosted API (its tokenizer is
+the run at that point, before the first request. A model whose tokenizer is
+program code of its own repository (Qwen4's is) loads only where the rule
+`trust_remote_code` (`LLM_TRUST_REMOTE_CODE=1`) allows that code, as its server
+does; off, the default, loads only tokenizers transformers knows. A hosted API (its tokenizer is
 its own) and a recorded run (nothing is sent) keep the old estimate, characters
 divided by `PROMPT_CHARS_PER_TOKEN`, estimated high.
 

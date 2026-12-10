@@ -1100,6 +1100,10 @@ A hosted API's tokenizer is its own and a recorded run sends nothing;
 both keep the estimate. A tokenizer that cannot be loaded ends the run
 here, before the first request, and not as refusals hours into it.
 
+A model whose tokenizer is program code of its own repository (Qwen4's
+is) loads only where the run allows that code (LLM_TRUST_REMOTE_CODE),
+as its server does; otherwise the run ends here.
+
 ### prompt_tokens
 
 ```python

@@ -11,7 +11,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .. import shared
+from .. import providers, shared
 from . import wording
 from .config import LLM_TOKENIZER_ID
 
@@ -20,7 +20,10 @@ log = logging.getLogger(__name__)
 def _load_tokenizer(tokenizer_id: str = LLM_TOKENIZER_ID):
     try:
         from transformers import AutoTokenizer
-        return AutoTokenizer.from_pretrained(tokenizer_id)
+        # A tokenizer that is code of the model's repository only where the
+        # setting allows it, as for the run (runner.start_counting).
+        return AutoTokenizer.from_pretrained(
+            tokenizer_id, trust_remote_code=providers.trust_remote_code())
     except Exception as e:
         log.warning("Tokenizer '%s' unavailable, using char/4 heuristic: %s", tokenizer_id, e)
         return None

@@ -120,6 +120,14 @@ def provider(role: str) -> str:
     return name
 
 
+def trust_remote_code() -> bool:
+    """Whether the text model's tokenizer may load with the program code of
+    the model's own repository (rule `trust_remote_code`, the setting
+    LLM_TRUST_REMOTE_CODE), as its server does for a model whose tokenizer
+    is code; off by default."""
+    return bool(_run("trust_remote_code"))
+
+
 def hosted(role: str) -> bool:
     return provider(role) in HOSTED
 

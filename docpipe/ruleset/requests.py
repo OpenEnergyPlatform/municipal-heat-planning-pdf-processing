@@ -98,6 +98,19 @@ RULES: tuple = (
          env="LLM_ENABLE_THINKING", env_flag=(False, True), steps=_ASKS,
          where="llm_preflight.py (request_extras)",
          title="Let the model think"),
+    rule("trust_remote_code", _FLOW, _MODEL, "switch",
+         "On: the tokenizer of the model, with which every request is "
+         "counted before it is sent, may load with the program code of the "
+         "model's own repository, as its server does. A model whose "
+         "tokenizer is such code (Qwen4's is) needs it; off, a run with such "
+         "a model ends before its first request. Off loads only tokenizers "
+         "transformers knows. It belongs to the machine and is set at the "
+         "start or in the project file.",
+         env="LLM_TRUST_REMOTE_CODE", env_flag=(False, True), machine=True,
+         decided="2026-12-10",
+         where="providers (trust_remote_code), runner.py (start_counting), "
+               "inference/chunker.py (_load_tokenizer)",
+         title="Load the tokenizer's own code"),
     rule("reasoning_effort", _FLOW, _MODEL, "text",
          "How much the model reasons, as the server names it, such as low, "
          "medium or high. Empty, off or none sends no effort at all. A "

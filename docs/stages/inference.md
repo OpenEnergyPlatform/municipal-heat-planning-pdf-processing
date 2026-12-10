@@ -190,7 +190,8 @@ The top `MAX_CHUNK_ATTEMPTS` hits are packed by `chunker.pack_chunks`
 into batches under `ANSWER_CONTEXT_TOKENS` tokens each
 (`chunker.py:100-122`), greedily, one oversized hit getting its own chunk,
 never cut. Token counts come from the tokenizer
-named by `LLM_TOKENIZER_ID`; a char/4 heuristic serves as an offline
+named by `LLM_TOKENIZER_ID` (one that is code of the model's repository
+only with the rule `trust_remote_code`, `LLM_TRUST_REMOTE_CODE=1`, as for a run); a char/4 heuristic serves as an offline
 fallback only, since German prose runs 3.0 to 3.5 characters per token,
 denser than a flat divide by 4 assumes (`answer.py:313-318`).
 
@@ -751,6 +752,7 @@ chat` lists them all.
 | `LLM_API_KEY`, `LLM_TIMEOUT` | env vars | `EMPTY`, `180` s | bearer key and client HTTP timeout | `config.py:21, 28` |
 | `LLM_TEMPERATURE`, `LLM_MAX_TOKENS` | env vars | `0.1`, `2048` | sampling temperature and `max_tokens` per completion; a request that cannot be split and was cut off at the limit is asked once more with twice the tokens | `config.py:29-30` |
 | `LLM_TOKENIZER_ID` | env var | equal to `LLM_MODEL` | tokenizer for token-budget accounting | `config.py:33` |
+| `LLM_TRUST_REMOTE_CODE` | env var, rule `trust_remote_code` | off | load a tokenizer that is program code of the model's repository, as its server does | `providers/__init__.py` (`trust_remote_code`) |
 | `LLM_MAX_RETRIES`, `LLM_STUB_MODE` | env vars | `4`, off | attempts per request after an unreadable reply (asked again with its cause) or a transport error; canned replies with no endpoint call | `config.py:37, 39` |
 | `LLM_ENABLE_THINKING`, `LLM_REASONING_EFFORT`, `LLM_TOOL_CHOICE` | env vars | off, `low`, `none` | the fields every request carries as `extra_body`, as in every stage; read at the call | `llm_preflight.py:105-139` |
 | `LLM_SCHEMA` | env var | `auto` | no say over the grammar of the chat's requests, which is always sent; with `all`, as with a hosted provider, the user's own JSON shape is not asked for | `providers/__init__.py:68-72` |

@@ -2041,20 +2041,29 @@ def start_counting(model: Optional[str] = None) -> None:
     A hosted API's tokenizer is its own and a recorded run sends nothing;
     both keep the estimate. A tokenizer that cannot be loaded ends the run
     here, before the first request, and not as refusals hours into it.
+
+    A model whose tokenizer is program code of its own repository (Qwen4's
+    is) loads only where the run allows that code (LLM_TRUST_REMOTE_CODE),
+    as its server does; otherwise the run ends here.
     """
     global PROMPT_COUNTER
     if PROMPT_COUNTER is not None or providers.replaying() or providers.hosted("llm"):
         return
     from transformers import AutoTokenizer
     name = model or llm_model()
+    trust = providers.trust_remote_code()
     try:
-        PROMPT_COUNTER = PromptCounter(AutoTokenizer.from_pretrained(name))
+        PROMPT_COUNTER = PromptCounter(
+            AutoTokenizer.from_pretrained(name, trust_remote_code=trust))
     except Exception as exc:
         raise RuntimeError(
             f"the tokenizer of {name} could not be loaded, and every request "
             f"is sized with it: {exc}\n  it is read from the model cache "
-            f"(HF_HOME) the server loads the model from") from exc
-    log.info("prompt tokens: counted with the tokenizer of %s", name)
+            f"(HF_HOME) the server loads the model from; a tokenizer that is "
+            f"code of the model's repository needs LLM_TRUST_REMOTE_CODE=1"
+        ) from exc
+    log.info("prompt tokens: counted with the tokenizer of %s%s", name,
+             " (its repository's code allowed)" if trust else "")
 
 
 def prompt_tokens(system: str, conversation: list) -> int:

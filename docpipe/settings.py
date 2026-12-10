@@ -526,6 +526,12 @@ SETTINGS = (
       "Tool choice sent with every request; none keeps an agent endpoint "
       "from calling its own tools, empty or off sends none.",
       stages=("preprocess", "refine", "visuals", "extract", "chat")),
+    S("LLM_TRUST_REMOTE_CODE", "llm.trust_remote_code", "flag", None,
+      "Load the text model's tokenizer, with which every request is counted "
+      "before it is sent, with the program code of the model's own "
+      "repository, for a model whose tokenizer is code (Qwen4's is), as its "
+      "server does; off loads only tokenizers transformers knows.",
+      stages=("extract", "chat"), rule="trust_remote_code"),
     S("OEP_API_TOKEN", "oekg.api_token", "str", None,
       "Token for the OEKG SPARQL endpoint; the scenarios vocabulary refresh "
       "stops without it.",
