@@ -239,13 +239,15 @@ it and lets go of the interpreter lock while it counts. Under one lock,
 with `encode`, the run counted one prompt at a time: 3.6 ms for a search
 request of 3,500 tokens, 275 requests a second whatever the server took,
 and 1,222 s of the node check of a rehearsal went by with 216
-rows open and two requests in flight. A tokenizer without that path
-(a slow one) still counts one prompt at a time.
+rows open and two requests in flight. A tokenizer without that path (a
+slow one, such as Qwen4's) counts in worker processes, each with the
+tokenizer *load* returns, *processes* of them (`counting.Workers`).
 
 #### PromptCounter.\_\_init\_\_
 
 ```python
-def __init__(self, tokenizer)
+def __init__(self, tokenizer, load: Optional[Callable] = None,
+             processes: Optional[int] = None)
 ```
 
 ### Persistent
@@ -1098,7 +1100,9 @@ Count every prompt of the run with the served model's tokenizer.
 For a server of one's own, whose tokenizer lies in the local model cache.
 A hosted API's tokenizer is its own and a recorded run sends nothing;
 both keep the estimate. A tokenizer that cannot be loaded ends the run
-here, before the first request, and not as refusals hours into it.
+here, before the first request, and not as refusals hours into it; one
+that counts in worker processes counts once here, so workers that cannot
+load it end the run here as well.
 
 A model whose tokenizer is program code of its own repository (Qwen4's
 is) loads only where the run allows that code (LLM_TRUST_REMOTE_CODE),

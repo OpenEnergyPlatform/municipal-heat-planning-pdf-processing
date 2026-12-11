@@ -1622,12 +1622,18 @@ messages through the model's chat template with the `chat_template_kwargs`
 every request carries and counts the tokens exactly; a crop still counts
 `IMAGE_TOKENS`, the most one can take. Threads count side by side: a fast
 tokenizer's `encode_batch` reads the tokenizer without changing it and lets go
-of the interpreter lock while it counts (a slow tokenizer still counts one
-prompt at a time). Counted one at a time under a lock, 3.6 ms for a search
+of the interpreter lock while it counts. A slow tokenizer (Qwen4's is one) is
+not safe to share between threads and holds that lock while it counts, so it
+counts in worker processes (`counting.Workers`), each with the tokenizer loaded
+once, as many as the job has cores but two: with 16 threads, Qwen4's tokenizer
+counted 107 search prompts of 3,000 tokens a second under one lock, against
+1,758 for a fast tokenizer of the same words. Counted one at a time under a lock, 3.6 ms for a search
 request of 3,500 tokens, the whole run sent at most 275 requests a second, and
 the node check of a rehearsal kept 216 rows open with two requests
 in flight. A tokenizer that cannot be loaded ends
-the run at that point, before the first request. A model whose tokenizer is
+the run at that point, before the first request; the run counts once through
+the worker processes there, so workers that cannot load a slow one end it as
+well. A model whose tokenizer is
 program code of its own repository (Qwen4's is) loads only where the rule
 `trust_remote_code` (`LLM_TRUST_REMOTE_CODE=1`) allows that code, as its server
 does; off, the default, loads only tokenizers transformers knows. A hosted API (its tokenizer is

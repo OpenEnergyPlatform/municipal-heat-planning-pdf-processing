@@ -8,12 +8,17 @@ Promises, each with a case that breaks it by construction:
 1. A prompt is counted as its tokenizer counts the text of the chat
    template, the template's own words with it.
 2. Threads count side by side: one thread's count does not wait for
-   another's.
+   another's, with a fast tokenizer in the threads AND with a slow one in
+   worker processes.
 3. A tokenizer that is program code of the model's own repository loads
    only where the rule `trust_remote_code` (the setting
    LLM_TRUST_REMOTE_CODE) allows it, AND no tokenizer loads with that code
    unasked; without it the run ends before its first request.
+4. A slow tokenizer whose worker processes cannot load it ends the run
+   before its first request.
 """
+import functools
+import multiprocessing
 import threading
 from types import SimpleNamespace
 
@@ -24,6 +29,7 @@ from docpipe import rules
 from docpipe.extraction import runner
 from docpipe.inference import chunker
 from conftest import joined
+import slow_counting
 
 
 # -- 1. the count is the tokenizer's ----------------------------------------------
@@ -75,26 +81,19 @@ class Backend:
 
 
 class Template:
-    """The chat template of a tokenizer; a slow tokenizer's own count where
-    it has no fast part (*meet* as in `Backend`)."""
+    """A fast tokenizer: the chat template and *backend*."""
 
-    def __init__(self, backend=None, meet=None):
-        if backend is not None:
-            self.backend_tokenizer = backend
-        self.meet = meet
+    def __init__(self, backend):
+        self.backend_tokenizer = backend
 
     def apply_chat_template(self, messages, tokenize, add_generation_prompt,
                             **kwargs):
         return " ".join(m["content"] for m in messages)
 
-    def encode(self, text, add_special_tokens=True):
-        self.meet.wait()
-        return text.split()
 
-
-def two_counts_at_once(tokenizer) -> tuple:
-    """(counts, failures) of two threads that count at once."""
-    counter = runner.PromptCounter(tokenizer)
+def two_counts_at_once(counter) -> tuple:
+    """(counts, failures) of two threads that count at once with
+    *counter*."""
     counts, failures = [], []
 
     def count():
@@ -110,14 +109,30 @@ def two_counts_at_once(tokenizer) -> tuple:
     return counts, failures
 
 
+def counted_in_workers(processes: int, seconds: float) -> tuple:
+    """(counts, failures) of two threads that count at once with a slow
+    tokenizer in *processes* worker processes, whose counts wait *seconds*
+    at most for each other."""
+    meet = multiprocessing.get_context("spawn").Barrier(2, timeout=seconds)
+    counter = runner.PromptCounter(
+        slow_counting.Slow(), load=functools.partial(slow_counting.load, meet),
+        processes=processes)
+    try:
+        return two_counts_at_once(counter)
+    finally:
+        counter.workers.close()
+
+
 def test_threads_count_side_by_side():
-    counts, failures = two_counts_at_once(
-        Template(Backend(threading.Barrier(2, timeout=30))))
+    counts, failures = two_counts_at_once(runner.PromptCounter(
+        Template(Backend(threading.Barrier(2, timeout=30)))))
     assert counts == [3, 3] and not failures
-    # a tokenizer that counts one prompt at a time, as every count did under
-    # one lock: the second thread never comes in while the first waits
-    counts, failures = two_counts_at_once(
-        Template(meet=threading.Barrier(2, timeout=1)))
+    # a slow tokenizer counts in worker processes, side by side as well
+    counts, failures = counted_in_workers(processes=2, seconds=60)
+    assert counts == [3, 3] and not failures
+    # one prompt at a time, as a slow tokenizer counted under one lock: the
+    # second count never comes in while the first waits
+    counts, failures = counted_in_workers(processes=1, seconds=3)
     assert len(failures) == 2 and not counts
 
 
@@ -190,3 +205,31 @@ def test_no_tokenizer_loads_with_the_repository_s_code_unasked(repository):
     assert chunker._load_tokenizer("known/tokenizer") is not None
     # the run's count and the chat's count: neither allowed the code
     assert repository.allowed == [False, False]
+
+
+
+# -- 4. workers that cannot load a slow tokenizer end the run before it asks ----------
+
+@pytest.fixture
+def slow_start(monkeypatch):
+    monkeypatch.setattr(runner, "PROMPT_COUNTER", None)
+    monkeypatch.delenv("LLM_TRUST_REMOTE_CODE", raising=False)
+    rules.reset()
+    yield monkeypatch
+    if runner.PROMPT_COUNTER is not None:
+        runner.PROMPT_COUNTER.workers.close()
+    rules.reset()
+
+
+def test_workers_that_cannot_load_the_tokenizer_end_the_run_before_it_asks(
+        slow_start):
+    slow_start.setattr(runner.counting, "pretrained",
+                       slow_counting.workers_cannot_load)
+    with pytest.raises(RuntimeError, match="in the worker processes"):
+        runner.start_counting("slow/tokenizer")
+    assert runner.PROMPT_COUNTER is None
+    # workers that load it: the run counts with them
+    slow_start.setattr(runner.counting, "pretrained", slow_counting.loads)
+    runner.start_counting("slow/tokenizer")
+    assert runner.PROMPT_COUNTER.workers is not None
+    assert runner.PROMPT_COUNTER("a b", [{"role": "user", "content": "c"}]) == 3

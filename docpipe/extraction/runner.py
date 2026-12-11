@@ -63,6 +63,7 @@ from typing import Callable, Optional, Sequence
 import jsonschema
 from PIL import Image
 
+from docpipe import counting
 from docpipe import prompts
 from docpipe import providers
 from docpipe import rules
@@ -1990,23 +1991,27 @@ class PromptCounter:
     with `encode`, the run counted one prompt at a time: 3.6 ms for a search
     request of 3,500 tokens, 275 requests a second whatever the server took,
     and 1,222 s of the node check of a rehearsal went by with 216
-    rows open and two requests in flight. A tokenizer without that path
-    (a slow one) still counts one prompt at a time.
+    rows open and two requests in flight. A tokenizer without that path (a
+    slow one, such as Qwen4's) counts in worker processes, each with the
+    tokenizer *load* returns, *processes* of them (`counting.Workers`).
     """
 
-    def __init__(self, tokenizer):
+    def __init__(self, tokenizer, load: Optional[Callable] = None,
+                 processes: Optional[int] = None):
         self._tokenizer = tokenizer
         self._backend = getattr(tokenizer, "backend_tokenizer", None)
-        # A slow tokenizer is not safe to share between threads that encode
-        # at once.
-        self._lock = threading.Lock()
+        self.workers = None
+        if self._backend is None:
+            if load is None:
+                raise ValueError("a tokenizer without a fast part counts in "
+                                 "worker processes, which need its loader")
+            self.workers = counting.Workers(load, processes)
 
     def _count(self, text: str) -> int:
-        if self._backend is not None:
-            return len(self._backend.encode_batch(
-                [text], add_special_tokens=False)[0].ids)
-        with self._lock:
-            return len(self._tokenizer.encode(text, add_special_tokens=False))
+        if self.workers is not None:
+            return self.workers.count(text)
+        return len(self._backend.encode_batch(
+            [text], add_special_tokens=False)[0].ids)
 
     def __call__(self, system: str, conversation: list) -> int:
         messages, images = [{"role": "system", "content": system or ""}], 0
@@ -2040,7 +2045,9 @@ def start_counting(model: Optional[str] = None) -> None:
     For a server of one's own, whose tokenizer lies in the local model cache.
     A hosted API's tokenizer is its own and a recorded run sends nothing;
     both keep the estimate. A tokenizer that cannot be loaded ends the run
-    here, before the first request, and not as refusals hours into it.
+    here, before the first request, and not as refusals hours into it; one
+    that counts in worker processes counts once here, so workers that cannot
+    load it end the run here as well.
 
     A model whose tokenizer is program code of its own repository (Qwen4's
     is) loads only where the run allows that code (LLM_TRUST_REMOTE_CODE),
@@ -2049,21 +2056,33 @@ def start_counting(model: Optional[str] = None) -> None:
     global PROMPT_COUNTER
     if PROMPT_COUNTER is not None or providers.replaying() or providers.hosted("llm"):
         return
-    from transformers import AutoTokenizer
     name = model or llm_model()
     trust = providers.trust_remote_code()
+    counter = None
     try:
-        PROMPT_COUNTER = PromptCounter(
-            AutoTokenizer.from_pretrained(name, trust_remote_code=trust))
+        counter = PromptCounter(
+            counting.pretrained(name, trust),
+            load=functools.partial(counting.pretrained, name, trust))
+        if counter.workers is not None:
+            counter.workers.count("")
     except Exception as exc:
+        where = ""
+        if counter is not None and counter.workers is not None:
+            counter.workers.close()
+            where = (" in the worker processes that count with it (what a "
+                     "worker said stands above)")
         raise RuntimeError(
-            f"the tokenizer of {name} could not be loaded, and every request "
-            f"is sized with it: {exc}\n  it is read from the model cache "
-            f"(HF_HOME) the server loads the model from; a tokenizer that is "
-            f"code of the model's repository needs LLM_TRUST_REMOTE_CODE=1"
+            f"the tokenizer of {name} could not be loaded{where}, and every "
+            f"request is sized with it: {exc}\n  it is read from the model "
+            f"cache (HF_HOME) the server loads the model from; a tokenizer "
+            f"that is code of the model's repository needs "
+            f"LLM_TRUST_REMOTE_CODE=1"
         ) from exc
-    log.info("prompt tokens: counted with the tokenizer of %s%s", name,
-             " (its repository's code allowed)" if trust else "")
+    PROMPT_COUNTER = counter
+    log.info("prompt tokens: counted with the tokenizer of %s%s%s", name,
+             " (its repository's code allowed)" if trust else "",
+             f", in {counter.workers.processes} worker processes"
+             if counter.workers is not None else "")
 
 
 def prompt_tokens(system: str, conversation: list) -> int:
