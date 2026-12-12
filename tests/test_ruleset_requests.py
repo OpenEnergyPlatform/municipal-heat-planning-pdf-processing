@@ -462,22 +462,31 @@ def test_the_limit_decides_by_its_rules():
         assert throttle.Controller(limit).decide(slow, 100)[0] == 80
 
 
-def test_waiting_samples_and_the_hold_are_the_rules():
+def test_the_limit_follows_the_cache_and_not_the_requests_waiting():
+    # The promise (owner decision 2026-12-12, "Bremse am Speicher"): requests
+    # waiting at the server neither lower the limit nor keep it from growing
+    # while the cache is below its growth mark; the cache at its high mark
+    # lowers it, and it is held the rule's number of looks after a fall.
     limit = throttle.AdaptiveLimit(start=100, minimum=10, maximum=500)
-    waiting = sample(waiting=3)
     control = throttle.Controller(limit)
-    assert control.decide(waiting, 100)[0] == 100
-    assert control.decide(waiting, 100)[0] == 80        # the second look
+    waiting = sample(waiting=30, kv=0.4)                  # long prompts queued
+    assert [control.decide(waiting, 100)[0] for _ in range(5)] == [108] * 5
+    # between the two marks it neither grows nor falls, waiting or not
+    assert control.decide(sample(waiting=30, kv=0.85), 100) == (100, None)
+    # the control: the cache at its high mark lowers it with nothing waiting
+    down, why = control.decide(sample(kv=0.95), 100)
+    assert down == 80 and "KV" in why
     limit.resize(80)
-    held = [control.decide(sample(), 80)[0] for _ in range(6)]
+    held = [control.decide(waiting, 80)[0] for _ in range(6)]
     assert held == [80] * 6                              # held six looks
-    assert control.decide(sample(), 80)[0] == 88
-    with rules.overlaid(limit_waiting_samples=1, limit_hold_samples=0):
+    assert control.decide(waiting, 80)[0] == 88
+    with rules.overlaid(limit_hold_samples=0):
         limit.resize(100)
         quick = throttle.Controller(limit)
-        assert quick.decide(waiting, 100)[0] == 80
+        assert quick.decide(sample(kv=0.95), 100)[0] == 80
         limit.resize(80)
-        assert quick.decide(sample(), 80)[0] == 88
+        assert quick.decide(waiting, 80)[0] == 88
+    assert "limit_waiting_samples" not in rules.registry()  # gone, not unused
 
 
 def test_a_cache_mark_to_grow_above_the_one_to_fall_is_refused():

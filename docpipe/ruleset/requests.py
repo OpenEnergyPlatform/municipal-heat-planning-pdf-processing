@@ -447,11 +447,6 @@ RULES: tuple = (
          env="EXTRACT_LIMIT_TPOT_MAX",
          where="throttle.py",
          title="Seconds per token before falling"),
-    rule("limit_waiting_samples", _FLOW, _LOAD, "whole",
-         "How many looks in a row must find requests waiting at the server "
-         "before the limit falls.", least=1,
-         where="throttle.py",
-         title="Waiting checks before a fall"),
     rule("limit_hold_samples", _FLOW, _LOAD, "whole",
          "How many looks the limit is held after a fall, so that the "
          "server can drain before it is pushed again.", least=0,

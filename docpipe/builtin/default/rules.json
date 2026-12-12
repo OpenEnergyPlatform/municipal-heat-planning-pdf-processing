@@ -295,7 +295,6 @@
     "limit_kv_grow": 0.8,
     "limit_kv_high": 0.92,
     "limit_token_time_s": 0,
-    "limit_waiting_samples": 2,
     "limit_hold_samples": 6,
     "metrics_timeout_s": 3,
     "limit_start_hosted": 0,

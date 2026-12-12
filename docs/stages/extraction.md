@@ -1534,10 +1534,15 @@ server can usefully answer at once moves with what is asked and with its own
 queue. `throttle.start` (`throttle.py`) reads vLLM's `/metrics` every
 `EXTRACT_LIMIT_POLL` seconds and steers one `AdaptiveLimit` every client waits
 in (`runner._client`, `runner.py`), additive increase / multiplicative
-decrease: it grows while nothing is waiting, the KV cache stays under
-`EXTRACT_LIMIT_KV_GROW` and the limit is actually being reached, and steps back
-on two consecutive waiting samples, the KV cache at `EXTRACT_LIMIT_KV_HIGH`, or
-a preemption (`throttle.Controller.decide`, `throttle.py`). With
+decrease: it grows while the KV cache stays under `EXTRACT_LIMIT_KV_GROW` and
+the limit is actually being reached, and steps back when the KV cache reaches
+`EXTRACT_LIMIT_KV_HIGH` or the server preempts (`throttle.Controller.decide`,
+`throttle.py`), and after a step back it is held `limit_hold_samples` looks.
+Requests waiting at the server are no reason either way (owner decision
+2026-12-12, "Bremse am Speicher"): with long prompts a request waits for the
+server's step nearly always, and a limit that fell on two looks with any
+request waiting held a scenario harvest at 16 requests for an hour
+and a half while the KV cache of its server stood at 22 to 64 percent. With
 `EXTRACT_LIMIT_TPOT_MAX` set, a sample whose mean seconds per output token lie
 above it is a fourth reason; unset, the token time never steps the limit down,
 since it grows with every sequence in the batch while the tokens per second of
@@ -4101,10 +4106,17 @@ each prompt the server already holds in its prefix cache.
 So the limit is steered while the run goes (additive increase, multiplicative
 decrease). Every few seconds the controller reads the server's /metrics:
 
-  up    nothing waiting, the KV cache below `limit_kv_grow`, and the client
-        actually using the limit it has
-  down  requests waiting (twice in a row), the KV cache at `limit_kv_high`,
-        or a preemption
+  up    the KV cache below `limit_kv_grow`, and the client actually using
+        the limit it has
+  down  the KV cache at `limit_kv_high`, or a preemption
+
+Requests waiting at the server are no reason either way (owner decision
+2026-12-12, "Bremse am Speicher"). A request waits whenever the server's step
+cannot take its prompt yet, which with long prompts is nearly always: a limit
+that fell after two looks with any request waiting, and did not grow while
+one waited, held a scenario harvest at 16 requests from 15:00 to
+16:30 while the KV cache of its server stood at 22 to 64 percent. A server
+that cannot keep up fills its cache and preempts; those are the signs.
 
 The time per output token is not a reason to step down: it grows with every
 sequence in the batch while the tokens per second of the whole batch still

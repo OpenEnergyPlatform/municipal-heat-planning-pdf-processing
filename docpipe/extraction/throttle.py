@@ -12,10 +12,17 @@ each prompt the server already holds in its prefix cache.
 So the limit is steered while the run goes (additive increase, multiplicative
 decrease). Every few seconds the controller reads the server's /metrics:
 
-  up    nothing waiting, the KV cache below `limit_kv_grow`, and the client
-        actually using the limit it has
-  down  requests waiting (twice in a row), the KV cache at `limit_kv_high`,
-        or a preemption
+  up    the KV cache below `limit_kv_grow`, and the client actually using
+        the limit it has
+  down  the KV cache at `limit_kv_high`, or a preemption
+
+Requests waiting at the server are no reason either way (owner decision
+2026-12-12, "Bremse am Speicher"). A request waits whenever the server's step
+cannot take its prompt yet, which with long prompts is nearly always: a limit
+that fell after two looks with any request waiting, and did not grow while
+one waited, held a scenario harvest at 16 requests from 15:00 to
+16:30 while the KV cache of its server stood at 22 to 64 percent. A server
+that cannot keep up fills its cache and preempts; those are the signs.
 
 The time per output token is not a reason to step down: it grows with every
 sequence in the batch while the tokens per second of the whole batch still
@@ -249,27 +256,23 @@ class Controller:
         self.kv_grow = grow if kv_grow is None else kv_grow
         self.kv_high = high if kv_high is None else kv_high
         self.tpot_max = _token_time() if tpot_max is None else tpot_max
-        self._waiting_streak = 0
         self._hold = 0
 
     def decide(self, sample: Sample, used: int) -> tuple:
-        """(new limit, reason) for *sample*, *used* the peak requests open."""
+        """(new limit, reason) for *sample*, *used* the peak requests open.
+        The requests waiting at the server decide nothing (see the top of
+        this module)."""
         current = self.limit.limit
-        self._waiting_streak = (self._waiting_streak + 1
-                                if sample.waiting > 0 else 0)
         why = None
         if sample.preempted > 0 and rules.get("limit_down_on_preemption"):
             why = f"{sample.preempted:.0f} preemption(s)"
         elif sample.kv >= self.kv_high:
             why = f"KV cache {sample.kv:.0%}"
-        elif self._waiting_streak >= rules.get("limit_waiting_samples"):
-            why = f"{sample.waiting:.0f} waiting"
         elif (self.tpot_max is not None and sample.tpot is not None
               and sample.tpot > self.tpot_max):
             why = f"{sample.tpot * 1000:.0f} ms per token"
         if why is not None:
             self._hold = rules.get("limit_hold_samples")
-            self._waiting_streak = 0
             return max(self.limit.minimum,
                        int(current * self.backoff)), why
         if self._hold > 0:
@@ -278,7 +281,7 @@ class Controller:
         # Only a limit that is reached is a limit worth raising: while the
         # thread pools or the documents in flight hold the requests below it,
         # a larger number would change nothing but the log.
-        if (sample.waiting == 0 and sample.kv < self.kv_grow
+        if (sample.kv < self.kv_grow
                 and (used >= current - self.step // 2
                      or not rules.get("limit_grow_only_when_used"))):
             return min(self.limit.maximum, current + self.step), None
