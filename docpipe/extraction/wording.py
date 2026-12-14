@@ -35,8 +35,10 @@ MODULE = "extraction"
 REQUIRED = frozenset({
     "option_means", "option_spellings", "unstated_means", "unstated_spelling",
     "kind_whole_number", "kind_year", "kind_text", "not_an_option",
-    "name_not_listed", "wrong_type", "quote_not_in_source",
-    "quote_not_in_passage", "quote_too_short", "answer_not_in_quote",
+    "name_not_listed", "name_new", "name_new_means", "name_none",
+    "name_none_means", "name_none_closed", "name_none_means_closed",
+    "wrong_type",
+    "quote_not_in_source", "quote_not_in_passage", "quote_too_short", "answer_not_in_quote",
     "answer_not_in_quote_text", "or_unstated", "frame_options", "shape_rule",
     "cut_off", "shorter", "shorter_frame", "shorter_rows", "shorter_field",
     "shorter_review", "reasoning_only", "empty", "no_object", "syntax",

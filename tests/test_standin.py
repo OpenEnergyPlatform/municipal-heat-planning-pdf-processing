@@ -262,11 +262,21 @@ def test_the_least_answer_a_node_check_does_not_take():
         standin.least(NODE_CHECK, find=True), names) is not None
 
 
-def test_a_name_is_answered_as_a_new_entry_and_a_yes_as_true():
+def test_a_choice_takes_its_named_option_a_name_an_entry_and_a_yes_is_true():
+    choice = {"type": "object", "required": ["entry"], "properties": {
+        "entry": {"anyOf": [{"type": "integer"}, {"enum": ["new"]}]}}}
+    assert standin.least(choice) == {"entry": 0}
+    assert standin.least(choice, find=True) == {"entry": "new"}
+    # A name is the number of an entry of the list its request shows, the
+    # first: the entry of a name not on the list yet while it holds none.
     from docpipe.extraction import addressed
-    entry = addressed.entry_format(new=True)["json_schema"]["schema"]
+    entry = addressed.entry_format()["json_schema"]["schema"]
+    shown = standin.Line("1", "not on the list yet")
+    assert standin.least(entry, find=True, line=shown) == {"entry": 1}
+    # the failure by construction: an answer that finds nothing names 0,
+    # which is no entry of the list and is asked again
     assert standin.least(entry) == {"entry": 0}
-    assert standin.least(entry, find=True) == {"entry": addressed.NEW}
+    assert addressed.Reader._name_picks({"entry": 0}, 2) is None
     assert standin.least({"type": "boolean"}, find=True) is True
 
 

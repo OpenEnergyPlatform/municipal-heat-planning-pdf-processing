@@ -134,7 +134,7 @@ is for and what it hands to what; this is the reference.
 - [docpipe.extraction](docpipe.extraction.md): Marks the extraction package as the OBIE stage.
 - [docpipe.extraction.\_\_main\_\_](docpipe.extraction.__main__.md): Allow execution via: python -m docpipe.extraction
 - [docpipe.extraction.acrossruns](docpipe.extraction.acrossruns.md): Disagreement across runs in the graph (owner decision 2026-11-17, from the literature on run-to-run noise, Ilves et al. (5 functions)
-- [docpipe.extraction.addressed](docpipe.extraction.addressed.md): One document read in pieces of numbered lines, one question per request, every answer an address (owner decisions 2026-11-08 evening, both profiles). (13 classes, 70 functions)
+- [docpipe.extraction.addressed](docpipe.extraction.addressed.md): One document read in pieces of numbered lines, one question per request, every answer an address (owner decisions 2026-11-08 evening, both profiles). (13 classes, 71 functions)
 - [docpipe.extraction.archive](docpipe.extraction.archive.md): A harvest or stamp file is never overwritten. (3 functions)
 - [docpipe.extraction.benchmark](docpipe.extraction.benchmark.md): One harvest, recorded once and made again without a model. (7 functions)
 - [docpipe.extraction.blocks](docpipe.extraction.blocks.md): The library of a flow's boxes and frames (owner decisions 2026-11-10 evening: the flow is a drawing of boxes and frames, a library to take them from, and the run does exactly what the drawing says). (2 classes, 12 functions)
@@ -358,7 +358,7 @@ is for and what it hands to what; this is the reference.
 - [profiles.scenarios.config](profiles.scenarios.config.md): Constants for the scenarios profile.
 - [profiles.scenarios.extraction](profiles.scenarios.extraction.md): Extraction stage wiring: where the scenarios spec lives, and the list that is only closed once a document is named. (6 functions)
 - [profiles.scenarios.front](profiles.scenarios.front.md): What a publication says of itself, and which reading of it goes first (owner decisions 2026-11-05). (6 functions)
-- [profiles.scenarios.kg](profiles.scenarios.kg.md): The bricks only the scenarios profile's graph needs. (32 functions)
+- [profiles.scenarios.kg](profiles.scenarios.kg.md): The bricks only the scenarios profile's graph needs. (35 functions)
 - [profiles.scenarios.known](profiles.scenarios.known.md): What the OEKG already holds, so that the graph calls a node the OEKG has by the OEKG's own IRI (owner decision 2026-11-24, on the OEKG's review of 2026-11-23, point 4: "Aber immer alle Autoren Vergleiche etc. (18 functions)
 - [profiles.scenarios.oekg_api](profiles.scenarios.oekg_api.md): What the OEKG scenario-bundle API would be asked, and what it would answer. (1 class, 16 functions)
 - [profiles.scenarios.profile](profiles.scenarios.profile.md): Scenario literature: publications on climate and energy scenarios.

@@ -612,8 +612,9 @@ PRESETS = (
     Preset(
         "names", "Ask the list entry of a name",
         "Looks up a value that names a scenario in the document's list: the "
-        "entry it is, or a new entry where the name is not on the list yet; 0 "
-        "keeps the value without an entry. The request says what the list "
+        "entry it is, or a new entry where the name is not on the list yet; "
+        "the entry of words that name none keeps the value without an "
+        "entry. The request says what the list "
         "holds, by the field whose values are such names and what it means. "
         "Words for several entries (\"all scenarios\") become one row per "
         "member where the field allows it. Example: \"NDC\" in a figure is "

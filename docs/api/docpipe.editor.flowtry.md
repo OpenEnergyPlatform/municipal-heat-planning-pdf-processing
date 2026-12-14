@@ -86,7 +86,7 @@ def empty(schema: dict)
 The answer of the form *schema* that names nothing: every key the
 form requires, each empty: an empty list, 0 for a number or an address,
 an empty text, the last of a choice of words (a check's "no"), the
-first of several forms (the number, not "new").
+first of several forms.
 
 ### answer
 

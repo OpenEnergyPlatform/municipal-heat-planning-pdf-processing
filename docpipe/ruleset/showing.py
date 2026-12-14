@@ -489,6 +489,15 @@ RULES: tuple = (
        steps=("works", "coord", "search", "names", "work_coordinate"),
        where="addressed.py (name_of)",
        title="Ask a new name against the grown list"),
+    _r("names_new_from_coordinates", "flow", "Lists", "switch",
+       "Whether the words a value gives for a dimension that goes by the "
+       "document's list of names, such as the scenario of a year, may "
+       "become a new entry of that list. Off: such words are an entry the "
+       "list holds or none, and new entries come only from the field that "
+       "reads the names.", decided="2026-12-14",
+       steps=("coord", "search", "names"),
+       where="addressed.py (answers)",
+       title="New names from a value's dimension"),
     _r("year_list_quote", "flow", "Lists", "switch",
        "Whether the list of the document's years shows, for each year, the "
        "line that says it is the document's base or target year. Off: it "

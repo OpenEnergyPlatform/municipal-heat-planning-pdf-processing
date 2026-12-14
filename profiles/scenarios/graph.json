@@ -194,9 +194,10 @@
         ],
         "names": {
           "preset": "scenario_names",
-          "python": "def run(call):\n    \"\"\"The scenarios a row belongs to: a scenario's name by its value, any\n    other row by its scenario dimension, in the words the publication\n    prints; the words of several scenarios name each of them, an out: entry\n    none.\"\"\"\n    return kg.scenario_names(call.row,\n                             bool(call.settings.get(\"name_in_quote\", True)))\n",
+          "python": "def run(call):\n    \"\"\"The scenarios a row belongs to: a scenario's name by its value, any\n    other row by its scenario dimension, in the words the publication\n    prints; the words of several scenarios name each of them, an out: entry\n    none. With own_work_only a scenario only where a name read as this\n    publication's own names it, not one of a work it compares.\"\"\"\n    quoted = bool(call.settings.get(\"name_in_quote\", True))\n    own = kg.own_in(call.doc, quoted) \\\n        if call.settings.get(\"own_work_only\", True) else None\n    return kg.scenario_names(call.row, quoted, own)\n",
           "settings": {
-            "name_in_quote": true
+            "name_in_quote": true,
+            "own_work_only": true
           }
         },
         "address": {

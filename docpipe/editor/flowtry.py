@@ -152,7 +152,7 @@ def empty(schema: dict):
     """The answer of the form *schema* that names nothing: every key the
     form requires, each empty: an empty list, 0 for a number or an address,
     an empty text, the last of a choice of words (a check's "no"), the
-    first of several forms (the number, not "new")."""
+    first of several forms."""
     if "anyOf" in schema:
         return empty(schema["anyOf"][0] if schema["anyOf"] else {})
     if "enum" in schema:
@@ -180,6 +180,15 @@ def answer(kind: str, payload: dict, shape: dict, mode: str,
     text = json.dumps(schema)
     several = '"found"' in text and kind in ("coord", "search")
     finds = kind in ("find", "docfield")
+    if kind == "names":
+        # A name is an entry of the list its request shows: the fixed entry
+        # of a name not on the list yet, or the one of words that name none
+        # where the dry run finds nothing; whichever of them the list has.
+        fixed = addressed.fixed_numbers(payload.get("list"))
+        order = (addressed.NONE, addressed.NEW) if mode == "nothing" \
+            else (addressed.NEW, addressed.NONE)
+        number = fixed.get(order[0]) or fixed.get(order[1]) or 1
+        return {"entry": [number] if '"array"' in text else number}
     if mode == "nothing" and not finds:
         return empty(schema)
     at, words, line = _first(payload, finds and numeric)
@@ -196,8 +205,6 @@ def answer(kind: str, payload: dict, shape: dict, mode: str,
     if kind == "list":
         return {"entry": [1] if '"array"' in text else 1,
                 **(one if '"at"' in text else {})}
-    if kind == "names":
-        return {"entry": "new"}
     if kind == "check":
         return {"about": "yes"}
     if kind == "work":

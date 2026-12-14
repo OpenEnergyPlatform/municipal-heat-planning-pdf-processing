@@ -481,7 +481,8 @@ these steps, with the step as it was for the case that breaks it.
 a model: `/v1/models` with the window it is given, `/tokenize`, chat
 completions that answer with the least value of the reply schema of the
 request that still finds something (a yes is true, a choice takes a named
-option such as "new", a list of verdicts names each field once; a find
+option, a name the first entry of the list its request shows, a list of verdicts
+names each field once; a find
 quotes the first line of the request's own passage it shows, by its address
 and its first word, a number is at least 1, and a text is never empty: the
 shown line's first word, else a text of the stand-in's own, so a rehearsal's

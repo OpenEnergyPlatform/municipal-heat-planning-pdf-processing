@@ -1913,7 +1913,7 @@
     {
       "uri": "scenario_type",
       "label": "Scenario type",
-      "description": "The type of a scenario, chosen from value_classes. These are the classes the OEKG allows for this field; the spellings beside them come from the ontology itself. Take the most specific class the text supports: where it says that a scenario only contains measures already adopted, that is 'with existing measures scenario' and not merely 'policy scenario'. Two answers do NOT mean the same: 'scenario' means the text says nothing narrower than 'a scenario'; 'none of these types' means the text does name a type, but none of the classes covers it. The second is a finding and is counted; the first would then be a claim. value_raw takes the document's wording. One tuple per scenario and class; a scenario may carry several classes where the text supports them.",
+      "description": "The type of a scenario, chosen from value_classes. These are the classes the OEKG allows for this field; the spellings beside them come from the ontology itself. A value is the words of the document that say what kind of scenario it is; a scenario's name is one only where its own words say the kind, and a code says none. Take the most specific class the words support: where they say that a scenario only contains measures already adopted, that is 'with existing measures scenario' and not merely 'policy scenario'. 'none of these types' means the words do name a type, but none of the classes covers it; that is a finding and is counted. value_raw takes the document's wording. One tuple per scenario and class; a scenario may carry several classes where the text supports them.",
       "value_type": "category",
       "vocabulary": {
         "https://openenergyplatform.org/ontology/oeo/OEO_00020309": {
@@ -2059,7 +2059,7 @@
           }
         ]
       },
-      "brief": "The type of a scenario."
+      "brief": "The type of a scenario as the publication states it: the words that say what kind of scenario it is, such as \"baseline\", \"reference case\", that it only contains measures already adopted, or the target it has to reach. A scenario's name is a value only where its own words say the kind; a code such as \"S2\" says none."
     },
     {
       "uri": "scenario_abstract",

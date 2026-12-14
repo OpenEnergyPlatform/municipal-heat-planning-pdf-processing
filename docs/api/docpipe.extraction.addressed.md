@@ -42,7 +42,8 @@ The steps of a document (`Reader`):
    to it, the title page and the plan's settings; the answer an address and
    words, or 0. An entry of a list is asked once per wording (`list`), a
    name of the document's list of scenarios or works once per name
-   (`names`), 0 where the words name no such thing. A 0 is asked again
+   (`names`), an entry of its own where the words name no such thing. A
+   dimension no shown line says (0) is asked again
    with the pieces before and after the value's, then with the pieces a
    search finds best for a sentence of how the plan would print the answer
    (HyDE, `phrase`): the run's budget of them by kind, five a request, the
@@ -836,17 +837,25 @@ def name_of(self, plan: Plan, kind: str, words: str,
             got: Optional[Found], counts: Counts, work: int = 0,
             besides: tuple = (), group: bool = False,
             uri: str = "", work_read: Optional[dict] = None,
-            node: Optional[dict] = None)
+            node: Optional[dict] = None, new: bool = True)
 ```
 
 The entries of the document's list of *kind* a name means
 (`names`): [(label, number)], a new entry where the name is not on
 the list yet, ("out", label) for an entry *besides* the names
 ((label, means)); with *group* the words may name several entries;
-[] where they name no such thing (0, owner decision 2026-11-09);
+[] where they name no such thing (owner decision 2026-11-09);
 None where no answer came. Each name is asked once per document and
 work. A new entry keeps *work_read*, how the value it is read for
 read its work.
+
+The request shows the list with two fixed entries after the names,
+each under its number with what it means (`NEW`, `NONE`, owner
+decision 2026-12-14), and the answer is the number of an entry.
+Without *new* the words become no new entry: the list shows no
+entry for one, and its entry for none says that the words name none
+of its entries. That entry is always shown then, and beside the
+entry of a new name where the rule `name_may_be_none` is on.
 
 #### Reader.asked_with_fetched
 
@@ -1453,7 +1462,9 @@ def work_choice_format() -> dict
 ```
 
 The work of one value, asked as an entry of the document's list of
-works: its number, 0 for none, and the line that shows it.
+works: its number, 0 for none, and the line that shows it. No words:
+the line is what shows the work (owner decision 2026-12-14; asked for
+words, 278 of 427 answers of six publications gave the value's own).
 
 ### phrase_format
 
@@ -1479,13 +1490,11 @@ finds. With *more* the pieces it asks to see besides (`fetches`), with
 ### entry_format
 
 ```python
-def entry_format(several: bool = False, new: bool = False,
-                 more: bool = False) -> dict
+def entry_format(several: bool = False, more: bool = False) -> dict
 ```
 
-The number of a list's entry, 0 for none; a list of them where
-several may be meant; "new" for a name not on the document's list.
-With *more* the pieces it asks to see besides (`fetches`).
+The number of a list's entry; a list of them where several may be
+meant. With *more* the pieces it asks to see besides (`fetches`).
 
 ### year_format
 
@@ -1599,13 +1608,29 @@ The note a request carries that went through the second way of the
 rules *ways* (owner decision 2026-11-11): their names, so that
 a run shows what it used. Nothing where it went through none.
 
-### said_none
+### fixed_entries
 
 ```python
-def said_none(reply) -> bool
+def fixed_entries(new: bool = True) -> list
 ```
 
-Does the answer of a names request name 0, none of its list?
+[(which, label, what it means)] of the fixed entries a names request
+shows after the names (`NEW`, `NONE`), in the profile's words. Where
+the words may become a new entry (*new*): the entry of a name not on
+the list yet, and with it, where the rule `name_may_be_none` is on, the
+entry of words that name nothing of the list's kind. Where they may
+not: the entry of words that name none of the list's entries, always,
+since such words have no other entry to take.
+
+### fixed_numbers
+
+```python
+def fixed_numbers(listed) -> dict
+```
+
+{`NEW`, `NONE`: number} of the fixed entries in the list a names
+request showed (*listed*, its lines), by their labels: what a stand-in
+for the model answers a names request by.
 
 ### listing
 
@@ -1717,14 +1742,16 @@ whether the code found it elsewhere than in the shown lines.
 ### resolve
 
 ```python
-def resolve(shown: Shown, entry, passages: dict) -> Found
+def resolve(shown: Shown, entry, passages: dict,
+            whole: bool = False) -> Found
 ```
 
 The lines an answer's address names in what *shown* showed, its
 words checked against them: `NOT_AN_ADDRESS` where it names no shown
 line or cell, `WORDS_NOT_IN_LINE` where its words do not stand in what
 it names. Words left empty are the cell's, or the lines' of a stretch;
-a single line without a cell needs words. An answer that names its line
+a single line without a cell needs words, unless the answer's form asks
+none (*whole*: the line is the answer's words). An answer that names its line
 by its words (rule `answer_with`) whose words stand in no shown line is
 looked for in every passage of *passages*, the document's, where the
 rule `check_quote_shown` is off (owner decision 2026-11-12); an address

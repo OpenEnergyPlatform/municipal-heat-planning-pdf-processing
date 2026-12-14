@@ -26,9 +26,9 @@ from docpipe.extraction.addressed import Found, Names, Plan
 from docpipe.extraction.pipeline import Source
 from docpipe.profile import load_profile
 
-from test_addressed import (CAPTION, ENERGY, FIGURE, Model, NUMBERS, SCENARIOS,
-                            SPEC, TITLE, WORK_PLAN, NAMES_IN, plan_of,
-                            reader_of, work_of_piece)
+from test_addressed import (CAPTION, ENERGY, FIGURE, Model, named_new,
+                            NAMES_IN, NUMBERS, plan_of, reader_of, SCENARIOS,
+                            SPEC, TITLE, work_of_piece, WORK_PLAN)
 
 
 class Shaped(Model):
@@ -162,7 +162,7 @@ EXPLAINED = Source("section", 40, "KN2045 stands for the scenario "
 def name_kn2045():
     def names(payload, noted):
         if "passages" not in payload:
-            return {"entry": "new",
+            return {**named_new(payload),
                     "more": [{"get": "search", "pattern": "stands for"}]}
         return {"entry": 1}
     model = Shaped(names=names)

@@ -56,9 +56,10 @@ be meant.
 def name(req, several: bool = False, more: bool = False) -> tuple
 ```
 
-The number of an entry of the document's list of names, "new" for a
-name not on it yet, 0 for none; several where the words may name
-several.
+The number of an entry of the list a names request shows: a name of
+the document's list, or one of the fixed entries after them (a name not
+on the list yet, words that name none); several where the words may
+name several.
 
 ### phrase
 

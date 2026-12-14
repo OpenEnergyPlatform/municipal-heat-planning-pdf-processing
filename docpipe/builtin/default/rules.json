@@ -450,6 +450,7 @@
     "names_meanings": true,
     "names_list_lines": true,
     "names_new_asked_again": true,
+    "names_new_from_coordinates": false,
     "year_list_quote": true,
     "same_find_by": [
       "line",

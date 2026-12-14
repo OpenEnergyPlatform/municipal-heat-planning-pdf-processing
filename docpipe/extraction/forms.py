@@ -61,10 +61,11 @@ def entry(req, several: bool = False) -> tuple:
 
 
 def name(req, several: bool = False, more: bool = False) -> tuple:
-    """The number of an entry of the document's list of names, "new" for a
-    name not on it yet, 0 for none; several where the words may name
-    several."""
-    return (addressed.entry_format(several=several, new=True, more=more),
+    """The number of an entry of the list a names request shows: a name of
+    the document's list, or one of the fixed entries after them (a name not
+    on the list yet, words that name none); several where the words may
+    name several."""
+    return (addressed.entry_format(several=several, more=more),
             {"entry": [1]} if several else {"entry": 1})
 
 
@@ -96,8 +97,7 @@ def work_choice(req) -> tuple:
     """The work of a value as an entry of the document's list of works,
     and the line that shows it."""
     return (addressed.work_choice_format(),
-            {"entry": 1, **addressed.point(req.shown, False),
-             "words": fields.said()})
+            {"entry": 1, **addressed.point(req.shown, False)})
 
 
 def year_choice(req) -> tuple:
@@ -163,8 +163,9 @@ FORMS: dict = _Registry({
               "mean, 0 for none; several where several may be meant.",
               entry),
     "name": ("an entry of the document's list of names",
-             "The number of the entry a name means, \"new\" for a name not "
-             "on the list yet, 0 for none.", name),
+             "The number of the entry a name means: a name of the list, or "
+             "the entry for a name not on the list yet or for words that "
+             "name none.", name),
     "phrase": ("a search sentence", "A sentence as the document would print "
                "what the search looks for.", phrase),
     "yes_no": ("yes or no", "\"yes\" where the place speaks about the "

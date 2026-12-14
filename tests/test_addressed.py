@@ -132,6 +132,33 @@ TABLE = Source("table", 3, "Tabelle 4: Verbrauch der Liegenschaften 2021\n"
                {"document_id": 7, "page": 3, "section_title": "Bilanz"})
 
 
+def new_entry(payload) -> int:
+    """The number of the entry of a name not on the list yet in the list a
+    names request shows."""
+    return addressed.fixed_numbers(payload["list"])[addressed.NEW]
+
+
+def none_entry(payload) -> int:
+    """The number of the entry of words that name none in the list a names
+    request shows."""
+    return addressed.fixed_numbers(payload["list"])[addressed.NONE]
+
+
+def named_new(payload, noted=None) -> dict:
+    """A names request answered as a name not on the list yet, where its
+    list has that entry, else as words that name none."""
+    fixed = addressed.fixed_numbers(payload["list"])
+    return {"entry": fixed.get(addressed.NEW) or fixed[addressed.NONE]}
+
+
+def listed_names(lines) -> list:
+    """The lines of the list a names request shows without its fixed
+    entries."""
+    fixed = set(addressed.fixed_numbers(lines).values())
+    return [line for line in lines
+            if int(line.split(" ", 1)[0]) not in fixed]
+
+
 class Model:
     """The requests of a harvest answered per kind by *replies[kind]
     (payload, noted)*, a default where none is given; every request kept
@@ -142,7 +169,7 @@ class Model:
                "coord": lambda p, n: {"at": 0},
                "search": lambda p, n: {"at": 0},
                "list": lambda p, n: {"entry": 0},
-               "names": lambda p, n: {"entry": "new"},
+               "names": named_new,
                "check": lambda p, n: {"about": "yes"},
                "work": lambda p, n: {"found": [], "own": {"at": 0}},
                "phrase": lambda p, n: {"phrase": "Der Plan sagt es."},
@@ -1136,7 +1163,7 @@ def test_group_words_take_their_members_except_for_a_description():
             # the two scenarios after the two entries beside the names
             return {"entry": [3, 4]} if noted.get("parameter") \
                 == year.uri else {"entry": 2}
-        return {"entry": "new"}
+        return named_new(payload)
     model = Model(
         find=lambda p, n: {"found": [{"at": "1", "words": "2050"}]}
         if n.get("parameter") == year.uri else
@@ -1395,8 +1422,8 @@ def test_a_name_that_names_no_scenario_is_no_entry_and_the_graph_takes_none():
     def names_reply(payload, noted):
         if noted.get("kind") == "scenario" \
                 and payload["name"] == "Source: JRC.":
-            return {"entry": 0}
-        return {"entry": "new"}
+            return {"entry": none_entry(payload)}
+        return named_new(payload)
     model = Model(
         work=lambda p, n: {"found": [], "own": {
             "at": "2", "words": "The Central scenario"}},
@@ -1408,7 +1435,8 @@ def test_a_name_that_names_no_scenario_is_no_entry_and_the_graph_takes_none():
     reads = reader_of(model, spec=SCENARIOS,
                       works=SCENARIOS.works)(plan, [label])
     named = {c["value"]: c for r in reads for c in r.claims}
-    # 0 is taken: no entry, the value stays read with an empty note.
+    # The entry of words that name none is taken: no entry, the value
+    # stays read with an empty note.
     assert named["Source: JRC."]["value_means"] == []
     assert [e.name for e in plan.names["scenario"].entries] == ["Central"]
     assert named["Central"]["value_means"] == ["Central"]
@@ -1459,7 +1487,7 @@ def test_a_name_of_an_entry_takes_its_work_and_one_without_work_stays_apart():
             return {"entry": next(i for i, line in enumerate(
                 payload["list"], start=1)
                 if line.split(" (line: ")[0].endswith(": Delayed"))}
-        return {"entry": "new"}
+        return named_new(payload)
     model = Model(
         find=lambda p, n: {"found": [{"at": "1", "words": "Delayed"},
                                      {"at": "1", "words": "Rapid"}]}

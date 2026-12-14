@@ -25,7 +25,8 @@ from docpipe.extraction.addressed import Counts, Found, Names
 from docpipe.extraction.units import Line
 
 from conftest import joined, step_node
-from test_addressed import SCENARIOS, TEXT, Model, plan_of, reader_of
+from test_addressed import (SCENARIOS, TEXT, Model, listed_names,
+                            named_new, plan_of, reader_of)
 
 
 @pytest.fixture(autouse=True)
@@ -64,7 +65,8 @@ def lists_shown(**values) -> list:
             "REF"), Counts())
         reader.name_of(plan, "scenario", "Delayed", None, Counts())
         reader.name_of(plan, "scenario", "Rapid", None, Counts())
-    return [payload["list"] for payload, _ in model.of("names")]
+    return [listed_names(payload["list"])
+            for payload, _ in model.of("names")]
 
 
 def test_an_entry_stands_with_the_line_it_was_first_read_in():
@@ -95,7 +97,8 @@ def asked_at_once(**values) -> tuple:
             seen.add(payload["name"])
         if first:
             built.wait(5)
-        return {"entry": 1 if payload["list"] else "new"}
+        return {"entry": 1} if listed_names(payload["list"]) \
+            else named_new(payload)
 
     model = Model(names=names)
     plan = scenario_plan()
@@ -121,11 +124,12 @@ def test_two_names_for_one_thing_asked_at_once_become_one_entry():
     entries, asked = asked_at_once()
     assert len(entries) == 1
     # both saw an empty list, and the one that came second is asked again
-    assert [payload["list"] for payload, _ in asked[:2]] == [[], []]
+    assert [listed_names(payload["list"])
+            for payload, _ in asked[:2]] == [[], []]
     (again,) = asked[2:]
     payload, noted = again
     assert noted.get("repeat") == 1
-    assert payload["list"] == [
+    assert listed_names(payload["list"]) == [
         f"1 {entries[0]} (line: {entries[0]} assumes little.)"]
     assert payload["name"] != entries[0]
 
@@ -162,7 +166,7 @@ def test_a_name_still_new_against_the_grown_list_becomes_an_entry():
             seen.add(payload["name"])
         if first:
             built.wait(5)
-        return {"entry": "new"}                  # two things, two names
+        return named_new(payload)                # two things, two names
 
     model = Model(names=names)
     plan = scenario_plan()

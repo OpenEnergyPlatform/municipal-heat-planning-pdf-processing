@@ -16,7 +16,7 @@ from rdflib import Graph, Literal, URIRef
 
 from docpipe import shared
 from docpipe import graphfile
-from docpipe.extraction import fields, gate, graph as program
+from docpipe.extraction import addressed, fields, gate, graph as program
 from docpipe.extraction.shapemodel import Model, SchemaError
 from docpipe.extraction.spec import load as load_spec
 from docpipe.profile import load_profile
@@ -37,13 +37,16 @@ ALWAYS_TYPES = tuple(graphfile.load(PROFILE).rules["scenario_types_always"])
 def own(rows: list) -> list:
     """*rows* as the reading leaves values of this publication: every
     coordinate with an entry a value must have (`fields.kept`) read as that
-    entry, by its key as the harvest keeps it, where the row says nothing of
-    it."""
+    entry, and the work of a name read as this publication, each by its key
+    as the harvest keeps it, where the row says nothing of it."""
     for row in rows:
         parameter = SPEC.by_uri.get(row.get("parameter"))
         for slot in fields.axis_slots(parameter) if parameter else ():
-            if slot.keep and f"{slot.name}_state" not in row:
-                row[slot.name] = slot.keep
+            entry = slot.keep or next(
+                (option.uri for option in slot.options
+                 if option.uri == addressed.THIS_PUBLICATION), None)
+            if entry and f"{slot.name}_state" not in row:
+                row[slot.name] = entry
                 row[f"{slot.name}_state"] = fields.READ
     return rows
 

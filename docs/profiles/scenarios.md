@@ -309,7 +309,11 @@ but carry the same idea as their last entry, `out:not_in_list`. In
 `scenario_type` it is the eighteenth: the passage names a kind of
 scenario that none of the other seventeen OEO classes covers, a finding
 distinct from the passage naming no kind at all, for which the
-vocabulary offers the generic `scenario` class instead
+vocabulary offers the generic `scenario` class instead. A value of the field
+is the words that say what kind of scenario it is; a scenario's name is one
+only where its own words say the kind (the field's `brief`, owner decision
+2026-12-14: in m9 the words read were the scenario's own name in 9,766 of
+13,308 rows, 6,597 of them with no class but `scenario`)
 (`extraction_spec.json`, the `scenario_type` parameter; confirmed as 17
 real classes plus this one sentinel by). Each of the
 four bundle tags ends the same way, worded for its own list: a topic,
@@ -351,11 +355,22 @@ works it presents beside itself whose first entry is the publication; an entry
 belongs to the work its value was read for. A name is asked against the list so far: the
 request shows the name, the lines it stands in, its work and the list (each entry
 with the line it was first read in, the rule `names_list_lines`), and answers
-the number of the entry, "new" where the list holds none for it, or 0 where the
-words name no such thing (a source note, a year, a number, a sentence): no entry is
+the number of an entry, always (owner decision 2026-12-14). After the names the
+list shows two fixed entries, each with what it means (`addressed.fixed_entries`,
+the phrases `name_new` and `name_none`): one for a name the list does not hold
+yet, which makes a new entry, and one for words that name nothing of the list's
+kind (a source note, a year, a number, a sentence): no entry is
 made, the row stays read with an empty `scenario_means` or `value_means` and the
 graph makes no scenario of it (the preset `scenario_names` in `kg.py`, owner decision
-2026-11-09); a new name whose work stayed open is an entry of no work. A name called new is
+2026-11-09). 0 and the word "new" are no numbers of the list and are asked again:
+in the harvest m9 a name read against a list that held other names was answered
+0 in 62 of 96 requests of six publications, since 0 is "no entry fits" in every
+other list request. The words another value gives for its scenario (the scenario
+of a year, a region, a description, a type) become no new entry (rule
+`names_new_from_coordinates`, off): their list shows no entry for a new name, and
+its entry for none says that the words name none of the entries; 1,200 of the
+2,185 scenarios of m9 were entries made that way, most of them sentences or words
+for several scenarios. A new name whose work stayed open is an entry of no work. A name called new is
 asked once more where the list has grown meanwhile (`names_new_asked_again`). The entries
 beside the names (`out:status_quo`, `out:several`) stand first with what each
 means. A name is an entry where both name the same thing, a short and a long form
@@ -412,7 +427,9 @@ harvest keeps them, the graph does not (the document's condition
 cover the value's line gives that work (a find in a heading, a table's title or
 head or a figure's caption covers the whole piece), else the `own` line gives this
 publication, else the value asks its work as a choice from the list of works in a
-`coord` request (reply entry, address, words); 0, or an entry without a line,
+`coord` request (reply entry and address; the line is what shows the work and is
+its wording, owner decision 2026-12-14: asked for words, 278 of 427 answers of
+six publications gave the value's own); 0, or an entry without a line,
 leaves it `unstated`, and a work is never searched. Only the 13 publication and
 study fields and the scenario name have a `work` coordinate.
 
@@ -574,7 +591,17 @@ parameter, `scenario_names()` in `kg.py` (the preset of the box `scenario`) give
 to: those its name means (`value_means` for a `scenario_label` row,
 `scenario_means` for any other), else the scenario of its own name as
 printed. A name that does not stand in its own quote mints nothing, and the
-row contributes no factsheet, comment or number. A row whose scenario is the
+row contributes no factsheet, comment or number. A scenario is written only where
+a `scenario_label` row whose work was read as this publication names it (the
+block's setting `own_work_only`, on; `kg.own_scenarios`, owner decision
+2026-12-14): the publication's list of scenarios holds those of the works it
+compares too, each under its work, and the graph keeps this publication. An entry
+only names of another work name, or names whose work stayed open, or no name row
+at all, mints nothing, and the rows of other fields that go by it land on no
+factsheet; the questions asked once a publication is read (`choices.py`) speak
+of the same scenarios. In m9 70 scenarios went by names read as another work's
+alone, such as "Modern Jazz" of the World Energy Scenarios 2016 in a chapter that
+presents "Symphony 1.5C". A row whose scenario is the
 `out:status_quo` entry hangs on no scenario: it is counted under "not in the
 graph by choice" and not under "no scenario to hang them on", and its year or
 region becomes no scenario's year or region. A name of several scenarios

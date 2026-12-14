@@ -41,6 +41,8 @@ def harvest(other_year_kind):
         {"parameter": "publication_author", "value": "Bob Other",
          "quote": "Developed by: Bob Other", "work": "out:another_work",
          "work_state": fields.READ},
+        {"parameter": "scenario_label", "value": "CurPol",
+         "quote": "the CurPol scenario", **own},
         {"parameter": "scenario_year", "value": "2030", "scenario": "CurPol",
          "scenario_raw": "CurPol", "quote": "CurPol reaches 2030.",
          "scenario_quote": "CurPol reaches 2030.",
@@ -78,7 +80,7 @@ def test_the_graph_takes_only_values_read_with_the_entry_they_must_have():
     assert years == {"2030"}
     assert "Ada Lovelace" in text and "Bob Other" not in text
     assert held_back(rows[2]) == "work:out:another_work"
-    assert held_back(rows[5]) == f"year_kind:{fields.UNANSWERED}"
+    assert held_back(rows[6]) == f"year_kind:{fields.UNANSWERED}"
     assert held_back(rows[1]) is None
     # The same harvest with 2018 read as a scenario year: it is taken.
     _text, years = graph_of(harvest(SCENARIO_YEAR))

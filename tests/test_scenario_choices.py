@@ -88,8 +88,10 @@ def graph_rules(tmp_path, monkeypatch):
 # -- 1. the name and the short name of a scenario -----------------------------
 
 def named(value, means="Reference", **more) -> dict:
+    """A name read as this publication's own."""
     return {"parameter": "scenario_label", "value": value, "quote": value,
-            "value_means": [means], **more}
+            "value_means": [means], "work": kg.THIS_PUBLICATION,
+            "work_state": "read", **more}
 
 
 def test_a_scenario_of_several_forms_is_asked_its_name_and_short_name_once():

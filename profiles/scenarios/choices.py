@@ -82,14 +82,20 @@ def _distinct(rows: list, key: str = "value") -> list:
     return list(seen.items())
 
 
-def _by_scenario(rows: list) -> dict:
+def _by_scenario(rows: list, report=None, spec=None) -> dict:
     """{scenario: [rows]} of *rows*, each row under every scenario it
     belongs to as the graph names them (`kg.scenarios_of`); a row of no
-    scenario under none."""
+    scenario under none. The scenarios of this publication are those of
+    the rows of *report* (`kg.own_scenarios`), so that no question is asked
+    about a scenario the graph writes none of."""
     from profiles.scenarios import kg
+    own = kg.own_scenarios(
+        report.tuples, spec,
+        bool(kg.names_settings().get("name_in_quote", True))) \
+        if report is not None else None
     out: dict = {}
     for row in rows:
-        for name in kg.scenarios_of(row):
+        for name in kg.scenarios_of(row, own):
             out.setdefault(name, []).append(row)
     return out
 
@@ -110,7 +116,7 @@ def name_forms(report, spec, fields=None) -> list:
     first read in."""
     out = []
     for scenario, rows in _by_scenario(
-            _rows_of(report, fields or (LABEL,))).items():
+            _rows_of(report, fields or (LABEL,)), report, spec).items():
         forms = _distinct(rows)
         if len(forms) < 2:
             continue
@@ -151,7 +157,7 @@ def description(report, spec, fields=None) -> list:
     the step reads, `ABSTRACT` where it names none."""
     out = []
     for scenario, rows in _by_scenario(
-            _rows_of(report, fields or (ABSTRACT,))).items():
+            _rows_of(report, fields or (ABSTRACT,)), report, spec).items():
         sentences = _distinct(rows)
         if len(sentences) < 2:
             continue

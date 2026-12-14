@@ -210,6 +210,9 @@ def test_a_step_reads_the_fields_its_setting_names(monkeypatch):
 def named(field, value, means="Reference") -> dict:
     row = {"parameter": field, "value": value, "quote": value,
            "value_means": [means]}
+    if field == "scenario_label":
+        # a name read as this publication's own
+        row.update(work="work:this_publication", work_state="read")
     if field != "scenario_label":
         # a value of another field belongs to a scenario by its coordinate
         row.update(scenario=means, scenario_quote=means,

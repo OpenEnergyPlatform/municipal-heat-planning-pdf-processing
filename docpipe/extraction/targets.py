@@ -864,8 +864,8 @@ TARGETS: dict = _Registry({target.name: target for target in (
            forms=("entry",)),
     Target("name", "an entry of the document's list of names",
            "The entry of the document's list of names a name means, a new "
-           "entry where it is not on the list yet, none for 0; once per "
-           "name and work.", nested=True,
+           "entry where it is not on the list yet, none where the words "
+           "name none; once per name and work.", nested=True,
            gives=("words", "find", "work", "holds", "options"),
            forms=("name",)),
 )})

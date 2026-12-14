@@ -144,11 +144,13 @@ RULES = (
          title="Show earlier wordings with the list"),
     rule("name_may_be_none", "spec", "Lists and wording", "switch",
          "On: the question that asks which entry of the document's list a "
-         "name means may answer 0, none, and the name then has no entry. "
-         "Off: 0 counts as an answer outside the list, so the question is "
-         "asked again with its reason.",
+         "name means shows an entry for words that name nothing of the "
+         "list's kind, and a name that takes it has no entry. Off: a name "
+         "its field read is an entry of the list or a new one. The words of "
+         "a value's dimension always have that entry where they may become "
+         "no new one.",
          decided="2026-11-09", steps=LISTED + ("works",),
-         where="addressed.py (_name_picks)",
+         where="addressed.py (fixed_entries)",
          title="A name may mean no entry"),
     rule("work_without_line", "spec", "Lists and wording", "switch",
          "Off: a value takes the work of the line it stands in only where "

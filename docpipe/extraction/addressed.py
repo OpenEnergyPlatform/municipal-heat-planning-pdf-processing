@@ -39,7 +39,8 @@ The steps of a document (`Reader`):
    to it, the title page and the plan's settings; the answer an address and
    words, or 0. An entry of a list is asked once per wording (`list`), a
    name of the document's list of scenarios or works once per name
-   (`names`), 0 where the words name no such thing. A 0 is asked again
+   (`names`), an entry of its own where the words name no such thing. A
+   dimension no shown line says (0) is asked again
    with the pieces before and after the value's, then with the pieces a
    search finds best for a sentence of how the plan would print the answer
    (HyDE, `phrase`): the run's budget of them by kind, five a request, the
@@ -125,8 +126,15 @@ WORDS_NOT_IN_LINE = "words_not_in_line"
 # again. The title page, the headings up to a place and the entries of a list
 # are shown whole.
 
-# A name not on the document's list yet.
+# The two fixed entries a names request shows beside the names, each under
+# its number with what it means (owner decision 2026-12-14): a name not on
+# the document's list yet, and words that name nothing of the list's kind.
+# The answer of a names request is always the number of an entry. Until then
+# it answered "new" or 0, and 0 was read as "no entry fits": of the names of
+# six publications read with an empty list 36 of 37 were answered "new",
+# with a list that held other names 62 of 96 were answered 0.
 NEW = "new"
+NONE = "none"
 
 
 @dataclass
@@ -548,12 +556,13 @@ def work_format() -> dict:
 
 def work_choice_format() -> dict:
     """The work of one value, asked as an entry of the document's list of
-    works: its number, 0 for none, and the line that shows it."""
+    works: its number, 0 for none, and the line that shows it. No words:
+    the line is what shows the work (owner decision 2026-12-14; asked for
+    words, 278 of 427 answers of six publications gave the value's own)."""
     return _format("work_choice_reply", {
         "type": "object",
         "properties": {"entry": {"type": "integer"},
-                       address_key(): {"type": ["string", "integer"]},
-                       "words": {"type": "string"}},
+                       address_key(): {"type": ["string", "integer"]}},
         "required": ["entry"], "additionalProperties": False})
 
 
@@ -583,14 +592,10 @@ def coord_format(several: bool, more: bool = False,
         "required": required, "additionalProperties": False})
 
 
-def entry_format(several: bool = False, new: bool = False,
-                 more: bool = False) -> dict:
-    """The number of a list's entry, 0 for none; a list of them where
-    several may be meant; "new" for a name not on the document's list.
-    With *more* the pieces it asks to see besides (`fetches`)."""
+def entry_format(several: bool = False, more: bool = False) -> dict:
+    """The number of a list's entry; a list of them where several may be
+    meant. With *more* the pieces it asks to see besides (`fetches`)."""
     one: dict = {"type": "integer"}
-    if new:
-        one = {"anyOf": [{"type": "integer"}, {"enum": [NEW]}]}
     entry = {"type": "array", "items": one} if several else one
     return _format("entry_reply", {
         "type": "object", "properties": with_more({"entry": entry}, more),
@@ -779,11 +784,39 @@ def second_ways(ways: list) -> dict:
     return {"second_way": ",".join(ways)} if ways else {}
 
 
-def said_none(reply) -> bool:
-    """Does the answer of a names request name 0, none of its list?"""
-    given = reply.get("entry") if isinstance(reply, dict) else None
-    return any(not isinstance(pick, bool) and str(pick).strip() == "0"
-               for pick in (given if isinstance(given, list) else [given]))
+def fixed_entries(new: bool = True) -> list:
+    """[(which, label, what it means)] of the fixed entries a names request
+    shows after the names (`NEW`, `NONE`), in the profile's words. Where
+    the words may become a new entry (*new*): the entry of a name not on
+    the list yet, and with it, where the rule `name_may_be_none` is on, the
+    entry of words that name nothing of the list's kind. Where they may
+    not: the entry of words that name none of the list's entries, always,
+    since such words have no other entry to take."""
+    out = []
+    if new:
+        out.append((NEW, say("name_new"), say("name_new_means")))
+    if new and rules.get("name_may_be_none"):
+        out.append((NONE, say("name_none"), say("name_none_means")))
+    if not new:
+        out.append((NONE, say("name_none_closed"),
+                    say("name_none_means_closed")))
+    return out
+
+
+def fixed_numbers(listed) -> dict:
+    """{`NEW`, `NONE`: number} of the fixed entries in the list a names
+    request showed (*listed*, its lines), by their labels: what a stand-in
+    for the model answers a names request by."""
+    labels = {say("name_new"): NEW, say("name_none"): NONE,
+              say("name_none_closed"): NONE}
+    out: dict = {}
+    for line in listed or ():
+        number, _, rest = str(line).partition(" ")
+        for label, which in labels.items():
+            if number.isdigit() and (rest == label
+                                     or rest.startswith(f"{label} (")):
+                out[which] = int(number)
+    return out
 
 
 # A find's entry that is no number of its request's list (`not_an_option`,
@@ -961,12 +994,14 @@ def found_note(index: int, entry, got: Optional["Found"]) -> dict:
     return out
 
 
-def resolve(shown: Shown, entry, passages: dict) -> Found:
+def resolve(shown: Shown, entry, passages: dict,
+            whole: bool = False) -> Found:
     """The lines an answer's address names in what *shown* showed, its
     words checked against them: `NOT_AN_ADDRESS` where it names no shown
     line or cell, `WORDS_NOT_IN_LINE` where its words do not stand in what
     it names. Words left empty are the cell's, or the lines' of a stretch;
-    a single line without a cell needs words. An answer that names its line
+    a single line without a cell needs words, unless the answer's form asks
+    none (*whole*: the line is the answer's words). An answer that names its line
     by its words (rule `answer_with`) whose words stand in no shown line is
     looked for in every passage of *passages*, the document's, where the
     rule `check_quote_shown` is off (owner decision 2026-11-12); an address
@@ -1007,7 +1042,7 @@ def resolve(shown: Shown, entry, passages: dict) -> Found:
     if not words:
         if cell is not None:
             found.words = line.cells[cell - 1]
-        elif address.last is not None:
+        elif address.last is not None or whole:
             found.words = text
         else:
             found.why = WORDS_NOT_IN_LINE
@@ -2711,20 +2746,32 @@ class Reader:
                 got: Optional[Found], counts: Counts, work: int = 0,
                 besides: tuple = (), group: bool = False,
                 uri: str = "", work_read: Optional[dict] = None,
-                node: Optional[dict] = None):
+                node: Optional[dict] = None, new: bool = True):
         """The entries of the document's list of *kind* a name means
         (`names`): [(label, number)], a new entry where the name is not on
         the list yet, ("out", label) for an entry *besides* the names
         ((label, means)); with *group* the words may name several entries;
-        [] where they name no such thing (0, owner decision 2026-11-09);
+        [] where they name no such thing (owner decision 2026-11-09);
         None where no answer came. Each name is asked once per document and
         work. A new entry keeps *work_read*, how the value it is read for
-        read its work."""
+        read its work.
+
+        The request shows the list with two fixed entries after the names,
+        each under its number with what it means (`NEW`, `NONE`, owner
+        decision 2026-12-14), and the answer is the number of an entry.
+        Without *new* the words become no new entry: the list shows no
+        entry for one, and its entry for none says that the words name none
+        of its entries. That entry is always shown then, and beside the
+        entry of a new name where the rule `name_may_be_none` is on."""
         from . import forms
         from .general import nested
         names = plan.names[kind]
         works = plan.names.get("work") if kind != "work" else None
-        key = (kind, flat(words).casefold(), work, group)
+        key = (kind, flat(words).casefold(), work, group, new)
+        # What the same words were answered where they could become a new
+        # entry holds where they cannot: an entry, or none. Both wait for
+        # one another, so that the second sees what the first was answered.
+        open_key = key[:-1] + (True,)
 
         def asked(again: bool = False):
             """(picks, offset, numbers, how many entries the list showed)
@@ -2740,6 +2787,11 @@ class Reader:
                     works, bool(rules.get("names_list_lines"))):
                 numbers[offset + len(numbers) + 1] = number
                 listed.append(f"{offset + len(numbers)} {text}")
+            special = {}
+            for which, label, means in fixed_entries(new):
+                special[which] = len(listed) + 1
+                listed.append(f"{len(listed) + 1} {label} (means: {means})"
+                              if meant else f"{len(listed) + 1} {label}")
             ask = nested(self, "name", plan, {
                 "words": words, "find": got,
                 "work": works.entries[work - 1].label
@@ -2753,7 +2805,12 @@ class Reader:
                                       more=ask.fetch)
             noted = {"kind": kind, "names": len(listed),
                      **({"parameter": uri} if uri else {}),
-                     **({"repeat": 1} if again else {})}
+                     **({"repeat": 1} if again else {}),
+                     # The second way of the rule `name_may_be_none`: the
+                     # list without its entry of words that name none.
+                     **(second_ways(["name_may_be_none"])
+                        if new and not rules.get("name_may_be_none")
+                        else {})}
             reply = ask.ask(req, shape, example, counts, **noted)
             # The place that says what the name means, where the reply asks
             # to see it (owner decision 2026-11-12).
@@ -2763,11 +2820,9 @@ class Reader:
                     counts, noted, self.anchor_of(plan, got))
             if not isinstance(reply, dict):
                 return None
-            picks = self._name_picks(reply, len(listed))
+            picks = self._name_picks(reply, len(listed), special)
             if picks is None:
                 counts.fail("name_not_listed")
-                if said_none(reply) and not rules.get("name_may_be_none"):
-                    noted = {**noted, **second_ways(["name_may_be_none"])}
             for _ in range(self.follow_ups()):
                 if picks is not None:
                     break
@@ -2777,15 +2832,16 @@ class Reader:
                                    counts, **noted)
                 if not isinstance(reply, dict):
                     break
-                picks = self._name_picks(reply, len(listed))
+                picks = self._name_picks(reply, len(listed), special)
             if picks is None:
                 return None
             return picks, offset, numbers, len(numbers)
 
-        with plan.key_lock(("names",) + key):
+        with plan.key_lock(("names",) + open_key):
             with names.lock:
-                if key in names.asked:
-                    return list(names.asked[key])
+                for known in (key, open_key):
+                    if known in names.asked:
+                        return list(names.asked[known])
             first = asked()
             if not isinstance(first, tuple):
                 return first
@@ -2894,30 +2950,35 @@ class Reader:
         return [chunk] if chunk is not None else []
 
     @staticmethod
-    def _name_picks(reply, size: int) -> Optional[list]:
+    def _name_picks(reply, size: int,
+                    special: Optional[dict] = None) -> Optional[list]:
+        """The entries the answer of a names request names: their numbers
+        in the list of *size* entries it showed, `NEW` for the entry of a
+        name not on the list yet, nothing for the entry of words that name
+        nothing of the list's kind (*special*: {`NEW`, `NONE`: number}); so
+        [] where the answer names that entry alone, or no entry in a list
+        of several. None where it names no entry of the list: no number, or
+        one outside it, 0 among them."""
         if not isinstance(reply, dict):
             return []
+        special = special or {}
         given = reply.get("entry")
         picks = given if isinstance(given, list) else [given]
         out: list = []
         for pick in picks:
-            if isinstance(pick, str) and pick.strip().lower() == NEW:
-                if NEW not in out:
-                    out.append(NEW)
-                continue
             if isinstance(pick, bool):
                 return None
             try:
                 pick = int(str(pick).strip())
             except (TypeError, ValueError):
                 return None
-            if pick < 0 or pick > size:
+            if pick < 1 or pick > size:
                 return None
-            if not pick and not rules.get("name_may_be_none"):
-                # 0 is an answer outside the list where the rule
-                # `name_may_be_none` is off.
-                return None
-            if pick and pick not in out:
+            if pick == special.get(NONE):
+                continue
+            if pick == special.get(NEW):
+                pick = NEW
+            if pick not in out:
                 out.append(pick)
         return out
 
@@ -3150,15 +3211,20 @@ class Reader:
         if merged and merged in plan.names:
             besides = tuple((o.label, o.definition) for o in slot.options)
             group = group_taken(parameter)
+            # The words of a value's dimension name an entry the list
+            # holds or none: new entries come from the field that reads the
+            # names (rule `names_new_from_coordinates`, owner decision
+            # 2026-12-14).
             picked = self.name_of(plan, merged, words, got, counts,
                                   work=self.work_of(plan, row),
                                   besides=besides, group=group,
-                                  uri=parameter.uri)
+                                  uri=parameter.uri, new=bool(rules.get(
+                                      "names_new_from_coordinates")))
             if picked is None:
                 return [({"value": words, **base}, None)]
             if not picked:
-                # The words name no such thing (0): read as they stand,
-                # meaning no entry (owner decision 2026-11-09).
+                # The words name no entry: read as they stand, meaning no
+                # entry (owner decision 2026-11-09).
                 return [({"value": words, **base}, [])]
             outs = [label for kind, label in picked if kind == "out"]
             names = [label for label, _n in picked if label != "out"]
@@ -3496,7 +3562,9 @@ class Reader:
         if pick == 0 or not has_address(reply):
             row.claim[f"{slot.name}_state"] = SAID_UNSTATED
             return []
-        got = resolve(shown, reply, plan.passages)
+        # The answer names the line that shows the work, and no words: the
+        # line is its wording (owner decision 2026-12-14).
+        got = resolve(shown, reply, plan.passages, whole=True)
         if got.why is not None:
             return [{"at": reply.get("at"), "words": reply.get("words"),
                      "why": told(got.why, reply)}]

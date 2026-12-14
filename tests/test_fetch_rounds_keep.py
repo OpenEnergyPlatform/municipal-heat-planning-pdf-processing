@@ -20,7 +20,7 @@ from docpipe import rules
 from docpipe.extraction import addressed
 from docpipe.extraction.addressed import Found, Names
 
-from test_addressed import SCENARIOS, plan_of, reader_of
+from test_addressed import SCENARIOS, named_new, plan_of, reader_of
 from test_fetching_places import (EXPLAINED, FILLERS, NAMED, Shaped,
                                  address_of)
 
@@ -34,10 +34,10 @@ def run(**over):
     def names(payload, noted):
         passages = texts(payload)
         if "stands for" not in passages:
-            return {"entry": "new",
+            return {**named_new(payload),
                     "more": [{"get": "search", "pattern": "stands for"}]}
         if "Abschnitt 5" not in passages:
-            return {"entry": "new",
+            return {**named_new(payload),
                     "more": [{"get": "search", "pattern": "Abschnitt 5"}]}
         return {"entry": 1}
     model = Shaped(names=names)
@@ -77,7 +77,7 @@ def test_nothing_is_fetched_twice_in_either_mode():
     # by construction: the model asks for the same place again in round two;
     # nothing is fetched (seen), so the loop stops with two requests.
     def names(payload, noted):
-        return {"entry": "new",
+        return {**named_new(payload),
                 "more": [{"get": "search", "pattern": "stands for"}]}
     for keep in ("all", "last"):
         model = Shaped(names=names)

@@ -167,7 +167,7 @@ of a list of options, the lowest number, the shortest string.
 With *find* the smallest answer that finds something (owner decision
 2026-12-05, on a rehearsal, whose graph was empty because
 every name was answered "no entry" and whose node check took no answer):
-a yes is true, a choice takes a named option ("new") before a bare
+a yes is true, a choice takes a named option before a bare
 number, and a list of objects keyed by a closed list (the verdicts of a
 node check, one per field) names each entry of that list once.
 

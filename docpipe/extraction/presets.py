@@ -420,8 +420,10 @@ PRESETS = _Registry({preset.name: preset for preset in (
         "name", "Choose the entry of a name",
         "A name the document gives a thing, such as a scenario or a work, is "
         "looked up in the document's list of such names: the entry it is, a "
-        "new entry where it is not on the list yet, or 0 where the words name "
-        "no such thing. Each name is asked once per document and work. It "
+        "new entry where it is not on the list yet, or none where the words "
+        "name no such thing; the list shows an entry for each of the two, "
+        "and the answer is always a number. Each name is asked once per "
+        "document and work. It "
         "stands after the question whose answers name such things; one asked "
         "where no such step stands is asked as the first of them in the flow "
         "says. The request says what the list holds, by the field whose "

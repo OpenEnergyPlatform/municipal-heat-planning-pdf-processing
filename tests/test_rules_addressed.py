@@ -218,16 +218,21 @@ def test_a_long_list_shown_whole_is_never_shown_by_its_groups():
 
 def test_the_names_request_shows_what_a_fixed_entry_means_as_the_rule_says():
     def listed(**values):
-        model = Model(names=lambda p, n: {"entry": 0})
+        model = Model()
         plan = plan_of(TEXT)
         plan.names["scenario"] = Names("scenario")
         with at("names", values):
             reader_of(model).name_of(plan, "scenario", "Zentral", None,
                                      Counts(), besides=(("Fest", "bleibt"),))
         return [p["list"] for p, _ in model.of("names")]
-    assert listed() == [["1 Fest (means: bleibt)"]]
-    assert listed(names_meanings=True) == [["1 Fest (means: bleibt)"]]
-    assert listed(names_meanings=False) == [["1 Fest"]]
+    say = addressed.say
+    meant = [["1 Fest (means: bleibt)",
+              f"2 {say('name_new')} (means: {say('name_new_means')})",
+              f"3 {say('name_none')} (means: {say('name_none_means')})"]]
+    assert listed() == meant
+    assert listed(names_meanings=True) == meant
+    assert listed(names_meanings=False) == [[
+        "1 Fest", f"2 {say('name_new')}", f"3 {say('name_none')}"]]
 
 
 # -- what a number is ---------------------------------------------------------

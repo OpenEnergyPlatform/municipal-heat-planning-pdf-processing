@@ -780,20 +780,29 @@ names first, each with what it means. Where the rule `names_list_lines` is on (t
 default; owner decision 2026-11-25) an entry of the document's list stands with the
 line it was first read in, `1 REF (line: The reference scenario (REF) assumes current
 policies.)`, so that two printed forms of one name are seen to be one; an entry read
-without a line stands bare (`Names.shown`). The reply is the number of the entry, or
-`"new"` where the list holds none for it, which makes a new entry of that name and
-work (`{"entry": n}`; a list of numbers where the field takes a group, see Words
-for a group), or `0`: the words name no such thing (a source note, a year, a number,
-a sentence). Then no entry is made, the value stays read with an empty note
+without a line stands bare (`Names.shown`). After the names stand two fixed
+entries, each under its number with what it means (`fixed_entries`, owner decision
+2026-12-14): one for a name not on the list yet (`NEW`, the phrases `name_new` and
+`name_new_means`), one for words that name nothing of the list's kind (`NONE`,
+`name_none`), the second where the rule `name_may_be_none` is on. The reply is
+always the number of an entry (`{"entry": n}`; a list of numbers where the field
+takes a group, see Words for a group): the number of the first makes a new entry
+of that name and work; with the number of the second (a source note, a year, a
+number, a sentence) no entry is made, the value stays read with an empty note
 (`value_means: []`, `scenario_means: []`) and the graph makes no scenario of it
 (`profiles/scenarios/kg.py` `scenario_names`; owner decision 2026-11-09); a name
-never asked keeps its own scenario. A new name whose work stayed open becomes an
+never asked keeps its own scenario. The words a value gives for a dimension that
+goes by the list (`answers`) become no new entry where the rule
+`names_new_from_coordinates` is off, the default: their list shows no entry for a
+new name, and its entry for none, always shown there, says that the words name
+none of the entries. What the same words were answered as a name holds for them. A new name whose work stayed open becomes an
 entry of no work (work 0), not of this publication. A name is an entry where both name the same thing, a short and a long
 form of one scenario, the same work cited twice; the same name in another work is
 another entry, and two equal names of two works are two entries (nothing is merged
 by its spelling); words such as "this report" or "we" name this publication. A name
-is asked once per document, work, wording and kind (`Names.asked`). A number that
-is none of the list is asked again (`name_not_listed`). A name the reply calls new is
+is asked once per document, work, wording and kind (`Names.asked`). An answer that
+is no number of the list, 0 and the word "new" among them, is asked again
+(`name_not_listed`). A name the reply calls new is
 asked once more, against the list as it is then, where the list has grown since the
 request was built (two names asked at the same moment); the rule
 `names_new_asked_again` (default on) switches that, the second request carries
@@ -1051,8 +1060,10 @@ value's line gives that work, read and quoted with the find's line, window
 `["piece", 1]`; a find in a heading, or in a table's title or head or a figure's
 caption, covers the whole piece. Else the `own` line gives this publication. Else
 the value asks its own work as a choice from the document's list of works, a
-`coord` request (preset `work_coordinate`) with `list` whose reply is `{"entry", "at", "words"}`
-(`addressed.work_choice_format`); `0`, or an entry without a line, leaves it
+`coord` request (preset `work_coordinate`) with `list` whose reply is `{"entry", "at"}`
+(`addressed.work_choice_format`): the line the address names is the quote and the
+wording of the work (`resolve` with `whole`, owner decision 2026-12-14); `0`, or
+an entry without a line, leaves it
 `unstated`, and a work is never searched. A scenario name that is an existing
 entry of the scenario list takes the work its entry was read with when its own
 work stayed open (window `["entry", 1]`). Only the 13 publication and study fields

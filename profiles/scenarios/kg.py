@@ -28,7 +28,8 @@ from types import SimpleNamespace
 from typing import Optional
 
 from docpipe import graphfile, shared
-from docpipe.extraction.addressed import SEVERAL
+from docpipe.extraction import fields as field_kit
+from docpipe.extraction.addressed import SEVERAL, THIS_PUBLICATION
 from docpipe.extraction.bricks import in_graph
 from docpipe.extraction.graphkit import NOT_IN_GRAPH
 from docpipe.extraction.readings import in_order
@@ -193,7 +194,70 @@ def _quoted(name, quote) -> bool:
     return _squeeze(name) in _squeeze(quote)
 
 
-def scenario_names(row: dict, name_in_quote: bool = True) -> list:
+# The field whose values are the names of a publication's scenarios.
+NAME_FIELD = "scenario_label"
+
+
+def _key(name) -> str:
+    """A name as the graph folds it into the key of its node
+    (`graph.Document.fold`): two names of one node compare equal by it."""
+    from docpipe.extraction import graphkit
+    drawn = graphfile.get_map("scenarios")
+    return graphkit.normalise(str(name or ""), drawn.get("legal_forms") or "")
+
+
+def _this_publication(spec) -> set:
+    """How a row says that its value is this publication's: the key of
+    that entry of the work of a name, and its label in *spec* (a row holds
+    the label while its document is read, the key once it is written)."""
+    out = {THIS_PUBLICATION}
+    parameter = getattr(spec, "by_uri", {}).get(NAME_FIELD) \
+        if spec is not None else None
+    for slot in field_kit.axis_slots(parameter) if parameter is not None \
+            else ():
+        out |= {option.label for option in slot.options
+                if option.uri == THIS_PUBLICATION}
+    return out
+
+
+def own_scenarios(rows, spec=None, name_in_quote: bool = True) -> set:
+    """The scenarios of this publication among *rows*, each by its name
+    (`_key`): what a row of the field of names names (`scenario_names`)
+    whose work was read, or settled by rule, as this publication.
+
+    Owner decision 2026-12-14, on the scenario harvest m9: the
+    publication's list of scenarios holds the scenarios of the works it
+    compares too, each under its work, and the graph made a scenario of
+    every entry. Of its 2,185 scenarios 70 went by
+    names the run itself had read as another work's alone, such as "Modern
+    Jazz" of the World Energy Scenarios 2016 in a chapter that presents
+    "Symphony 1.5C". The graph keeps this publication (owner decision
+    2026-11-08)."""
+    mine = _this_publication(spec)
+    out: set = set()
+    for row in rows or ():
+        if row.get("parameter") != NAME_FIELD \
+                or row.get("work") not in mine \
+                or row.get("work_state") not in (field_kit.READ,
+                                                 field_kit.DERIVED):
+            continue
+        out |= {_key(name) for name in scenario_names(row, name_in_quote)}
+    return out
+
+
+def own_in(doc, name_in_quote: bool = True) -> set:
+    """`own_scenarios` of the document the graph writes (*doc*, a
+    `graph.Document`), worked out once for it."""
+    held = getattr(doc, "_own_scenarios", None)
+    if held is None or held[0] != name_in_quote:
+        held = (name_in_quote, own_scenarios(
+            doc.by_field.get(NAME_FIELD) or (), doc.spec, name_in_quote))
+        doc._own_scenarios = held
+    return held[1]
+
+
+def scenario_names(row: dict, name_in_quote: bool = True,
+                   own: Optional[set] = None) -> list:
     """The names of the scenarios a row belongs to.
 
     A scenario_label row names one by its value, any other row by its
@@ -203,9 +267,18 @@ def scenario_names(row: dict, name_in_quote: bool = True) -> list:
     name means the entry it is, the words of a group of scenarios each
     member, and words found to name no scenario (an empty list) none (owner
     decision 2026-11-09). With *name_in_quote* a name the publication's
-    passage does not print names nothing.
+    passage does not print names nothing. With *own* (`own_scenarios`) only
+    the scenarios of this publication are named: an entry no name read as
+    this publication's own names is no scenario of it.
     """
-    if row.get("parameter") == "scenario_label":
+    names = _scenario_names(row, name_in_quote)
+    if own is None:
+        return names
+    return [name for name in names if _key(name) in own]
+
+
+def _scenario_names(row: dict, name_in_quote: bool) -> list:
+    if row.get("parameter") == NAME_FIELD:
         name, quote, means = (row.get("value"), row.get("quote"),
                               row.get("value_means"))
     else:
@@ -225,15 +298,26 @@ def scenario_names(row: dict, name_in_quote: bool = True) -> list:
     return [name.strip()]
 
 
-def scenarios_of(row: dict) -> list:
-    """The scenarios a row belongs to, as the drawing's box of scenarios
-    names them now (`scenario_names` with the setting of its block): what
-    the questions asked once a publication is read go by
-    (`choices.py`), so that they speak of the nodes the graph writes."""
+def names_settings() -> dict:
+    """The settings of the block that names the scenarios in the drawing's
+    box of scenarios, as they are now."""
     box = next((box for box in drawing()["boxes"]
                 if box["id"] == "scenario"), {})
-    settings = (box.get("names") or {}).get("settings") or {}
-    return scenario_names(row, bool(settings.get("name_in_quote", True)))
+    return (box.get("names") or {}).get("settings") or {}
+
+
+def scenarios_of(row: dict, own: Optional[set] = None) -> list:
+    """The scenarios a row belongs to, as the drawing's box of scenarios
+    names them now (`scenario_names` with the settings of its block): what
+    the questions asked once a publication is read go by
+    (`choices.py`), so that they speak of the nodes the graph writes.
+    *own* are the scenarios of this publication among the document's rows
+    (`own_scenarios`), which the block keeps to where its setting
+    `own_work_only` is on; None keeps to none."""
+    settings = names_settings()
+    return scenario_names(
+        row, bool(settings.get("name_in_quote", True)),
+        own if settings.get("own_work_only", True) else None)
 
 
 # -- the bundle's name and acronym ---------------------------------------------
@@ -556,9 +640,12 @@ _NAMES = '''def run(call):
     """The scenarios a row belongs to: a scenario's name by its value, any
     other row by its scenario dimension, in the words the publication
     prints; the words of several scenarios name each of them, an out: entry
-    none."""
-    return kg.scenario_names(call.row,
-                             bool(call.settings.get("name_in_quote", True)))
+    none. With own_work_only a scenario only where a name read as this
+    publication's own names it, not one of a work it compares."""
+    quoted = bool(call.settings.get("name_in_quote", True))
+    own = kg.own_in(call.doc, quoted) \\
+        if call.settings.get("own_work_only", True) else None
+    return kg.scenario_names(call.row, quoted, own)
 '''
 
 _LONG_NAME = '''def run(call):
@@ -673,8 +760,10 @@ _DOI_LINK = '''def run(call):
 PRESETS = (
     {"name": "scenario_names", "kind": "nodes",
      "does": "Names the scenarios a row belongs to, in the words the "
-             "publication prints.",
-     "block": {"python": _NAMES, "settings": {"name_in_quote": True}}},
+             "publication prints; with own_work_only only the scenarios a "
+             "name read as this publication's own names.",
+     "block": {"python": _NAMES, "settings": {"name_in_quote": True,
+                                              "own_work_only": True}}},
     {"name": "long_name", "kind": "object",
      "does": "Writes the name the publication prints for the scenario in "
              "full where it prints several forms of it, else the name its "

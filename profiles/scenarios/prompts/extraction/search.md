@@ -7,7 +7,7 @@ Answer the question under "question" for the value under "value" with a line und
 * "value" gives the value's words and its address under "passage", its own place, which does not say the answer. "passages" are further pieces of the publication, each under its letter, with its kind, page and title.
 * Each line starts with its address and the letter of its block. A line that "|" divides has cells, counted from 1, wherever it stands: A19.2 is the second cell of line A19.
 * A line counts only where it speaks about THIS value: about the same statement, about the table or figure the value stands in, or about the section or scenario its place speaks about. A line about another table, another year, another statement or the publication in general does not count, even where it names what is asked.
-* "words" are the words of that line that say the answer, character for character. Where the form below shows a list "found", name each answer in it on its own.
+* "words" are the words of that line that are the answer, and no more of the line: asked for the scenario, its name alone. From the line "In the High Demand scenario, emissions peak in 2030" the scenario is "High Demand". Add no word and change no letter. Where the form below shows a list "found", name each answer in it on its own.
 
 Answer with exactly one JSON object on one line, with no text or code block before or after it. No Backticks! In this form:
 {{example}}

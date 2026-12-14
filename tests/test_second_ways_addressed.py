@@ -19,8 +19,10 @@ Promises, one sentence each:
 6. `entry_once_per_wording` off: a wording is asked for every place it
    stands in, on: once; `list_shows_earlier` on: the list question shows the
    wordings settled before, off: it does not.
-7. `name_may_be_none` off: the answer 0 of a name is an answer outside the
-   list and is asked again; on: it is no entry.
+7. `name_may_be_none` off: the list of a name shows no entry for words that
+   name none AND the request is noted; on: it shows one, and the answer that
+   takes it is no entry. Either way 0 is no number of the list and is asked
+   again.
 8. `work_without_line` on: a value takes the work its piece names, or this
    publication, with its own line as quote; off: it asks.
 9. `unit_searched` on: an open unit is searched; off: it is asked at its
@@ -39,7 +41,8 @@ from docpipe.extraction.engine import SearchSupply
 from docpipe.extraction.pipeline import Row, Source, merge_field
 
 from test_addressed import (ENERGY, SCENARIOS, SLOTS, SPEC, TABLE, TEXT, Model,
-                            entry_of, in_order, plan_of, reader_of, searching)
+                            entry_of, in_order, named_new, none_entry,
+                            plan_of, reader_of, searching)
 from test_addressed import in_order as _order  # noqa: F401
 from test_ruleset_flowing import scope_of
 from test_addressed import read_works
@@ -302,9 +305,9 @@ def test_a_list_question_shows_the_wordings_settled_before_if_asked():
 
 # -- 7. a name that names nothing --
 
-def test_the_answer_0_of_a_name_is_no_entry_unless_the_rule_says_outside():
-    def named(**way):
-        model = Model(names=lambda p, n: {"entry": 0})
+def test_a_name_has_an_entry_for_none_unless_the_rule_takes_it_away():
+    def named(reply, **way):
+        model = Model(names=reply)
         text = Source("section", 4, "Source: JRC.",
                       {"document_id": 7, "page": 2})
         reader = reader_of(model, spec=SCENARIOS, works=SCENARIOS.works)
@@ -314,13 +317,24 @@ def test_the_answer_0_of_a_name_is_no_entry_unless_the_rule_says_outside():
             got = reader.name_of(plan, "scenario", "Source: JRC.", None,
                                  Counts())
         return got, model
-    got, model = named()
+    # on, the standard: the list shows the entry, and taking it is no entry
+    got, model = named(lambda p, n: {"entry": none_entry(p)})
     assert got == [] and not model.of("follow")
-    got, model = named(name_may_be_none=False)
-    assert got is None
-    ((payload, noted),) = model.of("follow")
-    assert payload["what"] == [say("name_not_listed", given=0)]
+    ((payload, noted),) = model.of("names")
+    assert addressed.NONE in addressed.fixed_numbers(payload["list"])
+    assert "second_way" not in noted
+    # off: the list shows no such entry, and the request says which way
+    got, model = named(named_new, name_may_be_none=False)
+    ((payload, noted),) = model.of("names")
+    assert addressed.NONE not in addressed.fixed_numbers(payload["list"])
     assert noted["second_way"] == "name_may_be_none"
+    assert [label for label, _number in got] == ["Source: JRC."]
+    # either way 0 is no number of the list: asked again with its reason
+    for way in ({}, {"name_may_be_none": False}):
+        got, model = named(lambda p, n: {"entry": 0}, **way)
+        assert got is None
+        payload, _noted = model.of("follow")[0]
+        assert payload["what"] == [say("name_not_listed", given=0)]
 
 
 # -- 8. a work without a line --
