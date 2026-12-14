@@ -1051,8 +1051,9 @@ which shown lines name another work whose results the lines of the piece state
 (`found`: a cell, a line or a stretch and the work's name) and which line shows
 that the rest of the piece is this publication's own (`own`: an address, or `0`).
 Each name is asked against the document's list of works, whose first entry is the
-publication itself (`Reader.name_of`), and the details of each new work (title,
-organisation, year, short name: `works.fields`) are asked side by side, one
+publication itself (`Reader.name_of`), and the details of each new work that the
+spec lists (`works.fields`, such as its title, organisation and year; the
+scenarios profile lists none since 2026-12-14, owner decision) are asked side by side, one
 `work_detail` step per detail (request `coord`, target `work_detail`), the question the profile wrote, the answer an address
 and words. Those values are values of that work: their `work` coordinate is the
 entry "another work" with the work's name under `work_means`. The harvest keeps

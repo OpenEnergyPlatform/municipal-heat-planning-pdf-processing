@@ -435,16 +435,20 @@ Owner decision 2026-12-14: in six publications of m9 the works named were, besid
 real references, scenario names ("Symphony 1.5C" in 19 pieces of the publication
 that presents it), countries and words such as "several studies", and a value on
 such a line belongs to another work, so that the graph, which writes a scenario
-only where a name of this publication's own names it, lost it. Each name is asked against the list of works with the `names` request; each
-new work is then asked at its own line for its title, its organisation, its year
-and its short name (`works.fields` of the spec; the request shows the field as
-this publication has it, and its prompt says the detail is asked of the work:
-in m9 51 of 112 title questions answered 0 although the work's own entry in the
-list of references printed its title), side by side, one `coord` request each
-(owner decisions 2026-11-08, h, and 2026-11-09). Those values are values of that
-work, with `work` "another work" and the work's name under `work_means`; the
-harvest keeps them, the graph does not (the document's condition
-`kept_coordinates`, since the `work` coordinate keeps this publication only). A value's own work: a find whose lines
+only where a name of this publication's own names it, lost it. Each name is asked against the list of works with the `names` request.
+A new work can then be asked at its own line for what the spec lists under
+`works.fields`, a question per field, side by side, one `coord` request each
+(owner decisions 2026-11-08, h, and 2026-11-09); the request shows the field as
+this publication has it, and its prompt says the detail is asked of the work.
+The profile lists none since 2026-12-14 (owner decision, "Abschalten"): the
+title, organisation, year and short name of each new work were 1,072 of the
+20,440 requests of six publications of m9 for 268 works, the graph takes none of
+them, and the lists of references, which stage 4 writes as entries with their
+fields, stay in the database to be read by code. Values asked that way are
+values of that work, with `work` "another work" and the work's name under
+`work_means`; the harvest keeps them, the graph does not (the document's
+condition `kept_coordinates`, since the `work` coordinate keeps this publication
+only). A value's own work: a find whose lines
 cover the value's line gives that work (a find in a heading, a table's title or
 head or a figure's caption covers the whole piece), else the `own` line gives this
 publication, else the value asks its work as a choice from the list of works in a

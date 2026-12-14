@@ -28,7 +28,8 @@ from docpipe.profile import load_profile
 
 from test_addressed import (CAPTION, ENERGY, FIGURE, Model, named_new,
                             NAMES_IN, NUMBERS, plan_of, reader_of, SCENARIOS,
-                            SPEC, TITLE, work_of_piece, WORK_PLAN)
+                            SPEC, TITLE, work_of_piece, WORK_PLAN,
+                            WORKS_ASKED)
 
 
 class Shaped(Model):
@@ -222,7 +223,9 @@ def organisations():
                                      for at, words in NAMES_IN.get(
                                          n.get("owner"), ())]}
         if n.get("parameter") == label.uri else {"found": []})
-    reader = reader_of(model, spec=SCENARIOS, works=SCENARIOS.works)
+    # a spec that asks details of a new work (the scenario profile's own
+    # asks none since 2026-12-14)
+    reader = reader_of(model, spec=SCENARIOS, works=WORKS_ASKED)
     reads = reader(plan_of(*WORK_PLAN, REFERENCES), [label])
     return [(claim, read.batch.items[0].source) for read in reads
             if read.batch.parameter is organisation for claim in read.claims]

@@ -27,7 +27,8 @@ are this publication's own, kept for the values found in it
 (`Plan.works_of`, `inherit_work`); each name of a work asked against
 the document's list of works, piece by piece in the plan's order, and
 each new work asked at its line for what the profile asks of a work
-(its title, its organisation, its year, its short name), side by side:
+(the questions of the spec's `works.fields`, such as its title, its
+organisation, its year; none where it lists none), side by side:
 values of that work, never of this publication, which the graph does
 not take. Without *details* only the list and the works of the pieces
 are built, as a pass needs them for the work of its values; *each* runs

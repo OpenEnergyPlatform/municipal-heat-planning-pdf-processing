@@ -19,12 +19,7 @@
   "works": {
     "name": "Other study or publication",
     "means": "A study, report, article, model comparison or scenario set other than this publication that the publication presents, compares, reviews or cites, by the name, title, short name or reference it prints for it. A single scenario, a country or a region is no work: a scenario of another study belongs to that study.",
-    "fields": {
-      "publication_title": "Which shown line gives the title of this work? Answer with its address and the words of the title, 0 if no line gives it.",
-      "study_organisation": "Which shown line names the organisation or publisher of this work? Answer with its address and the words of the name, 0 if no line names one.",
-      "publication_date": "Which shown line gives the year this work was published? Answer with its address and the year, 0 if no line gives it.",
-      "study_acronym": "Which shown line gives the short name or acronym of this work? Not every work has one. Answer with its address and the words, 0 if it has none."
-    }
+    "fields": {}
   },
   "coordinates": {
     "order": [

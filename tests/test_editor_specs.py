@@ -322,7 +322,11 @@ def test_a_removed_entry_says_its_key_and_is_written_only_when_confirmed(
 
 
 def test_what_follows_from_a_removal_goes_with_it():
-    scenarios = specs.parse(RAW["scenarios"])
+    # a spec that asks a detail of a new work (the scenario profile's own
+    # asks none since 2026-12-14)
+    scenarios = edited(lambda raw: raw["works"]["fields"].update(
+        study_acronym="Which shown line gives the short name of this work?"),
+        "scenarios")
     without = specs.remove(scenarios, "field", field="study_acronym")
     assert "study_acronym" not in without["works"]["fields"]
     assert specs.problem(without) is None

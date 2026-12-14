@@ -913,6 +913,34 @@ def test_a_piece_whose_answer_did_not_fit_is_asked_in_halves_of_its_lines():
 
 # -- 9. names of two works -------------------------------------------------------
 
+# Promise (owner decision 2026-12-14, "Abschalten"): the scenario profile
+# asks no detail of a cited work, AND its works are still asked piece by
+# piece and its values still take their work from them; a spec that lists
+# questions gets each asked of each new work.
+def details_asked(model) -> list:
+    """The requests that asked a detail of a work: they name the work and
+    show no list to choose from."""
+    return [payload for kind, payload, _noted in model.calls
+            if kind == "coord" and "work" in payload
+            and "list" not in payload]
+
+
+def test_the_scenario_profile_asks_no_detail_of_a_cited_work():
+    assert SCENARIOS.works["fields"] == {}
+    names, model, reads = read_works({"entry": 0}, works=SCENARIOS.works)
+    assert details_asked(model) == []
+    assert not [r for r in reads if r.batch.parameter.uri in WORKS_ASKED[
+        "fields"]]
+    # the works themselves are asked as before, and a value takes its
+    # work's from its line
+    assert model.of("work")
+    assert names["REmap"]["work_means"] == ["IRENA 2018"]
+    # the failure by construction: a spec that lists questions has each
+    # asked of each of the three new works
+    _names, asking, _reads = read_works({"entry": 0})
+    assert len(details_asked(asking)) == 3 * len(WORKS_ASKED["fields"])
+
+
 def test_two_equal_names_of_two_works_are_two_entries_shown_by_work():
     works = Names("work", addressed.Entry("this publication",
                                           "this publication", 0))
@@ -1023,11 +1051,28 @@ def work_of_piece(payload, noted):
     return {"found": [], "own": {"at": 0}}
 
 
-def read_works(choice, each=None, detail=None):
+# The works of a spec that asks details of a new work. The scenario profile
+# asks none since 2026-12-14 (owner decision, "Abschalten": in six
+# publications of the harvest m9 they were 1,072 of 20,440 requests, the
+# graph takes none of them, and the lists of references print them as fields
+# already); a spec that lists questions still gets them asked.
+WORKS_ASKED = {**SCENARIOS.works, "fields": {
+    "publication_title": "Which shown line gives the title of this work?",
+    "study_organisation": "Which shown line names the organisation or "
+                          "publisher of this work?",
+    "publication_date": "Which shown line gives the year this work was "
+                        "published?",
+    "study_acronym": "Which shown line gives the short name or acronym of "
+                     "this work?"}}
+
+
+def read_works(choice, each=None, detail=None, works=None):
     """(the scenario names read in WORK_PLAN by their words, the model, the
     reads): a value no line attributes answers *choice* when asked its
-    work, a detail of a new work *detail(payload, noted)*."""
+    work, a detail of a new work *detail(payload, noted)*; *works* is the
+    works block read with, one that asks details where None."""
     label = SCENARIOS.by_uri["scenario_label"]
+    works = WORKS_ASKED if works is None else works
 
     def coord(payload, noted):
         if "list" in payload:
@@ -1043,7 +1088,7 @@ def read_works(choice, each=None, detail=None):
         if n.get("parameter") == label.uri else {"found": []},
         coord=coord)
     reader = reader_of(model, spec=SCENARIOS,
-                       works=SCENARIOS.works,
+                       works=works,
                        **({"each": each} if each is not None else {}))
     reads = reader(plan_of(*WORK_PLAN), [label])
     names = {c["value"]: c for r in reads if r.batch.parameter is label
@@ -1113,12 +1158,12 @@ def test_the_details_of_new_works_run_side_by_side_before_any_value_is_read():
     _names, model, reads = read_works({"entry": 0}, each=each, detail=detail)
     # A detail's job: (number of the work, find, field, question, the
     # piece that names the work).
-    asked_of_a_work = set(SCENARIOS.works["fields"])
+    asked_of_a_work = set(WORKS_ASKED["fields"])
     (details,) = [jobs for jobs in batches if jobs
                   and isinstance(jobs[0], tuple) and len(jobs[0]) == 5
                   and jobs[0][2] in asked_of_a_work]
     # Every detail of the three new works in one turn of side by side.
-    assert len(details) == 3 * len(SCENARIOS.works["fields"])
+    assert len(details) == 3 * len(WORKS_ASKED["fields"]) == 12
     first_find = next(i for i, (kind, _p, _n) in enumerate(model.calls)
                       if kind == "find")
     assert all(i < first_find for i, (kind, p, _n) in enumerate(model.calls)

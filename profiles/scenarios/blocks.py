@@ -23,7 +23,8 @@ def works(ask, counts, details: bool = True, each=None):
     (`Plan.works_of`, `inherit_work`); each name of a work asked against
     the document's list of works, piece by piece in the plan's order, and
     each new work asked at its line for what the profile asks of a work
-    (its title, its organisation, its year, its short name), side by side:
+    (the questions of the spec's `works.fields`, such as its title, its
+    organisation, its year; none where it lists none), side by side:
     values of that work, never of this publication, which the graph does
     not take. Without *details* only the list and the works of the pieces
     are built, as a pass needs them for the work of its values; *each* runs
@@ -560,11 +561,12 @@ PRESETS = (
         "study or plan that is presented, compared or cited, and which line "
         "shows that the remaining lines belong to this publication. Each "
         "named work is looked up in the document's list of works, and each "
-        "new work is asked for its details. Example: \"IEA (2021) Net Zero by "
-        "2050\" in a comparison table becomes a work with its title, "
-        "organisation and year. To change it: the inputs, the follow-up "
-        "questions and the answers in the wrong form; what is asked about a "
-        "new work is set under the works in the Spec tab.",
+        "new work is asked what the Spec lists for a work, nothing where it "
+        "lists no question. Example: \"IEA (2021) Net Zero by 2050\" in a "
+        "comparison table becomes a work, with its title, organisation and "
+        "year where the Spec asks for them. To change it: the inputs, the "
+        "follow-up questions and the answers in the wrong form; what is "
+        "asked about a new work is set under the works in the Spec tab.",
         "work",
         (i("field", "works_field", "field"),
          i("headings", "chunk", "headings"),
@@ -575,7 +577,8 @@ PRESETS = (
     Preset(
         "work_detail", "Ask a detail of a cited work",
         "A new work named in a chunk is asked at that chunk for each detail "
-        "the profile asks of a work: its title, its organisation, its year. "
+        "the Spec lists for a work, such as its title, its organisation or "
+        "its year; a Spec that lists none asks nothing. "
         "Where the chunk names the work in short (\"(Prognos 2021)\", "
         "\"[12]\"), the answer may fetch the place that says it in full, "
         "such as the list of references. It stands after the step that asks "
