@@ -48,6 +48,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from docpipe import inflight, prompts, providers, reading, rules, usage
+from docpipe.providers import patience
 from docpipe.artifacts import document_dirs
 from docpipe.llm_preflight import request_extras
 
@@ -462,10 +463,14 @@ def ask_model(client, request: dict, *, system: str, model: str,
     shape = providers.grammar("context_sentence", SCHEMA)
     for attempt in range(1, max_retries + 1):
         try:
-            response = client.chat.completions.create(
-                model=model, messages=messages, response_format=shape,
-                temperature=temperature, max_tokens=max_tokens,
-                extra_body=request_extras())
+            # The server's failure is asked again until it answers, apart
+            # from the attempts for a reply (owner decision 2026-12-14).
+            response = patience.until_served(
+                lambda: client.chat.completions.create(
+                    model=model, messages=messages, response_format=shape,
+                    temperature=temperature, max_tokens=max_tokens,
+                    extra_body=request_extras()),
+                "context sentence")
         except Exception as exc:
             status = getattr(exc, "status_code", None)
             if isinstance(status, int) and 400 <= status < 500 and status != 429:

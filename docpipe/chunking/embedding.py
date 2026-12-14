@@ -168,6 +168,12 @@ class ApiIndexEmbedder:
         if embedder is None:
             from docpipe.embedding.api import ApiEmbedder
             embedder = ApiEmbedder()
+        # The index rebuild has no rule of its own for a server that fails:
+        # its embedder asks again until it is served (owner decision
+        # 2026-12-14; a rebuild lost 3 vectors to one connection
+        # reset each and ended failed).
+        if hasattr(embedder, "until_served"):
+            embedder.until_served = True
         self._embedder = embedder
         self.model = getattr(embedder, "model", None)
         self.text_only = bool(getattr(embedder, "text_only", True))

@@ -279,6 +279,7 @@ def ask_for_example(client, prompt, parameter: dict, passage: str,
     is repaired. Its message is built from *inputs*, those of its preset
     where None (`presets.PRESETS["example"]`)."""
     from .. import providers
+    from ..providers import patience
     from .. import usage as token_usage
     from ..extraction import runner
     from ..llm_preflight import request_extras
@@ -299,14 +300,14 @@ def ask_for_example(client, prompt, parameter: dict, passage: str,
     # wrong with the reply to the one before (rule `ask_attempts`).
     for attempt in range(1, int(rules.get("ask_attempts")) + 1):
         try:
-            answer = client.chat.completions.create(
+            answer = patience.until_served(lambda: client.chat.completions.create(
                 model=runner.llm_model(),
                 messages=[{"role": "system", "content": prompt.text},
                           *conversation],
                 temperature=asked["temperature"],
                 max_tokens=limit,
                 extra_body=request_extras(),
-                **providers.formatted("llm", name, shape))
+                **providers.formatted("llm", name, shape)), "proposal")
         except Exception as exc:        # not served: no proposal from here
             log.warning("%s: request not served (%s)",
                         parameter.get("uri"), exc)

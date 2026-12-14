@@ -356,9 +356,14 @@ def test_the_draft_tool_sends_as_many_requests_as_the_rule_says():
     def sent(**values) -> int:
         calls: list = []
 
+        # A reply that is no object is asked again as the rule says; a
+        # server that fails is asked again until it answers (owner decision
+        # 2026-12-14), which `tests/test_patience.py` holds.
         def create(**request):
             calls.append(request)
-            raise ConnectionError("not served")
+            return SimpleNamespace(choices=[SimpleNamespace(
+                message=SimpleNamespace(content="no object"),
+                finish_reason="stop")], usage=None)
         client = SimpleNamespace(chat=SimpleNamespace(
             completions=SimpleNamespace(create=create)))
         with rules.overlaid(**values):

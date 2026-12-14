@@ -22,6 +22,7 @@ from pathlib import Path
 import openai
 
 from docpipe import providers, reading, rules, usage
+from docpipe.providers import patience
 from docpipe.llm_preflight import further_room, request_extras, served_window, stage_fits
 from docpipe.reading import Hole
 
@@ -291,12 +292,21 @@ def call_vision(
             sent = dict(model=model, messages=messages, response_format=shape,
                         temperature=temperature, max_tokens=room,
                         extra_body=extra_body or None)
-            try:
-                response = client.chat.completions.create(**sent)
-            except Exception as e:
-                logged(traced, sent, image_path, picture, attempt, asked_at,
-                       error=e)
-                raise
+            def asked_once():
+                try:
+                    return client.chat.completions.create(**sent)
+                except Exception as e:
+                    logged(traced, sent, image_path, picture, attempt,
+                           asked_at, error=e)
+                    raise
+            # The server's failure is asked again until it answers, apart
+            # from the attempts for a reply (owner decision 2026-12-14).
+            # A timeout stays this loop's: its next attempt carries a
+            # repetition penalty, a request that differs.
+            response = patience.until_served(
+                asked_once, f"transcription of {image_path.name}",
+                again=lambda e: (patience.server_side(e)
+                                 and not providers.timed_out(e)))
             logged(traced, sent, image_path, picture, attempt, asked_at,
                    response=response)
         except (openai.APITimeoutError, providers.ProviderTimeout) as e:

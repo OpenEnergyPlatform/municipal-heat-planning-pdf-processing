@@ -55,6 +55,7 @@ from pathlib import Path
 from typing import Callable, Collection, Optional
 
 from docpipe import inflight, prompts, providers, reading, rules, usage
+from docpipe.providers import patience
 from docpipe.llm_preflight import request_extras, served_window, stage_fits
 from docpipe.reading import Hole
 
@@ -522,7 +523,10 @@ def _call_llm(
                     extra_body=request_extras())
         asked_at = time.time()
         try:
-            response = client.chat.completions.create(**sent)
+            # The server's failure is asked again until it answers, apart
+            # from the attempts for a reply (owner decision 2026-12-14).
+            response = patience.until_served(
+                lambda: client.chat.completions.create(**sent), "refine")
             _logged("refine", sent, attempt, asked_at, sections_window,
                     response=response, context=bool(prev_context))
         except Exception as e:
@@ -1238,7 +1242,8 @@ def _make_splitter(client) -> Callable[..., dict | Hole]:
                         extra_body=request_extras())
             asked_at = time.time()
             try:
-                response = client.chat.completions.create(**sent)
+                response = patience.until_served(
+                    lambda: client.chat.completions.create(**sent), "split")
                 _logged("split", sent, attempt, asked_at, None,
                         response=response)
             except Exception as e:

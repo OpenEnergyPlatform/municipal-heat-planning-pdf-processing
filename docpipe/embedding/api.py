@@ -25,12 +25,12 @@ import logging
 import mimetypes
 import unicodedata
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Callable, Optional, Sequence
 
 import numpy as np
 
 from docpipe import httpclient, inflight, providers, rules, shared, usage
-from docpipe.providers import governor
+from docpipe.providers import governor, patience
 
 from . import config
 
@@ -95,6 +95,13 @@ def unit_rows(vectors) -> list:
 
 
 class ApiEmbedder:
+    # Off: a failed request is raised to its caller, which asks again by its
+    # own rule (the harvest's search, `runner.persistently`). On: asked again
+    # after every failure of the server itself until it answers, for a caller
+    # without a rule of its own, the index rebuild (`ApiIndexEmbedder`; owner
+    # decision 2026-12-14, "Überall gleich").
+    until_served = False
+
     def __init__(self, base_url: Optional[str] = None, api_key: Optional[str] = None,
                  model: Optional[str] = None, batch_size: Optional[int] = None,
                  form: Optional[str] = None, post=None):
@@ -146,8 +153,8 @@ class ApiEmbedder:
         attempts = HOSTED_ATTEMPTS if providers.hosted("embedding") else 1
         for attempt in range(1, attempts + 1):
             try:
-                return self.client().embeddings.create(model=self.model,
-                                                       input=batch)
+                return self._asked(lambda: self.client().embeddings.create(
+                    model=self.model, input=batch))
             except Exception as exc:
                 limited = governor.limited_statuses()
                 again = (governor.status_of(exc) in limited
@@ -168,14 +175,22 @@ class ApiEmbedder:
         response.raise_for_status()
         return response.json()
 
+    def _asked(self, call: Callable):
+        """*call*() once, or, where this embedder asks until it is served
+        (`until_served`), again after every failure of its own server
+        (`patience.until_served`). A hosted API keeps its own attempts."""
+        if not self.until_served or providers.hosted("embedding"):
+            return call()
+        return patience.until_served(call, f"embedding by {self.model}")
+
     def _embed_message(self, item: dict) -> list:
-        answer = self._post_json({
+        answer = self._asked(lambda: self._post_json({
             "model": self.model,
             "messages": conversation(item),
             "continue_final_message": True,
             "add_special_tokens": True,
             "encoding_format": "float",
-        })
+        }))
         tokens = (answer.get("usage") or {}).get("prompt_tokens")
         if isinstance(tokens, int):
             usage.add(self.model, embedding_tokens=tokens, requests=1)

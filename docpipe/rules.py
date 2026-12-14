@@ -505,27 +505,29 @@ RULES = (
        "could not be read. The wait is this number times the number of the "
        "attempt, up to `retry_wait_most_s`. A larger number slows the "
        "repeats and spares the server. 0 asks again at once.",
-       least=0, env="EXTRACT_RETRY_WAIT", where="runner.py",
+       least=0, env="EXTRACT_RETRY_WAIT",
+       where="providers/patience.py (retry_wait)",
        title="Wait before asking again"),
     _r("retry_wait_most_s", "flow", "Asking again and giving up", "number",
        "The most seconds the run waits before it asks again after an answer "
        "that could not be read. The waits of `retry_wait_s` grow by attempt "
        "and stop here. A larger number lets later attempts wait longer.",
-       least=0, env="EXTRACT_RETRY_WAIT_MAX", where="runner.py",
+       least=0, env="EXTRACT_RETRY_WAIT_MAX",
+       where="providers/patience.py (retry_wait)",
        title="Longest wait before asking again"),
     _r("transport_wait_s", "flow", "Asking again and giving up", "number",
        "The seconds the run waits after the first failure to reach the "
        "server. The wait doubles with every further failed attempt, up to "
        "`transport_wait_most_s`. A larger number gives a restarting server "
        "more time to come back.", least=0, env="EXTRACT_TRANSPORT_WAIT",
-       where="runner.py",
+       where="providers/patience.py (retry_wait)",
        title="Wait after a failed connection"),
     _r("transport_wait_most_s", "flow", "Asking again and giving up",
        "number", "The most seconds the run waits between two attempts to "
        "reach the server. The waits of `transport_wait_s` double and stop "
        "here. A larger number lets a long outage be waited out with fewer "
        "attempts.", least=0, env="EXTRACT_TRANSPORT_WAIT_MAX",
-       where="runner.py",
+       where="providers/patience.py (retry_wait)",
        title="Longest wait between connection attempts"),
     _r("repeat_timeout_s", "flow", "Asking again and giving up", "number",
        "The seconds a repeated request waits for its answer, at least, after "

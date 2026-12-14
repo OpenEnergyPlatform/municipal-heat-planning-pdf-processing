@@ -68,7 +68,6 @@ from docpipe import prompts
 from docpipe import providers
 from docpipe import rules
 from docpipe import shared as threads
-from docpipe.providers.governor import status_of
 from docpipe import usage as token_usage
 from docpipe.llm_preflight import (assert_serving, assert_step_models,
                                    request_extras)
@@ -254,91 +253,11 @@ def unheld_requests() -> int:
     return 1
 
 
-def retry_wait(attempt: int, transport: bool = False) -> float:
-    """Seconds to wait before attempt *attempt* + 1.
-
-    *transport* is the request that never reached the server: no HTTP status,
-    no refusal, nothing to read. Doubling from 15 seconds gives a restarting
-    vLLM 225 seconds over five attempts, which is what a model server needs
-    to come back; the model's own mistakes keep the short curve, because
-    waiting longer for those buys nothing.
-    """
-    if providers.replaying():
-        return 0.0          # nothing comes back that is waited for
-    growth = rules.get("retry_wait_growth")
-    doubling = growth == "doubling" or (growth == "by_cause" and transport)
-    steps = 2 ** max(0, attempt - 1) if doubling else attempt
-    if transport:
-        return min(rules.get("transport_wait_s") * steps,
-                   rules.get("transport_wait_most_s"))
-    return min(rules.get("retry_wait_s") * steps,
-               rules.get("retry_wait_most_s"))
-
-
-def failure_statuses() -> tuple:
-    """((first, last) of each status range, whether a timeout counts) of the
-    rule `server_failure_statuses`: the answers that mean the server did not
-    do the work. Refused where an entry is none of 429, 500-599, timeout."""
-    ranges, timeout = [], False
-    for said in rules.get("server_failure_statuses"):
-        if said == "timeout":
-            timeout = True
-            continue
-        low, _, high = said.partition("-")
-        try:
-            ranges.append((int(low), int(high or low)))
-        except ValueError:
-            raise ValueError(
-                f"server_failure_statuses: {said!r} is no status (429), "
-                f"no range (500-599) and not timeout") from None
-    return tuple(ranges), timeout
-
-
-def unserved(exc: BaseException) -> bool:
-    """A 429, a 5xx or a timeout: the server was asked and did not do the work
-    (the statuses of the rule `server_failure_statuses`).
-
-    None says anything about the request. A rate limit lifts and a server
-    recovers, and the same request is answered then. A request that timed out
-    was never answered either: a server whose engine stopped taking requests
-    kept its connections open until every one of them timed out, and their
-    documents were stamped with the coordinates never read. Every other 4xx
-    refuses the request itself (`refused`). The status is read as the
-    providers read it (`governor.status_of`): the client's own or that of
-    its response, the reranker's.
-    """
-    status = status_of(exc)
-    ranges, timeout = failure_statuses()
-    if status is not None:
-        return any(low <= status <= high for low, high in ranges)
-    return timeout and providers.timed_out(exc)
-
-
-def server_side(exc: BaseException) -> bool:
-    """Whether a failure is the server's: no reply came at all (no
-    connection, one that broke off, a timeout: `providers.no_reply`), or the
-    server said it did not do the work (`unserved`).
-
-    These wait on the long curve and count towards the dead-server streak. A
-    429 retried after two seconds is the same 429. Any other failure without
-    a status is a fault of our own code (owner decision 2026-11-12: only the
-    server's error codes are asked again without a limit): asked again, the
-    same request runs through the same code.
-    """
-    return unserved(exc) or (status_of(exc) is None
-                             and providers.no_reply(exc))
-
-
-def refused(exc: BaseException) -> bool:
-    """A 4xx that is not the server's failure (429): the server refused the
-    request itself, such as one too long for the model or one our code built
-    wrong ("System message must be at the beginning."). It is asked again
-    `refusal_retry_most` times at most, and a request refused to the end
-    leaves its document unfinished (owner decision 2026-11-09): a later run
-    reads it again, and nothing is lost without a word."""
-    status = status_of(exc)
-    return (status is not None and 400 <= status < 500
-            and not unserved(exc))
+# The rule of when a failed request is asked again and how long it waits
+# is the same for every request a stage sends (owner decision 2026-12-14,
+# "Überall gleich"): docpipe/providers/patience.py.
+from docpipe.providers.patience import (  # noqa: E402
+    failure_statuses, refused, retry_wait, server_side, unserved)
 
 
 class Unserved:

@@ -287,7 +287,7 @@ RULES: tuple = (
          "statuses such as 429, ranges such as 500-599, and timeout for a "
          "request that got no answer in time. Every other status 400 to "
          "499 is the server refusing the request itself.", decided="2026-11-09", steps=_ASKS,
-         where="runner.py (unserved, refused), upstream.py (_asked)",
+         where="providers/patience.py (unserved, refused, until_served), upstream.py (_asked)",
          title="Server replies that count as failure"),
     rule("server_retry_most", _FLOW, _AGAIN, "whole",
          "How often a request is asked again after the server's failure "
@@ -297,7 +297,11 @@ RULES: tuple = (
          "is a fault in our own code, asked again as `other_errors_retry` "
          "says.",
          least=0, decided="2026-11-09, 2026-11-12", steps=_ASKS,
-         where="runner.py (Failures), upstream.py (_asked)",
+         where="runner.py (Failures), providers/patience.py (until_served), "
+               "embedding/api.py (_asked), chunking/embedding.py (until_served), "
+               "chunking/context.py (until_served), refinement/refine.py (until_served), "
+               "visuals/vision.py (until_served), compile/cli.py (until_served), "
+               "upstream.py (_asked)",
          title="Retries after a server failure"),
     rule("other_errors_retry", _FLOW, _AGAIN, "whole",
          "How often a request is asked again after an error that is neither "
@@ -356,7 +360,7 @@ RULES: tuple = (
          "after an answer that could not be read, doubling after the "
          "server's failure. linear: linearly after both. doubling: "
          "doubling after both.", choices=("by_cause", "linear", "doubling"),
-         steps=_ASKS, where="runner.py (retry_wait)",
+         steps=_ASKS, where="providers/patience.py (retry_wait)",
          title="How the waits grow"),
     rule("retry_shows_reply", _FLOW, _AGAIN, "switch",
          "On: a request asked again after an unreadable answer carries that "

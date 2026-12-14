@@ -586,6 +586,34 @@ no pattern at all is a `ValueError`.
 | `DOCPIPE_USAGE_DB` | environment variable | `data/usage.db` | SQLite file the token counts are written to | `docpipe/usage.py:91-92` |
 | `cached` price | key of a `[prices]` entry in the project file | the model's `input` price | per million tokens, what an input token costs that the provider served from its cache | `docpipe/settings.py` (`PRICED`), `docpipe/usage.py` (`cost`) |
 
+### Asking a server again after its failure
+
+`providers/patience.py` holds one rule for every request a stage sends to
+a model server (owner decisions 2026-11-09, 2026-11-12 and 2026-12-14,
+"Überall gleich"). A failure that is the server's (`server_side`: no reply,
+a connection that could not be made or broke off, a timeout, a 429, a 5xx;
+the statuses of the rule `server_failure_statuses`) is asked again without a
+limit, on the long wait (`retry_wait`), until it is answered
+(`until_served`); the rule `server_retry_most` bounds it where it is above 0.
+A refusal (`refused`, any other 4xx) and a fault of our own code are raised
+at once to the step, which keeps its own handling of them. The attempts a
+step has for a reply it cannot read are counted apart and are not used up by
+the server's failures.
+
+The harvest asks through `runner.persistently` and `runner.Failures`, which
+read the same functions. Beside it `until_served` wraps the request of the
+index's embedder (`ApiIndexEmbedder` sets `until_served` on its
+`ApiEmbedder`; the harvest's embedder keeps it off, so its search counts the
+failure by its own rule), the context sentences, the refinement and its
+split, the transcription of pages, tables and figures, and the proposals of
+`docpipe compile`. The transcription keeps a timeout for itself: its next
+attempt carries a repetition penalty and is another request. A hosted API
+keeps its own attempts (`HOSTED_ATTEMPTS`); the chat keeps
+`LLM_MAX_RETRIES`, since a person waits for it. Before this, an index
+rebuild sent each input once, lost 3 of 1,076,321 embeddings to a
+connection reset each, and ended failed after 14 hours. `tests/test_patience.py`
+holds each promise with a case that breaks it.
+
 ## Failure modes
 
 `prompts.py`: `load()` with no profile passed and none ambient raises
