@@ -47,7 +47,9 @@ CORRECTIONS = {
                 "required": ["find", "replace"],
                 "additionalProperties": False}},
             "content": {"type": "array", "items": TEXT},
-            "_action": TEXT},
+            "_action": TEXT,
+            # the line of a cover that shows it is one
+            "cover_line": TEXT},
         "required": ["index"], "additionalProperties": False}}},
     "required": ["sections"], "additionalProperties": False}
 
@@ -113,7 +115,9 @@ def window(sections: list) -> dict:
         # prose, or the entries of a bibliography
         "content": {"anyOf": [TEXT, {"type": "array", "items": TEXT}]},
         "tables": medium, "figures": medium,
-        "_action": TEXT})
+        "_action": TEXT,
+        # the line of a cover that shows it is one
+        "cover_line": TEXT})
     return {"type": "object",
             "properties": {"sections": {"type": "array", "items": section}},
             "required": ["sections"], "additionalProperties": False}

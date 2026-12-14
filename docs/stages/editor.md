@@ -1195,7 +1195,10 @@ reading just made up and with the same stand-in answers (`flowtry.end_steps`).
 Each is built by the run's own function (`runner.make_computer`,
 `make_completer`, `make_chooser`); only the model's client is a stand-in, which
 keeps the request as it would go out and answers that the number is none, and the
-catalogue's look-ups are kept and find nothing. The writing is never tried. A
+catalogue's look-ups are kept and find nothing. So is a look-up a step makes
+while the document is read, such as the title of the scenario profile before its
+list of works (`Reader.catalogue`): kept at that step, never made. The writing
+is never tried. A
 step that could not be tried is listed with the reason: the profile has nothing
 of that kind to do, its look-up cannot be held back, it writes files, or it
 stopped on an error of its own (`NOTHING_TO_DO`, `LOOKS_UP`, `WRITES`, `FAILED`).

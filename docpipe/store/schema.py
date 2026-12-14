@@ -25,7 +25,7 @@ from ..profile import Profile
 
 CORE_SCHEMA = Path(__file__).resolve().parent / "schema.sql"
 CORE_TABLES = ("Documents", "Pages", "Sections", "SectionPages", "Segments",
-               "Tables", "Images", "Embeddings", "Meta")
+               "Tables", "Images", "Covers", "Embeddings", "Meta")
 
 # The shape of the core tables, counted up whenever it changes. A database
 # carries it as PRAGMA user_version. One made before the counter existed
@@ -41,17 +41,32 @@ CORE_TABLES = ("Documents", "Pages", "Sections", "SectionPages", "Segments",
 # into it.
 # Format 3 (owner request 2026-11-19): Documents.holes, what an earlier stage
 # left without content.
-FORMAT = 3
+# Format 4 (owner decision 2026-12-14): Covers, the pages stage 4 sets aside
+# as put in front of a publication; `apply` makes the table where it is not.
+FORMAT = 4
 # (table, column, type) of every column a later format added.
 ADDED_COLUMNS = (("Documents", "sha256", "TEXT"),
                  ("Documents", "bytes", "INTEGER"),
                  ("Documents", "holes", "TEXT"))
+# Every table a later format added, made as schema.sql writes it.
+ADDED_TABLES = ("Covers",)
 # The columns format 2 gave Embeddings, as schema.sql writes them.
 EMBEDDING_PIECE_COLUMNS = ("piece", "part", "page", "first_line", "last_line")
 
 
 def core_sql() -> str:
     return CORE_SCHEMA.read_text(encoding="utf-8")
+
+
+def table_statement(table: str) -> str:
+    """The statement of the core schema that makes *table* where it is not
+    there."""
+    import re
+    found = re.search(r'CREATE TABLE IF NOT EXISTS "' + re.escape(table)
+                      + r'" \(.*?\n\);', core_sql(), re.S)
+    if found is None:
+        raise LookupError(f"the core schema makes no table {table!r}")
+    return found.group(0)
 
 
 def profile_sql(profile: Optional[Profile]) -> str:
@@ -148,10 +163,12 @@ def _pieces_of_embeddings(connection: sqlite3.Connection) -> bool:
 
 def migrate(connection: sqlite3.Connection) -> int:
     """Bring a database of an older format up to this one. Returns the
-    format it had. Adds what is missing and touches nothing that is there;
-    format 2 writes Embeddings anew with every row it held
-    (`_pieces_of_embeddings`)."""
+    format it had. Adds what is missing, a core table or a column, and
+    touches nothing that is there; format 2 writes Embeddings anew with
+    every row it held (`_pieces_of_embeddings`)."""
     had = connection.execute("PRAGMA user_version").fetchone()[0]
+    for table in ADDED_TABLES:
+        connection.execute(table_statement(table))
     for table, column, kind in ADDED_COLUMNS:
         if column not in columns(connection, table):
             connection.execute(

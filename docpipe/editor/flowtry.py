@@ -596,12 +596,18 @@ def run(profile, spec, tree: list, numbers, sources: list,
     seek = runner.make_seek_probes(
         lambda document_id: dict(context or {}),
         write=sentence_writer(tree, recorder))
+    def looked_up(doi):
+        # A look-up of a step that reads before the catalogue's, kept at
+        # that step and never made: it finds nothing.
+        recorder.keep_text("catalogue", "", json.dumps(
+            {"look_up_by": "doi", "key": doi}, ensure_ascii=False))
+        return None
     reader = addressed.Reader(
         spec, recorder.asks(), in_order, probes=seek,
         known=runner.row_context,
         plan_fields=spec.plan_fields, works=spec.works,
         frame_slots=runner.frame_slots_of(spec), numbers=numbers,
-        flow=tree)
+        flow=tree, catalogue=looked_up)
     engine = reader.engine
     document_id = sources[0].provenance.get("document_id", 0) \
         if sources[0].provenance else 0

@@ -63,6 +63,7 @@ from . import replies
 from .corrections import apply_corrections, locate
 from .split import (NotServed, cut_to_limit, split_max_tokens, split_oversized,
                     split_temperature)
+from docpipe.artifacts import COVER_KEY
 from .config import (
     further_room,
     prompt_ids,
@@ -341,6 +342,8 @@ def _materialise_corrections(reply: list, window: list,
 
         built = dict(original)
         built["_action"] = action
+        if action == "cover":
+            built["cover_line"] = sec.get("cover_line")
         title = sec.get("title")
         if isinstance(title, str) and title.strip():
             built["title"] = title
@@ -669,10 +672,23 @@ def _coerce_section(sec: dict) -> dict:
     return out
 
 
+def shows_cover(section: dict, line) -> bool:
+    """Whether *line*, the line a reply names to show that *section* is a
+    page the publisher, a repository or the download put in front of the
+    publication, stands character for character in the section: in its
+    heading or its text (owner decision 2026-12-14)."""
+    if not isinstance(line, str) or not line.strip():
+        return False
+    line = line.strip()
+    return line in str(section.get("title") or "") \
+        or line in _content_str(section)
+
+
 def _apply_actions(
     processed_sections: list[dict],
     previous_kept: Optional[dict],
     front_pages: Collection[int] = (),
+    covers: Optional[list] = None,
 ) -> tuple[list[dict], Optional[dict]]:
     """
     Applies the _action directives returned by the LLM. A section that starts
@@ -680,7 +696,10 @@ def _apply_actions(
     (`_front_pages`), is front matter (title, authors, affiliations, journal
     line, dates) and is never removed. A section of a cover ("cover"), a
     page the publisher, a repository or the download put in front of the
-    publication, goes whole wherever it stands: text, heading and pictures.
+    publication, is set aside whole wherever it stands, text, heading and
+    pictures, into *covers*: where the reply names a line of the section
+    that shows it (`shows_cover`); a section marked so without such a line
+    is kept as any other.
 
     Returns:
         (result_sections, last_kept_section)
@@ -695,22 +714,36 @@ def _apply_actions(
     for sec in processed_sections:
         sec = _coerce_section(sec)
         action = sec.pop("_action", "keep")
+        line = sec.pop("cover_line", None)
 
         if action == "cover" and rules.get("drop_cover_pages"):
             # A page the publisher, a repository or the download put in front
             # of the publication is no part of it (owner decision 2026-11-14):
-            # its text, its heading and its pictures go, on the first page
-            # too. 24 of 164 scenario papers began with such a page; kept, the
-            # list "You may also like" of one was made a bibliography under
-            # the paper's own heading, and two papers were read under the
-            # title of a third. The publication's own title page follows the
-            # cover, and its pictures are logos, a licence badge or an advert.
-            log.info("  Dropping a cover page section: %s%s",
+            # its text, its heading and its pictures leave the sections, on
+            # the first page too. 24 of 164 scenario papers began with such a
+            # page; kept, the list "You may also like" of one was made a
+            # bibliography under the paper's own heading, and two papers were
+            # read under the title of a third. It is set aside, not deleted,
+            # and only where the reply names the line of the section that
+            # shows it (owner decision 2026-12-14): the run of 2026-11-28
+            # dropped 288 sections as covers, among them the opening text,
+            # author lines and the own titles of 21 of 152 publications,
+            # which then had no title left.
+            if shows_cover(sec, line):
+                log.info("  Setting a cover page section aside: %s%s (%s)",
+                         str(sec.get("title", "?"))[:80],
+                         "".join(f" ({len(sec.get(key) or [])} {key})"
+                                 for key in ("tables", "figures")
+                                 if sec.get(key)),
+                         str(line).strip()[:80])
+                if covers is not None:
+                    covers.append(sec)
+                continue
+            log.info("  Keeping '%s', marked as a cover: the line it names "
+                     "does not stand in it (%r)",
                      str(sec.get("title", "?"))[:80],
-                     "".join(f" ({len(sec.get(key) or [])} {key})"
-                             for key in ("tables", "figures")
-                             if sec.get(key)))
-            continue
+                     str(line or "")[:80])
+            action = "keep"
 
         if action == "remove":
             # A removal may not take tables or figures with it. They are Stage-2
@@ -1288,7 +1321,8 @@ def refine_sections(sections: list[dict],
                     report: Optional[dict] = None,
                     done: Optional[dict] = None,
                     left: Optional[dict] = None,
-                    title_page: Optional[int] = None) -> list[dict]:
+                    title_page: Optional[int] = None,
+                    aside: Optional[list] = None) -> list[dict]:
     """
     Processes all sections through the LLM in windows of refine_window_sections, dispatched
     in parallel but assembled in order (merge/split semantics are positional).
@@ -1310,6 +1344,10 @@ def refine_sections(sections: list[dict],
     *left*, when given, is filled with what the next pass over the same input
     needs to ask only the windows that ended as a hole: the sections as this
     pass cut them, and the reply of every window that was read.
+
+    *aside*, when given, gets the sections set aside as covers
+    (`_apply_actions`), in their order, their pages and titles finished as
+    those of the refined sections.
     """
     if not sections:
         return sections
@@ -1426,6 +1464,7 @@ def refine_sections(sections: list[dict],
 
     # ── Sequential assembly (order matters for merge_into_previous) ──────
     refined: list[dict] = []
+    covers: list[dict] = []
     previous_kept: Optional[dict] = None
     # The first page and Stage 3's title page; an older sections.json names
     # no title page and leaves the first page alone.
@@ -1478,7 +1517,7 @@ def refine_sections(sections: list[dict],
             else:
                 _thread_provenance(part, result)
                 applied, previous_kept = _apply_actions(result, previous_kept,
-                                                         front_pages)
+                                                         front_pages, covers)
                 refined.extend(applied)
 
     log.info(f"Stage 4: {len(refined)} sections after LLM refinement")
@@ -1496,16 +1535,19 @@ def refine_sections(sections: list[dict],
     refined = _hold_to_limit(refined)
 
     # Keep each section's page span self-consistent after merges/splits.
-    for s in refined:
+    for s in refined + covers:
         _finalize_pages(s)
     _backfill_empty_pages(refined)
 
     if rules.get("clean_titles"):
-        for s in refined:
+        for s in refined + covers:
             s["title"] = _normalize_title(s.get("title", ""))
 
-    log.info(f"Stage 4: {len(refined)} sections final")
-    _report_dropped_text(sections, refined)
+    log.info(f"Stage 4: {len(refined)} sections final"
+             + (f", {len(covers)} set aside as cover" if covers else ""))
+    _report_dropped_text(sections, refined + covers)
+    if aside is not None:
+        aside.extend(covers)
     if report is not None:
         report["total_windows"] = total_windows
         report["failed_windows"] = failed
@@ -1710,6 +1752,7 @@ def run_refine(output_dir: Path, data: Optional[dict] = None,
         # was recorded has no such key, and says: none recorded.
         report["mechanical_cuts"] = list(partial.get("mechanical_cuts") or [])
     left: dict = {}
+    aside: list = []
     try:
         # A third argument only when there is something to resume.
         title_page = data.get("title_page")
@@ -1719,10 +1762,12 @@ def run_refine(output_dir: Path, data: Optional[dict] = None,
         from docpipe.extraction import trace
         with trace.working_on(output_dir):
             refined = (refine_sections(sections, report, left=left,
-                                       title_page=title_page) if done is None
+                                       title_page=title_page, aside=aside)
+                       if done is None
                        else refine_sections(sections, report, done,
                                             left=left,
-                                            title_page=title_page))
+                                            title_page=title_page,
+                                            aside=aside))
     except Unfinished as unfinished:
         if unfinished.sections is None:
             log.error("Stage 4: %s: the model server did not serve the cut "
@@ -1746,6 +1791,11 @@ def run_refine(output_dir: Path, data: Optional[dict] = None,
         return None
 
     result = {"sections": refined}
+    if aside:
+        # The covers, set aside: kept with their pages as the document's
+        # front matter, never embedded, searched or read for values
+        # (`COVER_KEY`, owner decision 2026-12-14).
+        result[COVER_KEY] = aside
     result = clean_data(result)
 
     unread = bool(report.get("failed_windows"))

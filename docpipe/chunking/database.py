@@ -23,7 +23,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Optional
 
-from docpipe.artifacts import document_dirs
+from docpipe.artifacts import COVER_KEY, document_dirs
 from docpipe.captions import resolve_title
 from .context import load_document
 from .config import (
@@ -272,6 +272,62 @@ def note_holes(db_path: Path, root_dir: Path) -> dict:
     return stats
 
 
+def cover_rows(merged: dict) -> list:
+    """[(title, content, page_number)] of the covers a merged document.json
+    keeps apart from its sections (`COVER_KEY`), in their order."""
+    out = []
+    for cover in merged.get(COVER_KEY) or () if isinstance(merged, dict) \
+            else ():
+        if isinstance(cover, dict):
+            out.append((cover.get("title"), section_content(cover),
+                        cover.get("page_number")))
+    return out
+
+
+def note_covers(db_path: Path, root_dir: Path) -> dict:
+    """Covers of every document under *root_dir* from its merged
+    document.json: the pages stage 4 set aside as put in front of the
+    publication (owner decision 2026-12-14), each with its heading, text and
+    page. A document whose covers stand as they are keeps their rows and
+    their numbers, so that a value read from one still finds it; one whose
+    covers changed gets them anew. Returns {"documents": written,
+    "covers": rows written}. No model, one JSON read per document."""
+    root_dir = Path(root_dir)
+    stats = {"documents": 0, "covers": 0}
+    candidates = document_dirs(root_dir, DOCUMENT_JSON)
+    if not candidates:
+        return stats
+    ensure_format(db_path)
+    with closing(connect(db_path)) as conn:
+        for pdf_dir in candidates:
+            doc_id = _resolve_document_id(pdf_dir.name, conn)
+            if doc_id is None:
+                continue
+            try:
+                with open(pdf_dir / DOCUMENT_JSON, "r", encoding="utf-8") as f:
+                    merged = json.load(f)
+            except (OSError, ValueError) as exc:
+                log.warning("covers: %s unreadable: %s", pdf_dir.name, exc)
+                continue
+            now = cover_rows(merged)
+            held = [tuple(row) for row in conn.execute(
+                "SELECT title, content, page_number FROM Covers "
+                "WHERE document = ? ORDER BY cover_number", (doc_id,))]
+            if held == now:
+                continue
+            conn.execute("DELETE FROM Covers WHERE document = ?", (doc_id,))
+            conn.executemany(
+                "INSERT INTO Covers (document, cover_number, title, content, "
+                "page_number) VALUES (?, ?, ?, ?, ?)",
+                [(doc_id, number, *row) for number, row in enumerate(now)])
+            stats["documents"] += 1
+            stats["covers"] += len(now)
+        conn.commit()
+    log.info("covers: %d document(s) written, %d cover(s) set aside",
+             stats["documents"], stats["covers"])
+    return stats
+
+
 def enrich_caption(db_path: Path, *, force: bool = False) -> dict:
     """Give every table and figure the sentence that names it. No model.
 
@@ -415,6 +471,7 @@ def _delete_document_content(document_id: int, connection: sqlite3.Connection) -
     """
     _delete_document_embeddings(document_id, connection)
     connection.execute("DELETE FROM Sections WHERE document = ?", (document_id,))
+    connection.execute("DELETE FROM Covers WHERE document = ?", (document_id,))
     connection.execute("DELETE FROM Pages WHERE document = ?", (document_id,))
 
 
@@ -580,6 +637,8 @@ def update_database(
         return written
 
     log.info("Step 2: Inserting sections for %d documents", len(candidates))
+    # The tables of this code's format, Covers among them.
+    ensure_format(db_path)
 
     with closing(connect(db_path)) as conn:
         _ensure_bbox_columns(conn)
@@ -620,6 +679,7 @@ def update_database(
             )
 
     note_holes(db_path, root_dir)
+    note_covers(db_path, root_dir)
     log.info("Step 2 complete.")
     return written
 

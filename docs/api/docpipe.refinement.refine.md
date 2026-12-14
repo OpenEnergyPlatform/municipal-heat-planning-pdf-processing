@@ -100,6 +100,17 @@ every document draws from, so that the last documents of a run may use
 every place the others have left (the scenario rebuild ran its last 20
 minutes with 2 to 5 requests open, each document held to its own).
 
+### shows_cover
+
+```python
+def shows_cover(section: dict, line) -> bool
+```
+
+Whether *line*, the line a reply names to show that *section* is a
+page the publisher, a repository or the download put in front of the
+publication, stands character for character in the section: in its
+heading or its text (owner decision 2026-12-14).
+
 ### reply_shapes
 
 ```python
@@ -120,7 +131,8 @@ def refine_sections(sections: list[dict],
                     report: Optional[dict] = None,
                     done: Optional[dict] = None,
                     left: Optional[dict] = None,
-                    title_page: Optional[int] = None) -> list[dict]
+                    title_page: Optional[int] = None,
+                    aside: Optional[list] = None) -> list[dict]
 ```
 
 Processes all sections through the LLM in windows of refine_window_sections, dispatched
@@ -143,6 +155,10 @@ answered would go into the output as text that needed no change.
 *left*, when given, is filled with what the next pass over the same input
 needs to ask only the windows that ended as a hole: the sections as this
 pass cut them, and the reply of every window that was read.
+
+*aside*, when given, gets the sections set aside as covers
+(`_apply_actions`), in their order, their pages and titles finished as
+those of the refined sections.
 
 ### run_refine
 

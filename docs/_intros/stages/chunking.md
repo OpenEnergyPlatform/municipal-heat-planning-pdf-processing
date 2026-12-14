@@ -189,7 +189,14 @@ one `executemany` each: four per section, not five (`database.py:329`,
 `393`). `enrich_page_source` and `enrich_caption` then run automatically, and
 `note_holes` writes each document's `holes` from its `document.json` into
 `Documents.holes` (a JSON list, `[]` for none; the row stays as it is where the
-file has none; the sync calls it too).
+file has none; the sync calls it too). `note_covers` writes the pages stage 4
+set aside as put in front of the publication (`cover` in `document.json`) as
+rows of `Covers`, each with its heading, text and page, in their order; a
+document whose covers stand as they were keeps their rows and numbers, one
+whose covers changed gets them anew (owner decision 2026-12-14). They are no
+sections: nothing embeds, searches or reads them for values. The sync calls it
+too, and both make sure first that the database has the table
+(`ensure_format`).
 
 ### Sync: changed entries only
 

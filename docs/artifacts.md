@@ -221,5 +221,6 @@ Author: Felix Vossel
 | `VISUALS_JSON` | `results/visuals.json` | visuals |
 | `DOCUMENT_JSON` | `results/document.json` | chunking (merge) → database |
 | `CONTEXT_SENTENCES_JSON` | `results/context_sentences.json` | chunking (rule context_sentence) |
+| `COVER_KEY` | `cover` | — |
 
 [Back to the index](README.md)

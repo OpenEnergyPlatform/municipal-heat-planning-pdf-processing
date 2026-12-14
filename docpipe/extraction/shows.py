@@ -425,6 +425,19 @@ def _title_page(req, value, spec):
     return req.shown.rendered(letter_title_page())
 
 
+def _cover(req, value, spec):
+    """The pages put in front of the publication (Covers), as lines an
+    answer can name, under a letter of their own; nothing where it has
+    none or no step has taken them up (`Plan.cover`)."""
+    plan = req.plan
+    if plan is None or not plan.cover:
+        return OMIT
+    letter = req.shown.letter_for((plan.cover[0][1].owner_kind,
+                                   plan.cover[0][1].owner_id))
+    req.shown.add(letter, "cover", plan.cover, renumber=True)
+    return req.shown.rendered(letter)
+
+
 def _settings(req, value, spec):
     """What the document settles for all its values, as lines that can be
     named (rule `show_settled`)."""
@@ -784,6 +797,10 @@ SHOWS: dict = _Registry({
                    "The first lines of the document's first page (rule "
                    "show_title_page); with \"first request only\" in the "
                    "first request over the search hits.", _title_page),
+    "cover": ("the pages put in front of it",
+              "The pages the publisher, a repository or the download put "
+              "in front of the publication, which stage 4 set aside, as "
+              "lines an answer can name.", _cover),
     "settings": ("what the document settles, as lines",
                  "What holds for every value of the document, as lines an "
                  "answer can name (rule show_settled).", _settings),

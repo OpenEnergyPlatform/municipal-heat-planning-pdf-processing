@@ -258,8 +258,10 @@ RULES = (
     rule("publication_description", "flow", "Lists", "choice",
          "How the first entry of the list of works, the publication "
          "itself, is described to the model. With title: as this "
-         "publication and the first line of the title page, which names "
-         "it. Plain: as this publication alone.",
+         "publication and its title, where a step said it before the list "
+         "is used, else as this publication alone; never with a line of "
+         "the title page that may not be its title. Plain: as this "
+         "publication alone.",
          choices=("with_title", "plain"),
          where="addressed.py (lists_of)", steps=("lists",),
          title="How the publication is described"),

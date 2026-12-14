@@ -996,8 +996,8 @@ class Engine:
         doc = Doc(plan, counts, list(parameters), chunks,
                   dict(order_of or {}), order_fields)
         scope = Scope(None, True, doc=doc, plan=plan)
-        for node in self.reading:
-            self.run_node(node, scope)
+        # A step at the top that is off is not done, as in every frame.
+        self.run_steps(self.reading, scope)
         reader = self.reader
         for read in doc.find_reads:
             if not read.claims and read.lost:
@@ -1232,6 +1232,10 @@ class Engine:
                 once = bool(getattr(parameter, "once_per_document", False))
                 if which == "once" and not once \
                         or which == "pieces" and once:
+                    continue
+                # A field a step before has given for the document is not
+                # asked again (owner decision 2026-12-14: the title).
+                if parameter.uri in plan.given:
                     continue
                 values = {"parameter": parameter}
                 if once:

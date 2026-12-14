@@ -84,6 +84,23 @@ The entry of the document's list each row of a value names, a new
 one where it is not on the list yet (`addressed.Reader.named_value`),
 asked as this step says.
 
+### publication_title
+
+```python
+def publication_title(ask, counts)
+```
+
+What the publication is called, before its list of works is used
+(owner decision 2026-12-14): the title of its record in the catalogue
+where the DOI the corpus index holds finds one, and the catalogue step
+then gives it as the value of the title; else read on its title page
+and the pages put in front of it (Covers), first its DOI, then its
+title, each a value of its field and checked as every value is, the
+title of the record the DOI read finds going before the title read.
+The first entry of the list of works describes this publication with
+it, "this publication" alone where there is none. A field so given is
+not asked again by the steps after it (`Plan.given`).
+
 ### name_forms_reply
 
 ```python

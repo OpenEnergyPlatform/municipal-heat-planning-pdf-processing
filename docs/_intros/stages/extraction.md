@@ -997,6 +997,34 @@ and no JSON is repaired; the limits of that are in The adaptive request limit an
 Requests the server did not serve. The follow-ups are traced as `follow_ask` with the
 request they follow (`asked`) and counted under `follow`.
 
+### The title before the list of works
+
+Before the list of works is used, the step `publication_title` (preset of the
+same name, request `docfield`, target `publication_title`,
+`profiles/scenarios/blocks.py`; owner decision 2026-12-14) says what the
+publication is called. Where the DOI the corpus index holds finds the
+publication's record in the catalogue, it is the record's title, and the
+catalogue step gives it as the value of `publication_title` as before. The
+step looks up only through the run's hook (`Reader.catalogue`, the profile's
+`completion.record_by_doi`), and only where the flow's catalogue step is on;
+the editor's dry run keeps the look-up instead of making it.
+Otherwise one request asks the DOI and one the title, each over the title page
+(letter T) and the pages the publisher, a repository or the download put in
+front of the publication, which stage 4 set aside (`Covers`, under a letter of
+their own, input `cover`): the answer is an address, a title may run over
+several lines (`T3-T4`), and words, checked as every value is. Each value read
+is a value of its field with its line as the quote, kept beside the reads of the
+fields (`doc.reads`), its work this publication, decided by the question
+(`derived`), as the catalogue's values are. The title of the record a DOI read
+finds goes before the title read. The first entry of the list of works is then
+"this publication: <title>" (`Reader.titled`, `Reader.this_publication`),
+"this publication" alone without one, never a line of the first page that may
+be none of its title: in the corpus run of 2026-11-28 twelve publications were
+described by the heading of an advert page or of a cut-off opening section,
+and their own titles were read as another work. A field this step gave is not
+asked again by `document_fields` (`Plan.given`). Switched off, the list starts
+with "this publication" alone, and the two fields are asked with the others.
+
 ### Works beside the publication
 
 A scenarios publication presents, compares, reviews or cites works beside itself,

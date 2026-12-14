@@ -191,22 +191,29 @@ def test_empty_words_are_refused_whatever_the_rule_says():
 
 # -- publication --------------------------------------------------------------
 
-def works_of(**values):
+def works_of(title=None, **values):
     reader = types.SimpleNamespace(works_field={"name": "work"},
-                                   spec=types.SimpleNamespace(parameters=[]))
+                                   spec=types.SimpleNamespace(parameters=[]),
+                                   this_publication=addressed.Reader
+                                   .this_publication)
     plan = plan_of(TITLE, TEXT)
     plan.names.pop("work", None)
+    plan.publication_title = title
     with rules.overlaid(**values):
         addressed.Reader.lists_of(reader, plan)
     return plan.names["work"].entries
 
 
 def test_the_first_work_is_the_publication_described_as_the_rule_says():
-    first = works_of()[0]
+    first = works_of("Kommunale Wärmeplanung")[0]
     assert first.label == "this publication"
-    assert first.name.startswith("this publication: ")
-    assert works_of(publication_description="plain")[0].name \
+    assert first.name == "this publication: Kommunale Wärmeplanung"
+    assert works_of("Kommunale Wärmeplanung",
+                    publication_description="plain")[0].name \
         == "this publication"
+    # the failure by construction: no title said, and the first line of
+    # the title page is never taken for one (owner decision 2026-12-14)
+    assert works_of()[0].name == "this publication"
 
 
 def test_the_list_of_works_starts_empty_where_the_rule_is_off():

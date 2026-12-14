@@ -71,14 +71,17 @@ profile's catalog (`_meta_columns` in `docpipe/builtin/default/catalog.py`).
 
 ### Bringing an older database forward
 
-`FORMAT` (`schema.py:35`, currently 3) counts the shape of the core tables
+`FORMAT` (`schema.py:35`, currently 4) counts the shape of the core tables
 and is raised whenever that shape changes. A database carries it as `PRAGMA
 user_version`, and one made before the counter existed reads 0.
 `ADDED_COLUMNS` (`schema.py:37` to `38`) lists every `(table, column, type)`
 a later format added: `Documents.sha256`, `Documents.bytes` and
-`Documents.holes`. `migrate(connection)` (`schema.py:91` to `102`) reads the version the
-database had, runs `ALTER TABLE ... ADD COLUMN` for each listed column that
-`columns()` does not report, sets `user_version` to `FORMAT` if it was
+`Documents.holes`; `ADDED_TABLES` every table one added: `Covers` (format 4,
+owner decision 2026-12-14: the pages stage 4 sets aside as put in front of a
+publication). `migrate(connection)` reads the version the
+database had, makes each listed table that is not there with the statement
+of the core schema (`table_statement`), runs `ALTER TABLE ... ADD COLUMN` for
+each listed column that `columns()` does not report, sets `user_version` to `FORMAT` if it was
 lower, commits, and returns the version it found. It only ever adds, a
 column or a table: nothing an older reader looks at is renamed or removed,
 so the code that wrote a database and this code can both read it. The one
@@ -361,9 +364,10 @@ Reading the tables back out is not this package's job.
 | `DOCPIPE_PROFILE` / `--profile` | environment variable / CLI flag | unset / none | selects which profile's `schema.sql` `apply()` layers on the core schema | `docpipe/profile.py:356` to `379` (env var, `load_profile`), `415` to `418` (`--profile`, `add_profile_argument`) and `452` to `475` (`resolve_profile`) |
 | `PRAGMA foreign_keys` | fixed connection pragma | `ON` | enables foreign-key enforcement, off by default in SQLite, so `ON DELETE CASCADE`/`SET NULL` fire | `docpipe/store/schema.py:53`; re-set independently by `docpipe/chunking/database.py:101` |
 | `PRAGMA busy_timeout` | fixed pragma, chunking's own `connect()` only | 30000 ms | a reader waits for a write lock instead of failing, needed once embedding began preparing documents while writing batches | `docpipe/chunking/database.py:98` to `108` |
-| `CORE_TABLES` | module constant | the 9 core table names, as a tuple | names which tables belong to the core, not a profile | `docpipe/store/schema.py:27` to `28` |
-| `FORMAT` / `PRAGMA user_version` | module constant / pragma | `3` / `0` on a database made before the counter | the shape of the core tables; `migrate` sets the pragma to `FORMAT` when it is lower | `docpipe/store/schema.py:35`, `91` to `102` |
+| `CORE_TABLES` | module constant | the 10 core table names, as a tuple | names which tables belong to the core, not a profile | `docpipe/store/schema.py:27` to `28` |
+| `FORMAT` / `PRAGMA user_version` | module constant / pragma | `4` / `0` on a database made before the counter | the shape of the core tables; `migrate` sets the pragma to `FORMAT` when it is lower | `docpipe/store/schema.py:35`, `91` to `102` |
 | `ADDED_COLUMNS` | module constant | `Documents.sha256` (`TEXT`), `Documents.bytes` (`INTEGER`) and `Documents.holes` (`TEXT`) | the columns a later format added, which `migrate` adds to a database that lacks them | `docpipe/store/schema.py:37` to `38` |
+| `ADDED_TABLES` | module constant | `Covers` | the tables a later format added, which `migrate` makes in a database that lacks them | `docpipe/store/schema.py` |
 
 ## Failure modes
 

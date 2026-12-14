@@ -140,6 +140,22 @@ CREATE TABLE IF NOT EXISTS "Images" (
     "context_sentence" TEXT -- see Tables.context_sentence
 );
 
+-- The pages the publisher, a repository or the download put in front of a
+-- publication, set aside by stage 4 (owner decision 2026-12-14): each with its
+-- heading, its text and its page, in their order. They are no Sections:
+-- nothing embeds, searches or reads them for values. The harvest shows them
+-- only where it asks what a publication says of itself (its title and its
+-- DOI), as passages of the kind "cover".
+CREATE TABLE IF NOT EXISTS "Covers" (
+    "id"           INTEGER PRIMARY KEY AUTOINCREMENT,
+    "document"     INTEGER NOT NULL REFERENCES "Documents"("id") ON DELETE CASCADE,
+    "cover_number" INTEGER NOT NULL,
+    "title"        TEXT,
+    "content"      TEXT,
+    "page_number"  INTEGER,
+    UNIQUE("document", "cover_number")
+);
+
 -- One row per embedded vector. `faiss_id` is the id in the FAISS IDMap index.
 -- The entries of the index are the pieces the harvest reads (owner decision
 -- 2026-11-17): `piece` is which piece of its owner a vector is, counted from 0

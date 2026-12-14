@@ -288,6 +288,26 @@ def fetch_owner_content(
             "document_id": row["document"],
         }
 
+    if owner_kind == "cover":
+        # A page set aside as put in front of the publication (Covers): no
+        # section, so it has no number among them and no section title.
+        row = conn.execute(
+            "SELECT title, content, page_number, document FROM Covers "
+            "WHERE id = ?", (owner_id,)).fetchone()
+        if row is None:
+            return None
+        return {
+            "owner_kind": "cover",
+            "owner_id": owner_id,
+            "title": row["title"],
+            "text": row["content"] or "",
+            "page_number": row["page_number"],
+            "image_path": None,
+            "section_number": None,
+            "section_title": None,
+            "document_id": row["document"],
+        }
+
     # Tables and figures: one join, not four statements. The section number,
     # the section title, the owning document and that document's asset folder
     # all hang off the same two rows, and reading them apart meant four NFS

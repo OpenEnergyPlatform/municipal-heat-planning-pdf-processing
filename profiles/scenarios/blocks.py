@@ -299,7 +299,148 @@ def value_names(ask, counts):
     return None
 
 
+# The fields a publication says of itself on its first pages, read before
+# its list of works is used (owner decision 2026-12-14).
+TITLE = "publication_title"
+DOI = "publication_doi"
+
+
+def publication_title(ask, counts):
+    """What the publication is called, before its list of works is used
+    (owner decision 2026-12-14): the title of its record in the catalogue
+    where the DOI the corpus index holds finds one, and the catalogue step
+    then gives it as the value of the title; else read on its title page
+    and the pages put in front of it (Covers), first its DOI, then its
+    title, each a value of its field and checked as every value is, the
+    title of the record the DOI read finds going before the title read.
+    The first entry of the list of works describes this publication with
+    it, "this publication" alone where there is none. A field so given is
+    not asked again by the steps after it (`Plan.given`)."""
+    from docpipe.extraction import flow as flow_map
+    from docpipe.extraction.units import passage_of
+    from profiles.scenarios import completion
+    reader, plan, doc = ask.reader, ask.plan, ask.doc
+    if reader.works_field is None or plan is None or doc is None:
+        return None
+    front = dict(reader.front(plan.document_id) or {})
+    covers = [one for one in (passage_of(source, None)
+                              for source in front.get("cover") or ())
+              if one.lines]
+    plan.cover_passages = {one.owner: one for one in covers}
+    plan.cover = [(line, one.source) for one in covers for line in one.lines]
+    spec = reader.spec
+    title_field, doi_field = spec.by_uri.get(TITLE), spec.by_uri.get(DOI)
+    looks_up = flow_map.box_on(reader.engine.tree, "catalogue")
+    title, how = None, "none"
+    record = reader.catalogue(front.get("doi")) \
+        if looks_up and front.get("doi") else None
+    if record is not None:
+        title = completion.title_of(record)
+        if title and title_field is not None:
+            plan.given.add(TITLE)
+            how = "catalogue"
+    if title is None:
+        if doi_field is not None:
+            found = _first_pages_values(ask, doi_field, counts)
+            if found:
+                plan.given.add(DOI)
+                doi = completion.bare_doi(found[0].get("value"))
+                record = reader.catalogue(doi) if looks_up and doi else None
+                title = completion.title_of(record) if record else None
+                how = "catalogue by the doi read" if title else how
+        if title_field is not None:
+            found = _first_pages_values(ask, title_field, counts)
+            if found:
+                plan.given.add(TITLE)
+                if title is None:
+                    title, how = str(found[0].get("value") or ""), "read"
+    reader.titled(plan, title)
+    reader._traced("publication_title", plan.document_id, title=title,
+                   way=how, covers=len(covers),
+                   given=sorted(plan.given))
+    return None
+
+
+def _first_pages_values(ask, parameter, counts) -> list:
+    """The values of *parameter* one request finds on the title page and
+    the pages put in front of the publication, each a claim checked as
+    every value is (the line its address names was shown, its words stand
+    in that line), what did not hold asked again with why; kept in the read
+    of the passage it stands in, its work this publication, decided by the
+    question (`DERIVED`) as the catalogue's values are."""
+    from docpipe.extraction import fields, forms
+    from docpipe.extraction.addressed import (THIS_PUBLICATION, joined,
+                                              refusals)
+    from docpipe.extraction.engine import FieldItem
+    from docpipe.extraction.fields import DERIVED
+    from docpipe.extraction.pipeline import Batch, WorkItem
+    from docpipe.extraction.reading import Read
+    reader, plan, doc = ask.reader, ask.plan, ask.doc
+    listed = reader.listed(parameter)
+    item = FieldItem(parameter.uri, None, None, parameter.is_numeric,
+                     listed, parameter)
+    slot = next((one for one in fields.axis_slots(parameter)
+                 if one.name == "work"), None)
+    work = next((option.label for option in slot.options
+                 if option.uri == THIS_PUBLICATION), None) \
+        if slot is not None else None
+    req = ask.request({"fact": item})
+    if not req.shown.blocks:
+        return []
+    shape, example = forms.of(ask.reply, req, closed=listed is not None,
+                              at=ask.setting("example_at"))
+    noted = {"parameter": parameter.uri}
+    passages = {**plan.passages, **plan.cover_passages}
+    reply = ask.ask(req, shape, example, counts, **noted)
+    if not isinstance(reply, dict):
+        return []
+    held, refused = reader._finds(plan, req.shown, reply, listed,
+                                  parameter.is_numeric, passages)
+    for _, why in refused:
+        counts.fail(why)
+    for _ in range(reader.follow_ups()):
+        if not refused:
+            break
+        reply = ask.follow(req, shape, example, reply, refusals(refused),
+                           counts, **noted)
+        if not isinstance(reply, dict):
+            break
+        more, refused = reader._finds(plan, req.shown, reply, listed,
+                                      parameter.is_numeric, passages)
+        held = joined(held, more)
+    claims = []
+    reads: dict = {}
+    for got in held:
+        claim = reader.claim(plan, parameter, got, counts)
+        if claim is None:
+            continue
+        # Asked as a value of this publication: its work is this one.
+        if work is not None:
+            claim.update({"work": work, "work_state": DERIVED})
+        source = got.passage.source
+        read = reads.get((source.owner_kind, source.owner_id))
+        if read is None:
+            read = reads[(source.owner_kind, source.owner_id)] = Read(Batch(
+                plan.document_id, parameter,
+                [WorkItem(plan.document_id, parameter, source)],
+                spec=reader.spec), [])
+        read.claims.append(claim)
+        claims.append(claim)
+    # Beside the reads of the fields, as the details of a work are: its
+    # work is decided by the question, which no later step asks again.
+    doc.reads.extend(reads.values())
+    return claims
+
+
 TARGETS = (
+    Target("publication_title", "the title of the publication",
+           "The publication's title before its list of works is used: "
+           "from the catalogue where the DOI the corpus index holds finds "
+           "its record, else read on its title page and the pages put in "
+           "front of it, first its DOI, then its title, each a value of its "
+           "field; the first entry of the list of works describes this "
+           "publication with it.", publication_title,
+           gives=("fact",), forms=("finds",), outputs=("values",)),
     Target("works", "the works of the document",
            "Every chunk asked which of its lines name another work and "
            "which line shows the rest are this publication's own; each "
@@ -387,6 +528,32 @@ FORMS = (
 )
 
 PRESETS = (
+    Preset(
+        "publication_title", "Ask the publication's title first",
+        "Before the list of works is used, the publication's title: where "
+        "the DOI the corpus index holds finds its record in the catalogue, "
+        "the record's title, which the catalogue step gives as the value; "
+        "else one request for its DOI and one for its title over the title "
+        "page and the pages the publisher, a repository or the download put "
+        "in front of it, each answer a line and its words, checked as every "
+        "value is, and the title of the record the DOI read finds before "
+        "the title read. The first entry of the list of works is \"this "
+        "publication: <title>\", \"this publication\" alone without one, "
+        "and the step that asks the fields of the whole document does not "
+        "ask a field this step gave. Example: \"this publication: Ratcheting "
+        "ambition to limit warming to 1.5 °C\" where the first line of the "
+        "first page was \"LETTER • OPEN ACCESS\". To change it: switch it "
+        "off (the list then starts with \"this publication\" alone, and "
+        "the fields are asked with the others); the inputs and the prompt "
+        "`docfield` shape the questions.",
+        "docfield",
+        (i("field", "fact", "field"),
+         i("example", "fact", "field_example"),
+         i("title_page", "document", "title_page"),
+         i("cover", "document", "cover")),
+        "finds", {"to": "publication_title"},
+        values={"example_at": "title_page"}, top=True,
+        rules_as="docfield", decided="2026-12-14", spec="works"),
     Preset(
         "works", "Ask the works of each chunk",
         "For each chunk the model says which lines speak of another work, a "

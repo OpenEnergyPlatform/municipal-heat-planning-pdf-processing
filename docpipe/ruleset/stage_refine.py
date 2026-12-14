@@ -200,11 +200,15 @@ RULES: tuple = (
        title="Keep front matter"),
     _r("drop_cover_pages", "switch",
        "On: a section the model marks as a page that the publisher, a "
-       "repository or the download put in front of the publication is "
-       "dropped whole, with its heading and pictures, on the first page "
-       "too. Off: the mark is ignored and the section stays." + _AGAIN,
+       "repository or the download put in front of the publication, and "
+       "for which it names a line of the section that shows this, is taken "
+       "out of the sections whole, with its heading and pictures, on the "
+       "first page too, and kept apart as the document's front matter: "
+       "never embedded, searched or read for values. A section whose named "
+       "line does not stand in it character for character stays. Off: the "
+       "mark is ignored and the section stays." + _AGAIN,
        where="refine.py (_apply_actions)",
-       title="Drop cover pages"),
+       title="Set cover pages aside"),
     _r("fold_bare_headings", "switch",
        "On: a section that is a heading and nothing else is not dropped; "
        "its heading goes in front of the next section's text, so that a "

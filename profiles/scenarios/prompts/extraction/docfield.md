@@ -30,6 +30,9 @@ Where no line prints one, in this form:
 <!-- with: title_page -->
 "title_page" are the first lines of the publication's first page, under the letter T.
 
+<!-- with: cover -->
+"cover" are pages the publisher, a repository or the download put in front of the publication, under their letter. They can print its title or its DOI as well.
+
 <!-- with: passages -->
 "passages" are pieces of the publication a search for this field found best, each under its letter, with its kind, page and title.
 

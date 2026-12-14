@@ -81,6 +81,21 @@
     },
     {
       "insert": {
+        "id": "publication_title",
+        "box": "ask",
+        "preset": "publication_title",
+        "rules": {
+          "show_title_page": "always",
+          "field_text": "whole",
+          "field_example": true,
+          "temperature": 0,
+          "max_tokens": 2048
+        }
+      },
+      "after": "lists"
+    },
+    {
+      "insert": {
         "id": "works",
         "box": "ask",
         "preset": "works",

@@ -1654,6 +1654,40 @@ def document_context_of(db_path: Optional[Path],
     return context_of
 
 
+def make_front(db_path: Optional[Path],
+               index_doi: Optional[Callable] = None) -> Callable:
+    """front(document_id) -> what stands before a document's own pages
+    (`addressed.Reader.front`): {"cover": the Sources of the pages stage 4
+    set aside as put in front of it (Covers), in their order, "doi": the
+    DOI the corpus index holds for it (*index_doi(conn, document_id)*, the
+    profile's, None where it has none)}. Each call on its own read-only
+    connection; {} where there is no database."""
+    def front(document_id) -> dict:
+        if db_path is None:
+            return {}
+        from docpipe.inference import db as inference_db
+        conn = sqlite3.connect(readonly_uri(db_path), uri=True)
+        conn.row_factory = sqlite3.Row
+        try:
+            try:
+                ids = [int(row[0]) for row in conn.execute(
+                    "SELECT id FROM Covers WHERE document = ? "
+                    "ORDER BY cover_number", (document_id,))]
+            except sqlite3.Error:       # a database before format 4
+                ids = []
+            cover = []
+            for owner_id in ids:
+                hit = inference_db.fetch_owner_content(conn, "cover",
+                                                       owner_id)
+                if hit is not None:
+                    cover.append(_source_of(hit))
+            doi = index_doi(conn, document_id) if index_doi else None
+            return {"cover": cover, "doi": doi}
+        finally:
+            conn.close()
+    return front
+
+
 def make_seek_probes(context_of: Optional[Callable] = None,
                      write: Optional[Callable] = None) -> Callable:
     """probes(parameter, document_id) -> the sentences a plan's passages
@@ -2608,7 +2642,9 @@ def make_reader(spec: Spec, profile, order: Callable, search_order: Callable,
                 probes: Optional[Callable] = None,
                 rerank: Optional[Callable] = None,
                 context: Optional[Callable] = None,
-                image_of: Optional[Callable] = None):
+                image_of: Optional[Callable] = None,
+                front: Optional[Callable] = None,
+                catalogue: Optional[Callable] = None):
     """The reading of a document piece by piece (`addressed.Reader`), or
     None where its spec names no order of its coordinates or the profile
     writes no prompts for it. What is asked once of a plan beside its fields
@@ -2629,7 +2665,8 @@ def make_reader(spec: Spec, profile, order: Callable, search_order: Callable,
         frame_slots=frame_slots_of(spec), each=run_each, trace=trace.event,
         budget=pieces, shares=shares, per_request=per_request,
         context=context, numbers=numbers(),
-        flow=flow_map.tree_of(profile), image_of=image_of)
+        flow=flow_map.tree_of(profile), image_of=image_of, front=front,
+        catalogue=catalogue)
 
 
 class Persistent:
@@ -2679,6 +2716,7 @@ def make_harvest(spec: Spec, *, db_path: Optional[Path], out: Path,
                  else (lambda stage, name: None))
     context_of = document_context_of(
         db_path, component("extraction", "document_context"))
+    front_of = make_front(db_path, component("completion", "index_doi"))
     seek = make_seek_probes(context_of)
     # The figures are written out by the step of the flow that does it
     # (`engine.Engine.writes_figures`) and kept under the harvest.
@@ -2702,7 +2740,10 @@ def make_harvest(spec: Spec, *, db_path: Optional[Path], out: Path,
             # The picture a coordinate request may ask for: the figure's
             # crop where the run attaches images (owner decision
             # 2026-11-12).
-            lambda source: image_path_of(source, image_root))
+            lambda source: image_path_of(source, image_root), front_of,
+            # What a step that reads before the catalogue's step looks up
+            # by a DOI (owner decision 2026-12-14), the profile's.
+            component("completion", "record_by_doi"))
         if reader is not None:
             reader.checking = checking
         return reader

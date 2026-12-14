@@ -42,6 +42,15 @@ def __init__(self, recorded: str, configured: str)
 def core_sql() -> str
 ```
 
+### table_statement
+
+```python
+def table_statement(table: str) -> str
+```
+
+The statement of the core schema that makes *table* where it is not
+there.
+
 ### profile_sql
 
 ```python
@@ -95,9 +104,9 @@ def migrate(connection: sqlite3.Connection) -> int
 ```
 
 Bring a database of an older format up to this one. Returns the
-format it had. Adds what is missing and touches nothing that is there;
-format 2 writes Embeddings anew with every row it held
-(`_pieces_of_embeddings`).
+format it had. Adds what is missing, a core table or a column, and
+touches nothing that is there; format 2 writes Embeddings anew with
+every row it held (`_pieces_of_embeddings`).
 
 ### note_embedding
 

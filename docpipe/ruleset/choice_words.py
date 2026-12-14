@@ -262,9 +262,10 @@ CHOICE_WORDS = {'decimal_mark': {',': ('Comma',
  'publication_description': {'with_title': ('With the title',
                                             'The publication is described '
                                             'to the model as this '
-                                            'publication together with the '
-                                            'first line of the title page, '
-                                            'which names it.'),
+                                            'publication together with its '
+                                            'title, where a step said it, '
+                                            'else as this publication '
+                                            'alone.'),
                              'plain': ('Plain',
                                        'The publication is described to '
                                        'the model as this publication '

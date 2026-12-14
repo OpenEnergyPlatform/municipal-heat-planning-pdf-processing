@@ -409,12 +409,12 @@ def test_the_front_matter_is_kept_by_the_rule():
     assert kept_content([removed(section("X", "y", 9))], {1}) == [""]
 
 
-def test_a_cover_page_is_dropped_by_the_rule():
+def test_a_cover_page_is_set_aside_by_the_rule():
     cover = {**section("Repository", "Open access archive", 1),
-             "_action": "cover"}
-    assert kept_content([cover], {1}) == []
+             "_action": "cover", "cover_line": "Open access archive"}
+    assert kept_content([dict(cover)], {1}) == []
     with rules.overlaid(drop_cover_pages=False):
-        assert kept_content([cover], {1}) == ["Open access archive"]
+        assert kept_content([dict(cover)], {1}) == ["Open access archive"]
 
 
 def test_a_bare_heading_is_folded_by_the_rule():

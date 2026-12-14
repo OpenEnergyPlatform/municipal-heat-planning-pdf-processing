@@ -112,6 +112,29 @@ leaves the row as it is. Returns {"documents": written, "with_holes":
 documents that have some, "items": tables and figures without content}.
 No model, one JSON read per document.
 
+### cover_rows
+
+```python
+def cover_rows(merged: dict) -> list
+```
+
+[(title, content, page_number)] of the covers a merged document.json
+keeps apart from its sections (`COVER_KEY`), in their order.
+
+### note_covers
+
+```python
+def note_covers(db_path: Path, root_dir: Path) -> dict
+```
+
+Covers of every document under *root_dir* from its merged
+document.json: the pages stage 4 set aside as put in front of the
+publication (owner decision 2026-12-14), each with its heading, text and
+page. A document whose covers stand as they are keeps their rows and
+their numbers, so that a value read from one still finds it; one whose
+covers changed gets them anew. Returns {"documents": written,
+"covers": rows written}. No model, one JSON read per document.
+
 ### enrich_caption
 
 ```python

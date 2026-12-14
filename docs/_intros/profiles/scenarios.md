@@ -381,6 +381,18 @@ unbacked coordinate). A top-up pass does not run the names again, as it does not
 run the compute step again. A short name is marked by the step `name_forms`
 below (`value_short`), not by the names request.
 
+## The title before the list of works
+
+Before the list of works is used, the step `publication_title` says what the
+publication is called (owner decision 2026-12-14): the title of its record in the
+catalogue where the DOI the corpus index holds finds one, else its DOI and then
+its title read on the title page and on the pages put in front of it (`Covers`,
+which stage 4 sets aside), each a value of its field, checked as every value is;
+the title of the record a DOI read finds goes first. The first entry of the list
+of works is "this publication: <title>", "this publication" alone without one.
+The step that asks the fields of the whole document does not ask a field this
+step gave.
+
 ## Works beside the publication
 
 A publication presents, compares, reviews or cites other works, and a value may be

@@ -895,6 +895,20 @@ context_of(document_id): what the document says of itself (the
 profile's `document_context`), each call on its own read-only
 connection; {} where the profile has none.
 
+### make_front
+
+```python
+def make_front(db_path: Optional[Path],
+               index_doi: Optional[Callable] = None) -> Callable
+```
+
+front(document_id) -> what stands before a document's own pages
+(`addressed.Reader.front`): {"cover": the Sources of the pages stage 4
+set aside as put in front of it (Covers), in their order, "doi": the
+DOI the corpus index holds for it (*index_doi(conn, document_id)*, the
+profile's, None where it has none)}. Each call on its own read-only
+connection; {} where there is no database.
+
 ### make_seek_probes
 
 ```python
@@ -1333,7 +1347,9 @@ def make_reader(spec: Spec, profile, order: Callable, search_order: Callable,
                 probes: Optional[Callable] = None,
                 rerank: Optional[Callable] = None,
                 context: Optional[Callable] = None,
-                image_of: Optional[Callable] = None)
+                image_of: Optional[Callable] = None,
+                front: Optional[Callable] = None,
+                catalogue: Optional[Callable] = None)
 ```
 
 The reading of a document piece by piece (`addressed.Reader`), or

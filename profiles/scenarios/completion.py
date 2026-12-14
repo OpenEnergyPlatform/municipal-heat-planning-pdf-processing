@@ -169,6 +169,27 @@ def by_doi(doi: str) -> Optional[dict]:
         raise
 
 
+def record_by_doi(doi) -> Optional[dict]:
+    """The record the catalogue holds under *doi*, None where it holds none
+    or does not answer, as `complete` takes it: an answer with an error is
+    none, a catalogue that cannot be reached is down for the run
+    (`went_offline`). What a step that reads before the catalogue's step
+    looks up with (`profiles/scenarios/blocks.publication_title`), handed
+    to it by the run (`addressed.Reader.catalogue`)."""
+    doi = bare_doi(doi) if doi else None
+    if not doi or offline():
+        return None
+    try:
+        return by_doi(doi)
+    except urllib.error.HTTPError:          # it answered, with an error
+        return None
+    except OSError:                         # it could not be reached
+        went_offline()
+        return None
+    except ValueError:                      # its reply was no record
+        return None
+
+
 def _name_word() -> str:
     """What a word of a name looks like: letters, at least as many as the
     rule `name_word_least_letters` says."""

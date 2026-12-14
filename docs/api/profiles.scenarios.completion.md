@@ -115,6 +115,19 @@ def by_doi(doi: str) -> Optional[dict]
 
 The record OpenAlex holds under *doi*, or None where it holds none.
 
+### record_by_doi
+
+```python
+def record_by_doi(doi) -> Optional[dict]
+```
+
+The record the catalogue holds under *doi*, None where it holds none
+or does not answer, as `complete` takes it: an answer with an error is
+none, a catalogue that cannot be reached is down for the run
+(`went_offline`). What a step that reads before the catalogue's step
+looks up with (`profiles/scenarios/blocks.publication_title`), handed
+to it by the run (`addressed.Reader.catalogue`).
+
 ### words
 
 ```python

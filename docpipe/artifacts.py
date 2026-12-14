@@ -32,6 +32,13 @@ REFINEMENT_PARTIAL_JSON = (
 VISUALS_JSON          = f"{DIR_RESULTS}/visuals.json"           # visuals
 DOCUMENT_JSON         = f"{DIR_RESULTS}/document.json"          # chunking (merge) → database
 CONTEXT_SENTENCES_JSON = f"{DIR_RESULTS}/context_sentences.json"  # chunking (rule context_sentence)
+# The key of SECTIONS_REFINED_JSON and DOCUMENT_JSON under which stage 4 keeps
+# the pages the publisher, a repository or the download put in front of a
+# publication: set aside, not among the sections (owner decision 2026-12-14).
+# The database keeps them as Covers; nothing embeds, searches or reads them
+# for values, and the harvest shows them only where it asks what a
+# publication says of itself.
+COVER_KEY = "cover"
 
 # What the stages after stage 3 and stage 5 read of these two files is written
 # down in docpipe/schemas/<name>.schema.json. Each file carries the version of

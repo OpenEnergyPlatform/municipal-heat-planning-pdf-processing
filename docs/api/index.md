@@ -77,7 +77,7 @@ is for and what it hands to what; this is the reference.
 - [docpipe.chunking.chunking](docpipe.chunking.chunking.md): Builds embedding inputs from merged section data. (1 class, 2 functions)
 - [docpipe.chunking.config](docpipe.chunking.config.md): Central configuration for the chunkingandembedding module.
 - [docpipe.chunking.context](docpipe.chunking.context.md): A sentence of context before each table and figure of the index. (21 functions)
-- [docpipe.chunking.database](docpipe.chunking.database.md): Inserts sections, tables and images from merged data, and writes FAISS embedding ids back to the database. (1 class, 24 functions)
+- [docpipe.chunking.database](docpipe.chunking.database.md): Inserts sections, tables and images from merged data, and writes FAISS embedding ids back to the database. (1 class, 26 functions)
 - [docpipe.chunking.embedding](docpipe.chunking.embedding.md): Creates text and vision-language embeddings and builds the FAISS index, as chunking's third step. (3 classes, 11 functions)
 - [docpipe.chunking.merge](docpipe.chunking.merge.md): Merges the preprocessing and imageprocessing outputs as chunking's first step. (2 functions)
 - [docpipe.chunking.models](docpipe.chunking.models.md): Data structures for the chunkingandembedding module. (1 class)
@@ -172,7 +172,7 @@ is for and what it hands to what; this is the reference.
 - [docpipe.extraction.remap](docpipe.extraction.remap.md): Re-resolves a moved or grown vocabulary against a harvest already on disk. (10 functions)
 - [docpipe.extraction.replies](docpipe.extraction.replies.md): The reply each extraction request asks for, as a JSON schema. (5 functions)
 - [docpipe.extraction.review](docpipe.extraction.review.md): Reads again, under a narrower window, the values at the lowest trust level. (8 functions)
-- [docpipe.extraction.runner](docpipe.extraction.runner.md): Wires the pure harvest loop of `pipeline.py` to the live stack. (5 classes, 146 functions)
+- [docpipe.extraction.runner](docpipe.extraction.runner.md): Wires the pure harvest loop of `pipeline.py` to the live stack. (5 classes, 147 functions)
 - [docpipe.extraction.scheduler](docpipe.extraction.scheduler.md): One queue for every model request of a run, served oldest document first. (8 classes, 6 functions)
 - [docpipe.extraction.schema](docpipe.extraction.schema.md): Builds a JSON Schema for the harvest, the stamp and the trace. (7 functions)
 - [docpipe.extraction.scratch](docpipe.extraction.scratch.md): Where a column of one's own lives, and why its harvest stays there. (1 function)
@@ -272,7 +272,7 @@ is for and what it hands to what; this is the reference.
 - [docpipe.refinement.config](docpipe.refinement.config.md): Configuration and system prompt for the text-refinement module. (11 functions)
 - [docpipe.refinement.corrections](docpipe.refinement.corrections.md): Applies a model's edit list to a section and refuses the edits that do not hold up. (1 class, 2 functions)
 - [docpipe.refinement.pipeline](docpipe.refinement.pipeline.md): Orchestrates the textrefinement stage. (5 functions)
-- [docpipe.refinement.refine](docpipe.refinement.refine.md): Runs Stage 4, the LLM-based refinement of Stage 3 sections. (2 classes, 4 functions)
+- [docpipe.refinement.refine](docpipe.refinement.refine.md): Runs Stage 4, the LLM-based refinement of Stage 3 sections. (2 classes, 5 functions)
 - [docpipe.refinement.replies](docpipe.refinement.replies.md): The reply each refinement request asks for, as a JSON schema. (1 function)
 - [docpipe.refinement.split](docpipe.refinement.split.md): Cuts a section too long to be one retrieval chunk into several, each a self-contained citation unit. (1 class, 12 functions)
 
@@ -310,7 +310,7 @@ is for and what it hands to what; this is the reference.
 
 - [docpipe.store](docpipe.store.md): Exposes the database layer, its core schema, its profile schema, and the queries run over them.
 - [docpipe.store.documents](docpipe.store.documents.md): Writes and reads the core's Documents table. (7 functions)
-- [docpipe.store.schema](docpipe.store.schema.md): Builds a database from the core schema plus a profile's own schema. (1 class, 15 functions)
+- [docpipe.store.schema](docpipe.store.schema.md): Builds a database from the core schema plus a profile's own schema. (1 class, 16 functions)
 
 ## docpipe.visuals
 
@@ -351,10 +351,10 @@ is for and what it hands to what; this is the reference.
 
 ## profiles.scenarios
 
-- [profiles.scenarios.blocks](profiles.scenarios.blocks.md): What only scenario papers ask (owner decisions 2026-11-12: the plan of the general blocks, point 8, and in the evening every question is "Ask the model" with a preset): the works a publication presents, compares or cites, the work of a value, and the entry of a scenario's name in the document's list. (9 functions)
+- [profiles.scenarios.blocks](profiles.scenarios.blocks.md): What only scenario papers ask (owner decisions 2026-11-12: the plan of the general blocks, point 8, and in the evening every question is "Ask the model" with a preset): the works a publication presents, compares or cites, the work of a value, and the entry of a scenario's name in the document's list. (10 functions)
 - [profiles.scenarios.catalog](profiles.scenarios.catalog.md): How the publications present themselves in the picker: by title and year, filtered by year and venue. (1 class)
 - [profiles.scenarios.choices](profiles.scenarios.choices.md): What a scenario paper is asked once it is read (owner decisions 2026-11-25, on the OEKG's review of a bundle). (5 functions)
-- [profiles.scenarios.completion](profiles.scenarios.completion.md): What a publication's own text leaves open of its identity, looked up in an open catalogue (owner decisions 2026-11-04). (22 functions)
+- [profiles.scenarios.completion](profiles.scenarios.completion.md): What a publication's own text leaves open of its identity, looked up in an open catalogue (owner decisions 2026-11-04). (23 functions)
 - [profiles.scenarios.config](profiles.scenarios.config.md): Constants for the scenarios profile.
 - [profiles.scenarios.extraction](profiles.scenarios.extraction.md): Extraction stage wiring: where the scenarios spec lives, and the list that is only closed once a document is named. (6 functions)
 - [profiles.scenarios.front](profiles.scenarios.front.md): What a publication says of itself, and which reading of it goes first (owner decisions 2026-11-05). (6 functions)

@@ -1483,6 +1483,18 @@ class Plan:
                                  enumerate(view)}
                        for numbers, view in self.views.items()}
         self.title_page = title_page_of(list(self.passages.values()))
+        # The pages put in front of the publication (Covers), as passages
+        # and as the lines a request shows of them: none of the plan's
+        # pieces, shown only where a step asks what the publication says of
+        # itself (`profiles/scenarios/blocks.publication_title`).
+        self.cover_passages: dict = {}
+        self.cover: list = []             # [(Line, Source)]
+        # What the publication is called, where a step has said it before
+        # its list of works is used, and the fields a step has given for
+        # the document already, which no later step asks again (owner
+        # decision 2026-12-14).
+        self.publication_title: Optional[str] = None
+        self.given: set = set()
         self.settings: list = []          # [(Line, Source)]
         self.bases: list = []             # `pipeline.named_years` entries
         self.lists: dict = {}
@@ -1960,6 +1972,12 @@ class Reader:
     a field with a list reads and how often an answer that did not hold is
     asked again. *image_of(source)* is the picture of a figure a coordinate
     request may ask for (`IMAGE`), None where the run attaches none.
+    *front(document_id)* is what stands before the document's own pages:
+    {"cover": the passages of the pages put in front of it (Covers),
+    "doi": the DOI the corpus index holds for it}, {} where nothing does.
+    *catalogue(doi)* is the record the catalogue holds under a DOI, None
+    where it holds none or the run looks nothing up there, so that a dry run
+    can keep a look-up instead of making it.
     """
 
     def __init__(self, spec, asks: Asks, order: Callable, *,
@@ -1977,9 +1995,13 @@ class Reader:
                  per_request: Optional[int] = None,
                  context: Optional[Callable] = None, numbers=None,
                  flow: Optional[list] = None,
-                 image_of: Optional[Callable] = None):
+                 image_of: Optional[Callable] = None,
+                 front: Optional[Callable] = None,
+                 catalogue: Optional[Callable] = None):
         self.spec = spec
         self.image_of = image_of or (lambda source: None)
+        self.front = front or (lambda document_id: {})
+        self.catalogue = catalogue or (lambda doi: None)
         self.asks = asks
         self.order = order
         self.search_order = search_order or order
@@ -2189,12 +2211,31 @@ class Reader:
         for kind in kinds:
             plan.names.setdefault(kind, Names(kind))
         if self.works_field is not None:
-            title = plan.title_page[0][0].text if plan.title_page else ""
-            plain = rules.get("publication_description") == "plain"
-            plan.names.setdefault("work", Names("work", Entry(
-                "this publication", "this publication" + (
-                    f": {title}" if title and not plain else ""), 0, title)
+            plan.names.setdefault("work", Names("work", self.this_publication(
+                plan.publication_title)
                 if rules.get("this_publication_first") else None))
+
+    @staticmethod
+    def this_publication(title: Optional[str]) -> Entry:
+        """The first entry of a list of works: this publication, described
+        with its title where a step has said it (owner decision 2026-12-14),
+        else as "this publication" alone; never with a line of its first
+        page that may be none of its title."""
+        title = (title or "").strip()
+        plain = rules.get("publication_description") == "plain"
+        return Entry("this publication", "this publication" + (
+            f": {title}" if title and not plain else ""), 0, title)
+
+    def titled(self, plan: Plan, title: Optional[str]) -> None:
+        """The publication's *title*, said before its list of works is used:
+        the first entry of the list describes it with it."""
+        plan.publication_title = (title or "").strip() or None
+        names = plan.names.get("work")
+        if names is None or not names.entries \
+                or names.entries[0].label != "this publication":
+            return
+        with names.lock:
+            names.entries[0] = self.this_publication(plan.publication_title)
 
     # -- the document ------------------------------------------------------------
 
@@ -2258,11 +2299,14 @@ class Reader:
 
     @staticmethod
     def _finds(plan: Plan, shown: Shown, reply, listed=None,
-               numeric: bool = False) -> tuple:
+               numeric: bool = False, passages: Optional[dict] = None
+               ) -> tuple:
         """([Found] that hold, [(entry, why)] that do not) of a reply: a
         number's words name exactly one number, and a find of a field with
-        a list names a number of it (`not_an_option`)."""
+        a list names a number of it (`not_an_option`). *passages* are those
+        an address may name, the plan's where None."""
         held, refused = [], []
+        passages = plan.passages if passages is None else passages
         asked = trace.last_request(plan.document_id)
         notes: list = []
         for index, entry in enumerate(reply.get("found") or ()):
@@ -2270,7 +2314,7 @@ class Reader:
                 notes.append({"i": index, "held": False,
                               "why": "not_an_object"})
                 continue
-            got = resolve(shown, entry, plan.passages)
+            got = resolve(shown, entry, passages)
             if got.why is None and numeric \
                     and rules.get("words_need_number") \
                     and number_of(got.words) is None:

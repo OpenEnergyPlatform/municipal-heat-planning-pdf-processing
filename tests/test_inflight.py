@@ -627,6 +627,9 @@ UNORDERED_ALLOWED = {
         "request",
     ("docpipe/chunking/database.py", "note_holes"):
         "notes what earlier stages left without content, sends no request",
+    ("docpipe/chunking/database.py", "note_covers"):
+        "writes the pages stage 4 set aside into the database, sends no "
+        "request",
     ("docpipe/chunking/database.py", "update_database"):
         "writes the database, sends no request",
     ("docpipe/chunking/database.py", "enrich_bbox"):

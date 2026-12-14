@@ -550,6 +550,12 @@ and *per_request* where those are not given, how many times the budget
 a field with a list reads and how often an answer that did not hold is
 asked again. *image_of(source)* is the picture of a figure a coordinate
 request may ask for (`IMAGE`), None where the run attaches none.
+*front(document_id)* is what stands before the document's own pages:
+{"cover": the passages of the pages put in front of it (Covers),
+"doi": the DOI the corpus index holds for it}, {} where nothing does.
+*catalogue(doi)* is the record the catalogue holds under a DOI, None
+where it holds none or the run looks nothing up there, so that a dry run
+can keep a look-up instead of making it.
 
 #### Reader.\_\_init\_\_
 
@@ -569,7 +575,9 @@ def __init__(self, spec, asks: Asks, order: Callable, *,
              per_request: Optional[int] = None,
              context: Optional[Callable] = None, numbers=None,
              flow: Optional[list] = None,
-             image_of: Optional[Callable] = None)
+             image_of: Optional[Callable] = None,
+             front: Optional[Callable] = None,
+             catalogue: Optional[Callable] = None)
 ```
 
 #### Reader.span_marks
@@ -640,6 +648,27 @@ The lists of names a document builds while it is read: its
 scenarios (a field or coordinate the spec merges) and its works
 (where the profile keeps them), the publication itself the first
 work.
+
+#### Reader.this_publication
+
+```python
+@staticmethod
+def this_publication(title: Optional[str]) -> Entry
+```
+
+The first entry of a list of works: this publication, described
+with its title where a step has said it (owner decision 2026-12-14),
+else as "this publication" alone; never with a line of its first
+page that may be none of its title.
+
+#### Reader.titled
+
+```python
+def titled(self, plan: Plan, title: Optional[str]) -> None
+```
+
+The publication's *title*, said before its list of works is used:
+the first entry of the list describes it with it.
 
 #### Reader.halves
 
