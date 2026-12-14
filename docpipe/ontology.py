@@ -151,16 +151,27 @@ def index(graph, language: str) -> dict:
                 # First kind wins, and the order above is deliberate: a term
                 # typed both owl:Class and something else is a class here.
                 continue
-            foreign = sorted(str(a) for a in graph.objects(subject, alternative)
-                             if getattr(a, "language", None) == language)
-            if not foreign:
-                # The closure labels most alternatives without a language tag.
-                # Taking them all is worse than taking none: a synonym of
-                # another language would be offered to the model as a spelling
-                # of this one.
-                foreign = sorted(
-                    str(a) for a in graph.objects(subject, alternative)
-                    if getattr(a, "language", None) is None)
+            # The alternatives in the corpus' language, never one tagged with
+            # another language, which would be offered to the model as a
+            # spelling of this one. An alternative without a tag is written
+            # in the language of the term's label: the closure tags most
+            # alternatives with nothing and its labels in English. So where
+            # the label is in the corpus' language the untagged stand beside
+            # the tagged; elsewhere they are taken only where none is tagged
+            # in it. Since OEO 2.15.0 a term's former label is an alternative
+            # tagged in English beside the untagged ones: taken alone, the
+            # tagged dropped the untagged, and "CRF sector division" lost
+            # "CRF", "NIR sector division", "common reporting format" and
+            # "national inventory report sector division".
+            offered = list(graph.objects(subject, alternative))
+            tagged = [a for a in offered
+                      if getattr(a, "language", None) == language]
+            untagged = [a for a in offered
+                        if getattr(a, "language", None) is None]
+            foreign = sorted(str(a) for a in (
+                tagged + untagged
+                if getattr(label, "language", None) == language
+                else tagged or untagged))
             meaning = graph.value(subject, definition)
             if kind == "individual":
                 # An individual has no superclass. A predicate's range names

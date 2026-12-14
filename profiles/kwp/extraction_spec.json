@@ -648,7 +648,7 @@
         "OEO_00010019": {
           "label": "PtL-Kraftstoff",
           "spellings": [],
-          "definition": "PtL fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy."
+          "definition": "Power-to-liquid (PtL) fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy."
         },
         "OEO_00010093": {
           "label": "Fluss",
@@ -2040,7 +2040,7 @@
                 "Kohlendioxidemissionen",
                 "CO2-Ausstoß"
               ],
-              "definition": "A CO2 emission value is a greenhouse gas emission value that quantifies a CO2 emission rate and has a mass unit.",
+              "definition": "A carbon dioxide (CO2) emission value is a greenhouse gas emission value that quantifies a carbon dioxide emission rate and has a mass unit.",
               "gloss": "CO2-Emissionswert: Quantifiziert eine CO2-Emissionsrate mit Masseneinheit, nur Kohlendioxid, etwa in t CO2."
             },
             "OEO_00140083": {
@@ -2646,7 +2646,7 @@
             "OEO_00350001": {
               "label": "BIP-Wachstum",
               "spellings": [],
-              "definition": "Annual GDP growth is an economic value that quantifies the difference between GDP in one year compared to the previous year."
+              "definition": "Annual gross domestic product (GDP) growth is an economic value that quantifies the difference between gross domestic product in one year compared to the previous year."
             },
             "OEO_00140050": {
               "label": "Wirkungsgrad",

@@ -375,7 +375,7 @@
           "spellings": [
             "carbon dioxide emission"
           ],
-          "definition": "A CO2 emission is an emission that releases carbon dioxide."
+          "definition": "A carbon dioxide (CO2) emission is an emission that releases carbon dioxide."
         },
         "https://openenergyplatform.org/ontology/oeo/OEO_00340006": {
           "label": "regionalisation",
@@ -511,17 +511,17 @@
             "common reporting format",
             "national inventory report sector division"
           ],
-          "definition": "The common reporting format (CRF) is a sector division used for compiling national inventory reports on greenhouse gas emissions and providing emission relevant data in so called CRF tables."
+          "definition": "The common reporting format (CRF) sector division is a sector division used for compiling national inventory reports on greenhouse gas emissions and providing emission relevant data in so-called common reporting format (CRF) tables."
         },
         "https://openenergyplatform.org/ontology/oeo/OEO_00010402": {
           "label": "CRF-based sector division",
           "spellings": [],
-          "definition": "A CRF-based sector division is a sector division that is derived from a common reporting format."
+          "definition": "A common-reporting-format-based (CRF-based) sector division is a sector division that is derived from a common reporting format."
         },
         "https://openenergyplatform.org/ontology/oeo/OEO_00010403": {
           "label": "EU legislation sector division",
           "spellings": [],
-          "definition": "An EU legislation sector division is a sector division that is used in EU legislation."
+          "definition": "A European Union (EU) legislation sector division is a sector division that is used in European Union legislation."
         },
         "https://openenergyplatform.org/ontology/oeo/OEO_00010407": {
           "label": "energy balance sector division",
@@ -531,12 +531,12 @@
         "https://openenergyplatform.org/ontology/oeo/OEO_00010304": {
           "label": "NC/BR sector division",
           "spellings": [],
-          "definition": "The NC/BR sector division is a CRF-based sector division defined by the UNFCCC reporting guidelines on national communications for Parties included in Annex I to the Convention.\n(https://unfccc.int/sites/default/files/resource/cp2019_13a01_adv.pdf, 6/CP.25, VI, Table 2)"
+          "definition": "The National Communications and Biennial Reports (NC/BR) sector division is a CRF-based sector division defined by the UNFCCC reporting guidelines on national communications for Parties included in Annex I to the Convention.\n(https://unfccc.int/sites/default/files/resource/cp2019_13a01_adv.pdf, 6/CP.25, VI, Table 2)"
         },
         "https://openenergyplatform.org/ontology/oeo/OEO_00010130": {
           "label": "EU emission sector division",
           "spellings": [],
-          "definition": "An EU emission sector division is an EU legislation sector division used in the EU climate policy."
+          "definition": "A European Union (EU) emission sector division is an EU legislation sector division used in the EU climate policy."
         },
         "https://openenergyplatform.org/ontology/oeo/OEO_00000242": {
           "label": "CRF sectors (IPCC 2006)",
@@ -2016,7 +2016,7 @@
         "https://openenergyplatform.org/ontology/oeo/OEO_00020321": {
           "label": "CO2 emission scenario",
           "spellings": [],
-          "definition": "A CO2 emission scenario is an emission scenario that describes a possible CO2 emission trajectory."
+          "definition": "A carbon dioxide (CO2) emission scenario is an emission scenario that describes a possible carbon dioxide emission trajectory."
         },
         "https://openenergyplatform.org/ontology/oeo/OEO_00030010": {
           "label": "energy scenario",

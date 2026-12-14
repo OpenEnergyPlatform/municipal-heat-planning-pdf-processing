@@ -2193,7 +2193,7 @@ The entry of the parameter's own vocabulary the wording resolved to. Null when t
 
 <details><summary>What it may answer (18)</summary>
 
-- **CO2 emission scenario** → `https://openenergyplatform.org/ontology/oeo/OEO_00020321` — A CO2 emission scenario is an emission scenario that describes a possible CO2 emission trajectory.
+- **CO2 emission scenario** → `https://openenergyplatform.org/ontology/oeo/OEO_00020321` — A carbon dioxide (CO2) emission scenario is an emission scenario that describes a possible carbon dioxide emission trajectory.
 - **climate scenario** → `https://openenergyplatform.org/ontology/oeo/OEO_00030007` — A climate scenario is a scenario that describes a possible future state of a climate system.
 - **economic scenario** → `https://openenergyplatform.org/ontology/oeo/OEO_00030008` — An economic scenario is a scenario that describes a possible future state of economic systems.
 - **emission scenario** → `https://openenergyplatform.org/ontology/oeo/OEO_00030009` — An emission scenario is a scenario that describes a possible emission trajectory.
@@ -2902,7 +2902,7 @@ The entry of the parameter's own vocabulary the wording resolved to. Null when t
 
 <details><summary>What it may answer (32)</summary>
 
-- **CO2 emission** → `https://openenergyplatform.org/ontology/oeo/OEO_00260007` — A CO2 emission is an emission that releases carbon dioxide.
+- **CO2 emission** → `https://openenergyplatform.org/ontology/oeo/OEO_00260007` — A carbon dioxide (CO2) emission is an emission that releases carbon dioxide.
   - also written: carbon dioxide emission
 - **acceptance** → `https://openenergyplatform.org/ontology/oeo/OEO_00360000` — Acceptance is a realizable entity that represents the attitude of a person or organisation with respect to a certain constructional, (infra)structural or political measure that may be realized in, affected by or results of complex processes like discussions, communications, transformative measures or former personal experiences.
 - **decarbonisation pathway** → `https://openenergyplatform.org/ontology/oeo/OEO_00010212` — A decarbonisation pathway is a policy that aims at long-term emissions reductions.
@@ -4400,13 +4400,13 @@ The entry of the parameter's own vocabulary the wording resolved to. Null when t
 <details><summary>What it may answer (17)</summary>
 
 - **BSI-KritisV sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00360044` — The BSI-KritisV sector division is a sector division by the German regulation BSI-Kritisverordnung (BSI-KritisV) defining eight sectors that contain critical infrastructures.
-- **CRF sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010055` — The common reporting format (CRF) is a sector division used for compiling national inventory reports on greenhouse gas emissions and providing emission relevant data in so called CRF tables.
+- **CRF sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010055` — The common reporting format (CRF) sector division is a sector division used for compiling national inventory reports on greenhouse gas emissions and providing emission relevant data in so-called common reporting format (CRF) tables.
   - also written: CRF, NIR sector division, common reporting format, national inventory report sector division
 - **CRF sectors (IPCC 1996)** → `https://openenergyplatform.org/ontology/oeo/OEO_00000243` — CRF sectors (IPCC 1996) is a version of the common reporting format that was used for national greenhouse gas inventories until the year 2014. It implements the Revised 1996 IPCC Guidelines for National Greenhouse Gas Inventories (with some deviations).
 - **CRF sectors (IPCC 2006)** → `https://openenergyplatform.org/ontology/oeo/OEO_00000242` — CRF sectors (IPCC 2006) is a version of the common reporting format that was used for national greenhouse gas inventories since the year 2015. It implements the 2006 IPCC Guidelines for National Greenhouse Gas Inventories (with some deviations).
-- **CRF-based sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010402` — A CRF-based sector division is a sector division that is derived from a common reporting format.
-- **EU emission sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010130` — An EU emission sector division is an EU legislation sector division used in the EU climate policy.
-- **EU legislation sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010403` — An EU legislation sector division is a sector division that is used in EU legislation.
+- **CRF-based sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010402` — A common-reporting-format-based (CRF-based) sector division is a sector division that is derived from a common reporting format.
+- **EU emission sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010130` — A European Union (EU) emission sector division is an EU legislation sector division used in the EU climate policy.
+- **EU legislation sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010403` — A European Union (EU) legislation sector division is a sector division that is used in European Union legislation.
 - **Eurostat energy balance sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00000160` — The concept of "energy balance" is an accounting framework for the compilation and understanding of data on all energy products entering, exiting and being used in a country. The energy balance is the most complete statistical accounting of energy products and their flow in the economy. Columns of the energy balance represent energy products (fuels). Rows represent energy flows.
 
 The energy balance expresses all forms of energy in a common accounting unit. The balance shows the relationships between supply, inputs to the energy transformation processes and their outputs as well as the actual energy consumption by different sectors of end-use.
@@ -4414,7 +4414,7 @@ The energy balance expresses all forms of energy in a common accounting unit. Th
 - **GovReg sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010163` — The GovReg sector division is a sector division defined in Annex XXV, Table 1a of Commission Implementing Regulation (EU) 2020/1208. It uses CRF sectors (IPCC 2006) and adds further sectors.
 - **KSG sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010056` — The KSG sector division is a CRF-based sector division defined in annex 1 of the Bundes-Klimaschutzgesetz (KSG).
 - **MMR sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010204` — The MMR sector division is an EU emission sector division defined in Annex XII, Table 1 of Commission Implementing Regulation (EU) 749/2014. It uses CRF sectors (IPCC 2006) and adds further sectors.
-- **NC/BR sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010304` — The NC/BR sector division is a CRF-based sector division defined by the UNFCCC reporting guidelines on national communications for Parties included in Annex I to the Convention.
+- **NC/BR sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010304` — The National Communications and Biennial Reports (NC/BR) sector division is a CRF-based sector division defined by the UNFCCC reporting guidelines on national communications for Parties included in Annex I to the Convention.
 (https://unfccc.int/sites/default/files/resource/cp2019_13a01_adv.pdf, 6/CP.25, VI, Table 2)
 - **Renewable Energy Directive sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00000355` — The Renewable Energy Directive sector division is a sector division used in the Renewable Energy Directive of the European Union.
 - **energy balance sector division** → `https://openenergyplatform.org/ontology/oeo/OEO_00010407` — An energy balance sector division is a sector division that is defined by an energy balance calculation method.

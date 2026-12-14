@@ -457,7 +457,7 @@ drawing reads are published field by field at
 [../contract/scenarios.md](../contract/scenarios.md). This profile's own
 half of that audit, `profiles/scenarios/vocabulary.py`, pins 280 ontology
 identifiers named in the spec, plus the 249 OEKG study regions, against
-the OEO release of its last refresh (2.14.0 since 2026-11-04).
+the OEO release of its last refresh (2.15.0 since 2026-12-14).
 `python -m profiles.scenarios.vocabulary --refresh` pulls the OEO
 closure, the live study regions and the groups of countries (the R5, R9 and R10
 regions and each model's own regions, with the

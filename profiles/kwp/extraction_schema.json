@@ -1455,7 +1455,7 @@
         "uri": "OEO_00140078"
        },
        "PtL-Kraftstoff": {
-        "meaning": "PtL fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.",
+        "meaning": "Power-to-liquid (PtL) fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.",
         "uri": "OEO_00010019"
        },
        "Raffineriegas": {
@@ -4763,7 +4763,7 @@
         "uri": "OEO_00140078"
        },
        "PtL-Kraftstoff": {
-        "meaning": "PtL fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.",
+        "meaning": "Power-to-liquid (PtL) fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.",
         "uri": "OEO_00010019"
        },
        "Raffineriegas": {
@@ -8485,7 +8485,7 @@
         "uri": "OEO_00140078"
        },
        "PtL-Kraftstoff": {
-        "meaning": "PtL fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.",
+        "meaning": "Power-to-liquid (PtL) fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.",
         "uri": "OEO_00010019"
        },
        "Raffineriegas": {
@@ -12075,7 +12075,7 @@
         "uri": "OEO_00140078"
        },
        "PtL-Kraftstoff": {
-        "meaning": "PtL fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.",
+        "meaning": "Power-to-liquid (PtL) fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.",
         "uri": "OEO_00010019"
        },
        "Raffineriegas": {
@@ -15866,7 +15866,7 @@
         "uri": "OEO_00140078"
        },
        "PtL-Kraftstoff": {
-        "meaning": "PtL fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.",
+        "meaning": "Power-to-liquid (PtL) fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.",
         "uri": "OEO_00010019"
        },
        "Raffineriegas": {
@@ -16668,7 +16668,7 @@
         "uri": "OEO_00320072"
        },
        "BIP-Wachstum": {
-        "meaning": "Annual GDP growth is an economic value that quantifies the difference between GDP in one year compared to the previous year.",
+        "meaning": "Annual gross domestic product (GDP) growth is an economic value that quantifies the difference between gross domestic product in one year compared to the previous year.",
         "uri": "OEO_00350001"
        },
        "Beimischungsquote": {

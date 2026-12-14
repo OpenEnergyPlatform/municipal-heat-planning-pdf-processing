@@ -369,7 +369,7 @@ Includes motor gasoline blending components (excluding additives/oxygenates), e.
 - **Photon** → `OEO_00230021` — A photon is a material entity that is a light particle.
 - **Plutonium** → `OEO_00140091` — Plutonium is a portion of matter with the chemical formula Pu. It has a solid normal state of matter.
 - **Primärenergieträger** → `OEO_00140078` — A primary energy carrier is an energy carrier that has the disposition primary energy carrier disposition.
-- **PtL-Kraftstoff** → `OEO_00010019` — PtL fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.
+- **PtL-Kraftstoff** → `OEO_00010019` — Power-to-liquid (PtL) fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.
 - **Raffineriegas** → `OEO_00010326` — Refinery gas is a gas mixture that is produced as a by-product of a mineral oil refining process. It mainly consists of hydrogen, methane, ethane and olefins and can be used as a fuel.
 - **Rohöl** → `OEO_00000115` — Crude oil is a portion of mater of fossil origin comprising a mixture of hydrocarbons and associated impurities, such as sulphur. It exists in the liquid phase under normal surface temperature and pressure and its physical characteristics (density, viscosity, etc.) are highly variable. This category includes field or lease condensate recovered from associated and non-associated gas where it is commingled with the commercial crude oil stream.
 - **Sekundärenergieträger** → `OEO_00140079` — A secondary energy carrier is an energy carrier that has the secondary energy carrier disposition.
@@ -1433,7 +1433,7 @@ Includes motor gasoline blending components (excluding additives/oxygenates), e.
 - **Photon** → `OEO_00230021` — A photon is a material entity that is a light particle.
 - **Plutonium** → `OEO_00140091` — Plutonium is a portion of matter with the chemical formula Pu. It has a solid normal state of matter.
 - **Primärenergieträger** → `OEO_00140078` — A primary energy carrier is an energy carrier that has the disposition primary energy carrier disposition.
-- **PtL-Kraftstoff** → `OEO_00010019` — PtL fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.
+- **PtL-Kraftstoff** → `OEO_00010019` — Power-to-liquid (PtL) fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.
 - **Raffineriegas** → `OEO_00010326` — Refinery gas is a gas mixture that is produced as a by-product of a mineral oil refining process. It mainly consists of hydrogen, methane, ethane and olefins and can be used as a fuel.
 - **Rohöl** → `OEO_00000115` — Crude oil is a portion of mater of fossil origin comprising a mixture of hydrocarbons and associated impurities, such as sulphur. It exists in the liquid phase under normal surface temperature and pressure and its physical characteristics (density, viscosity, etc.) are highly variable. This category includes field or lease condensate recovered from associated and non-associated gas where it is commingled with the commercial crude oil stream.
 - **Sekundärenergieträger** → `OEO_00140079` — A secondary energy carrier is an energy carrier that has the secondary energy carrier disposition.
@@ -2579,7 +2579,7 @@ Includes motor gasoline blending components (excluding additives/oxygenates), e.
 - **Photon** → `OEO_00230021` — A photon is a material entity that is a light particle.
 - **Plutonium** → `OEO_00140091` — Plutonium is a portion of matter with the chemical formula Pu. It has a solid normal state of matter.
 - **Primärenergieträger** → `OEO_00140078` — A primary energy carrier is an energy carrier that has the disposition primary energy carrier disposition.
-- **PtL-Kraftstoff** → `OEO_00010019` — PtL fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.
+- **PtL-Kraftstoff** → `OEO_00010019` — Power-to-liquid (PtL) fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.
 - **Raffineriegas** → `OEO_00010326` — Refinery gas is a gas mixture that is produced as a by-product of a mineral oil refining process. It mainly consists of hydrogen, methane, ethane and olefins and can be used as a fuel.
 - **Rohöl** → `OEO_00000115` — Crude oil is a portion of mater of fossil origin comprising a mixture of hydrocarbons and associated impurities, such as sulphur. It exists in the liquid phase under normal surface temperature and pressure and its physical characteristics (density, viscosity, etc.) are highly variable. This category includes field or lease condensate recovered from associated and non-associated gas where it is commingled with the commercial crude oil stream.
 - **Sekundärenergieträger** → `OEO_00140079` — A secondary energy carrier is an energy carrier that has the secondary energy carrier disposition.
@@ -3700,7 +3700,7 @@ Includes motor gasoline blending components (excluding additives/oxygenates), e.
 - **Photon** → `OEO_00230021` — A photon is a material entity that is a light particle.
 - **Plutonium** → `OEO_00140091` — Plutonium is a portion of matter with the chemical formula Pu. It has a solid normal state of matter.
 - **Primärenergieträger** → `OEO_00140078` — A primary energy carrier is an energy carrier that has the disposition primary energy carrier disposition.
-- **PtL-Kraftstoff** → `OEO_00010019` — PtL fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.
+- **PtL-Kraftstoff** → `OEO_00010019` — Power-to-liquid (PtL) fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.
 - **Raffineriegas** → `OEO_00010326` — Refinery gas is a gas mixture that is produced as a by-product of a mineral oil refining process. It mainly consists of hydrogen, methane, ethane and olefins and can be used as a fuel.
 - **Rohöl** → `OEO_00000115` — Crude oil is a portion of mater of fossil origin comprising a mixture of hydrocarbons and associated impurities, such as sulphur. It exists in the liquid phase under normal surface temperature and pressure and its physical characteristics (density, viscosity, etc.) are highly variable. This category includes field or lease condensate recovered from associated and non-associated gas where it is commingled with the commercial crude oil stream.
 - **Sekundärenergieträger** → `OEO_00140079` — A secondary energy carrier is an energy carrier that has the secondary energy carrier disposition.
@@ -4942,7 +4942,7 @@ Includes motor gasoline blending components (excluding additives/oxygenates), e.
 - **Photon** → `OEO_00230021` — A photon is a material entity that is a light particle.
 - **Plutonium** → `OEO_00140091` — Plutonium is a portion of matter with the chemical formula Pu. It has a solid normal state of matter.
 - **Primärenergieträger** → `OEO_00140078` — A primary energy carrier is an energy carrier that has the disposition primary energy carrier disposition.
-- **PtL-Kraftstoff** → `OEO_00010019` — PtL fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.
+- **PtL-Kraftstoff** → `OEO_00010019` — Power-to-liquid (PtL) fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.
 - **Raffineriegas** → `OEO_00010326` — Refinery gas is a gas mixture that is produced as a by-product of a mineral oil refining process. It mainly consists of hydrogen, methane, ethane and olefins and can be used as a fuel.
 - **Rohöl** → `OEO_00000115` — Crude oil is a portion of mater of fossil origin comprising a mixture of hydrocarbons and associated impurities, such as sulphur. It exists in the liquid phase under normal surface temperature and pressure and its physical characteristics (density, viscosity, etc.) are highly variable. This category includes field or lease condensate recovered from associated and non-associated gas where it is commingled with the commercial crude oil stream.
 - **Sekundärenergieträger** → `OEO_00140079` — A secondary energy carrier is an energy carrier that has the secondary energy carrier disposition.
@@ -5239,7 +5239,7 @@ The prompt's own wording:
 - **Anteil elektrischer Energie** → `OEO_00020256` — An electrical energy share value is a fraction value that quantifies the share of electrical energy (degree of electrification).
 - **Anteil erneuerbarer Energien** → `OEO_00020255` — A renewable energy share value is a fraction value that quantifies a share of renewable energy (RE-share)
 - **Auslastung** → `OEO_00320072` — A utilisation value is a fraction value that describes the instantaneous share of a maximum value that is utilised.
-- **BIP-Wachstum** → `OEO_00350001` — Annual GDP growth is an economic value that quantifies the difference between GDP in one year compared to the previous year.
+- **BIP-Wachstum** → `OEO_00350001` — Annual gross domestic product (GDP) growth is an economic value that quantifies the difference between gross domestic product in one year compared to the previous year.
 - **Beimischungsquote** → `OEO_00010452` — A fuel blending quota value is a fraction value that quantifies a fuel blending quota.
 - **Diskontsatz** → `OEO_00240021` — A discount rate is an economic value with the unit percent that refers to the interest rate used in discounted cash flow (DCF) analysis to determine the present value of future cash flows.
 - **Emissionsfaktor** → `OEO_00340063` — An emission factor value is a fraction value that quantifies an emission factor as quotient of the emissions or removals of a gas per unit activity.

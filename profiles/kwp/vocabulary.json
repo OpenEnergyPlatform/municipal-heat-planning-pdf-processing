@@ -57,12 +57,12 @@
   ],
   "mhpo_sha256": "0ee5d1313c61eda5e6d28222c8c233850c8fae94c0db9835b1fc9b0dd8b2fd66",
   "oeo_file": "oeo-closure.owl",
-  "oeo_sha256": "0642170268b6e207fe56ff7b455a6216cc41084a56dbe67190e4bc1caf17ea1a",
-  "oeo_version_iri": "https://openenergyplatform.org/ontology/oeo/releases/2.14.0/oeo.owl",
+  "oeo_sha256": "55d2b33ea68c6dd6e7ddb7c293d88c49d2b852f394ec2b0e752d26c718ff05fb",
+  "oeo_version_iri": "https://openenergyplatform.org/ontology/oeo/releases/2.15.0/oeo.owl",
   "sources": {
    "mhpkg": "99bb27302110",
    "mhpo": "32d694a86b04",
-   "oeo": "v2.14.0"
+   "oeo": "v2.15.0"
   }
  },
  "sets": {
@@ -303,6 +303,7 @@
    "OEO_00020255",
    "OEO_00020256",
    "OEO_00020423",
+   "OEO_00020521",
    "OEO_00030035",
    "OEO_00040003",
    "OEO_00040008",
@@ -1807,10 +1808,10 @@
     "liquid synthetic fuel",
     "synthetic liquid fuel"
    ],
-   "definition": "PtL fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.",
+   "definition": "Power-to-liquid (PtL) fuel is a liquid synthetic fuel produced in a power-to-liquid system from water and carbon dioxide using electrical energy.",
    "deprecated": false,
    "kind": "class",
-   "label": "PtL fuel",
+   "label": "power-to-liquid fuel",
    "parents": [
     "OEO_00010156"
    ]
@@ -2341,10 +2342,10 @@
    "alt_labels": [
     "CO2-Preis"
    ],
-   "definition": "A CO2 price is an emission price of emitting a certain CO2 emission value.",
+   "definition": "A carbon dioxide (CO2) price is an emission price of emitting a certain carbon dioxide emission value.",
    "deprecated": false,
    "kind": "class",
-   "label": "CO2 price",
+   "label": "carbon dioxide price",
    "parents": [
     "OEO_00010268"
    ]
@@ -2365,10 +2366,10 @@
    "alt_labels": [
     "CO2-Zertifikatspreis"
    ],
-   "definition": "A CO2 emission certificate price is an emission price of an CO2 emission certificate that allows the emission of certain CO2 emission value.",
+   "definition": "A carbon dioxide (CO2) emission certificate price is an emission price of a carbon dioxide emission certificate that allows the emission of a certain carbon dioxide emission value.",
    "deprecated": false,
    "kind": "class",
-   "label": "CO2 emission certificate price",
+   "label": "carbon dioxide emission certificate price",
    "parents": [
     "OEO_00020154"
    ]
@@ -3383,6 +3384,36 @@
    "parents": [
     "OEO_00000220",
     "OEO_00010016"
+   ]
+  },
+  "OEO_00020519": {
+   "alt_labels": [],
+   "definition": "A relation between an information content entity and a sector that specifies context of the information content entity with respect to the sector.",
+   "deprecated": false,
+   "domain": [
+    "IAO_0000030"
+   ],
+   "kind": "object_property",
+   "label": "refers to sector",
+   "parents": [
+    "IAO_0000136",
+    "OEO_00370000",
+    "topObjectProperty"
+   ],
+   "range": [
+    "BFO_0000001"
+   ]
+  },
+  "OEO_00020521": {
+   "alt_labels": [
+    "Anzahl"
+   ],
+   "definition": "A count value is a dimensionless quantity value that represents the amount of a countable entity. Its unit is 1.",
+   "deprecated": false,
+   "kind": "class",
+   "label": "count value",
+   "parents": [
+    "OEO_00000350"
    ]
   },
   "OEO_00030022": {
@@ -4562,10 +4593,10 @@
   },
   "OEO_00340066": {
    "alt_labels": [],
-   "definition": "A CO2 emission value is a greenhouse gas emission value that quantifies a CO2 emission rate and has a mass unit.",
+   "definition": "A carbon dioxide (CO2) emission value is a greenhouse gas emission value that quantifies a carbon dioxide emission rate and has a mass unit.",
    "deprecated": false,
    "kind": "class",
-   "label": "CO2 emission value",
+   "label": "carbon dioxide emission value",
    "parents": [
     "OEO_00340065"
    ]
@@ -4577,15 +4608,15 @@
    "kind": "class",
    "label": "population count",
    "parents": [
-    "OEO_00000350"
+    "OEO_00020521"
    ]
   },
   "OEO_00350001": {
    "alt_labels": [],
-   "definition": "Annual GDP growth is an economic value that quantifies the difference between GDP in one year compared to the previous year.",
+   "definition": "Annual gross domestic product (GDP) growth is an economic value that quantifies the difference between gross domestic product in one year compared to the previous year.",
    "deprecated": false,
    "kind": "class",
-   "label": "annual GDP growth",
+   "label": "annual gross domestic product growth",
    "parents": [
     "OEO_00140127"
    ]
@@ -4651,6 +4682,48 @@
    ],
    "range": [
     "OEO_00000407"
+   ]
+  },
+  "OEO_00370009": {
+   "alt_labels": [],
+   "definition": "A relation between a relational quantity value or (composed) unit A and a quantity value or unit B in which B is the numerator of A.",
+   "deprecated": false,
+   "domain": [
+    "BFO_0000031",
+    "OEO_00000350",
+    "OEO_00010489"
+   ],
+   "kind": "object_property",
+   "label": "has numerator",
+   "parents": [
+    "BFO_0000051",
+    "topObjectProperty"
+   ],
+   "range": [
+    "BFO_0000031",
+    "OEO_00000350",
+    "OEO_00010489"
+   ]
+  },
+  "OEO_00370010": {
+   "alt_labels": [],
+   "definition": "A relation between a relational quantity value or (composed) unit A and a quantity value or unit B in which B is the denominator of A.",
+   "deprecated": false,
+   "domain": [
+    "BFO_0000031",
+    "OEO_00000350",
+    "OEO_00010489"
+   ],
+   "kind": "object_property",
+   "label": "has denominator",
+   "parents": [
+    "BFO_0000051",
+    "topObjectProperty"
+   ],
+   "range": [
+    "BFO_0000031",
+    "OEO_00000350",
+    "OEO_00010489"
    ]
   },
   "OEO_00390001": {
