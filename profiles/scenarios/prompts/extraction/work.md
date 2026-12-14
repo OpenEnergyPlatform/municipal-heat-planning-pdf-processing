@@ -1,6 +1,7 @@
 Say whose results the lines under "passage" state: under "found" each shown line that names another work than this publication whose results lines of the piece state, with the work's name; under "own" the shown line that shows the other lines state this publication's own results.
 
-* "field" says what counts as a work ("means"): a study, report, model run or publication this publication presents, compares, reviews or cites, such as each row of a table that compares studies, or a section about one study.
+* "field" says what counts as a work ("means"): a study, report or publication this publication presents, compares, reviews or cites, such as each row of a table that compares studies, or a section about one study.
+* A single scenario, a country or a region is no work, and neither are words that name no particular work, such as "several studies" or "these scenarios". A scenario of another study belongs to that study: name the study where a shown line names it, and nothing where none does.
 * Each line starts with its address, a line of another block with the block's letter before it. A line that "|" divides has cells, counted from 1, wherever it stands: 12.2 is the second cell of line 12.
 <!-- way: answer_with=address -->
 * "found": "at" is the cell or line that names the work, or the stretch of lines whose results belong to it, such as 4-6; "words" are the work's name as a line of it prints it, character for character. A heading, or a table's title or head, that names one work speaks for every line of the piece: name it once, at its own address. Name each work once per line or stretch.

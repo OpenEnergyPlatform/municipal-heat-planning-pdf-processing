@@ -328,7 +328,11 @@ its document, which stays unfinished for a later run (owner decision
 The sentences are HyDE sentences, as a document would print the value (owner
 decision 2026-11-05, `runner.make_seek_probes`). Every field gets one written for
 this document by the model, from its label, description and the names of its
-list and from what the document says of itself (`phrase_payload`,
+list, from the example the spec gives of the field where the step that writes
+the sentences has the rule `field_example` on (the input `example` of the preset
+`sentences`, owner decision 2026-12-14; read with that step's own values,
+whichever step asks the sentence) and from what the document says of itself
+(`phrase_payload`,
 `document_context`: a plan's municipality, a publication's title; owner decision
 2026-11-09), and its label only where no sentence could be written. Each sentence
 is traced as `seek_probe` and asked in its document's turn (see The adaptive
@@ -1754,8 +1758,11 @@ in its line as it is has no `value_raw`, whatever marks stand right at it, as ev
 
 The request for a field asked once per document can also show the spec's example
 of the field (rule `field_example`, off in the default profile and in kwp, on in
-the `document_fields` step of the scenarios profile). It is a part of its own
-beside the field (`example`, the input `field_example` of the preset `docfield`):
+the steps `publication_title`, `document_fields` and `sentences` of the scenarios
+profile), and so can the request that writes a field's search sentence. It is a
+part of its own
+beside the field (`example`, the input `field_example` of the presets `docfield`
+and `sentences`):
 the line a document prints (`line`) and the values it gives (`values`; a value of a
 list as its words and the name of its entry, `entry_name`, since an answer names an
 entry by its number in the request's list), `addressed.field_example`. Only a

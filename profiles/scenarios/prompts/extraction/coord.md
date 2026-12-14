@@ -24,7 +24,7 @@ The question is about the value under "value": its words and its address. "passa
 <!-- /way -->
 
 <!-- with: work -->
-The question asks one detail of the work under "work", a work this publication presents, compares, reviews or cites, which the shown lines name.
+The question asks one detail of the work under "work": another work this publication presents, compares, reviews or cites, which one of the shown lines names. "field" says what the detail is for this publication itself; here it is asked for that work: its title, its year, its organisation or its short name, as a shown line prints it for the work, such as the work's entry in a list of references. What a line prints for this publication or for a different work is no answer.
 
 <!-- with: field -->
 "field" is the value's field with what it means ("means").

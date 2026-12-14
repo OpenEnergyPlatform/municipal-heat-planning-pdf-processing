@@ -176,6 +176,19 @@
           "max_tokens": 2048
         }
       }
+    },
+    {
+      "set": "sentences",
+      "to": {
+        "id": "sentences",
+        "box": "ask",
+        "preset": "sentences",
+        "rules": {
+          "field_example": true,
+          "temperature": 0,
+          "max_tokens": 300
+        }
+      }
     }
   ]
 }

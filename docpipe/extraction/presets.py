@@ -207,12 +207,14 @@ PRESETS = _Registry({preset.name: preset for preset in (
         "one question, this order is made once per field and kept with the "
         "harvest. To change it: switch it off (every field then reads the "
         "chunks in the document's order), the inputs (the field's name, what "
-        "it means, the names of its list, what the document says of itself) "
+        "it means, the names of its list, its example where the rule "
+        "`field_example` shows it, what the document says of itself) "
         "or the prompt `phrase`.",
         "phrase",
         (i("label", "field", "label"),
          i("description", "field", "description"),
          i("names", "field", "vocabulary"),
+         i("example", "field", "field_example"),
          i("document", "context", "as_is")),
         "phrase", {"to": "chunk_order"},
         top=True, decided="2026-11-05, 2026-11-09", group="order"),

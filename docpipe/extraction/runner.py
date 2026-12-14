@@ -1541,7 +1541,8 @@ def document_specs(db_path, spec: Spec, document_axes: Optional[Callable]):
 
 
 # What a field's sentence request may carry (`phrase_payload`).
-PHRASE_KEYS = ("label", "description", "names", "document", "frame")
+PHRASE_KEYS = ("label", "description", "names", "example", "document",
+               "frame")
 
 
 def phrase_told(prompt) -> str:
@@ -1603,12 +1604,18 @@ def phrase_payload(parameter, context: Optional[dict] = None,
     writes it (*step*, `sentence_step` where None), from the field (its
     name, what it means and the names of its list, owner decision
     2026-11-05) and from what the document says of itself (*context*, its
-    texts only)."""
+    texts only). Read with that step's own values, whichever step asks: the
+    box that orders the chunks of a field of the whole document asks the
+    sentence too, and what a rule of the step that writes it shows (the
+    field's example, `field_example`) is shown there as well."""
     from . import general, shows
+    from .engine import Engine
     context = {k: v for k, v in (context or {}).items()
                if isinstance(v, str) and v.strip()}
-    inputs = general.parts_of(step or sentence_step())["inputs"]
-    return shows.apart(inputs, {"field": parameter, "context": context})
+    node = step or sentence_step()
+    with rules.in_step(rules.stepped(node, Engine.own_values(node))):
+        return shows.apart(general.parts_of(node)["inputs"],
+                           {"field": parameter, "context": context})
 
 
 def sentences_written(profile=None) -> str:

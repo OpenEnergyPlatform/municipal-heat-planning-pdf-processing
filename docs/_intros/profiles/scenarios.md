@@ -63,7 +63,7 @@ A run harvests a publication piece by piece (owner decisions 2026-11-04,
 `coordinates.order` names three coordinates, `work`, `year_kind` and `scenario`, and
 English prompts serve it. The publication is cut into pieces of at most `piece_lines`
 numbered lines (a number of the flow, which the profile inherits from the default), its figures are written once per run into a caption and numbers
-(`extraction/transcribe`), and every piece is read for every parameter, the
+(`extraction/transcribe`: the caption holds the title, one line for each axis with its scale, one for each legend entry and one for each other printed text, the numbers hold values of the data only; owner decision 2026-12-14, since in 53 of 162 figures of six publications of m9 legend names or the numbers along an axis stood under the numbers, where a field that reads names does not look), and every piece is read for every parameter, the
 publication's own fields (title, authors, date) and its study or its own
 scenarios included, in the order a reranker gives the pieces for each
 parameter. `extraction/find` asks for all values of a parameter in a piece as
@@ -157,7 +157,18 @@ Q. Doe1,*, John Smith2 and Maria Garcia-Lopez1" gives three authors; an institut
 and a university printed in one line are two entries). The `document_fields` step
 shows that example as a part of its own beside the field (`example`, rule
 `field_example`, owner decision 2026-11-24; kwp leaves it off on purpose), and
-only such a request is told what it is.
+only such a request is told what it is. Since 2026-12-14 the request that
+writes a field's search sentence shows it too (the input `example` of the preset
+`sentences`, the rule on at the profile's step `sentences`, `flow.json`); it is
+read with that step's values whichever step asks the sentence, so the sentence
+of a field of the whole document shows it as well. Its prompt `extraction/phrase` asks for a line as the
+publication itself prints such a value, a row of names for the authors, a
+sentence of the results for a region, and never for a sentence about the
+publication or for its title: in six publications of the harvest m9 the sentences
+read "The author of the publication <title> is John Doe.", 1,494 of 1,657 held
+the publication's whole title, 34 the prompt's own example, and of the 1,274
+written after a search without a find 680 were a sentence that had been searched
+with before.
 
 The `find` and `docfield` prompts hold a value's words to the piece that carries
 it, a clause, a list entry, one table cell, not the whole paragraph: an author
@@ -415,9 +426,19 @@ about one of them. Before any value is read, `extraction/work` asks every piece 
 which shown lines name another work whose results the lines of the piece state
 (`found`) and which line shows that the rest are this publication's own (`own`, an
 address or 0); the `works` block of the spec names the field and the details of a
-work. Each name is asked against the list of works with the `names` request; each
+work. A single scenario, a country or a region is no work, and neither are words
+that name no particular work; a scenario of another study belongs to that study
+(`works.means` and the prompt, which until then counted a "model run" as a work).
+Owner decision 2026-12-14: in six publications of m9 the works named were, beside
+real references, scenario names ("Symphony 1.5C" in 19 pieces of the publication
+that presents it), countries and words such as "several studies", and a value on
+such a line belongs to another work, so that the graph, which writes a scenario
+only where a name of this publication's own names it, lost it. Each name is asked against the list of works with the `names` request; each
 new work is then asked at its own line for its title, its organisation, its year
-and its short name (`works.fields` of the spec), side by side, one `coord` request each
+and its short name (`works.fields` of the spec; the request shows the field as
+this publication has it, and its prompt says the detail is asked of the work:
+in m9 51 of 112 title questions answered 0 although the work's own entry in the
+list of references printed its title), side by side, one `coord` request each
 (owner decisions 2026-11-08, h, and 2026-11-09). Those values are values of that
 work, with `work` "another work" and the work's name under `work_means`; the
 harvest keeps them, the graph does not (the document's condition

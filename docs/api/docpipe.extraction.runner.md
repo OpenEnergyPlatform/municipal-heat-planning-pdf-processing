@@ -869,7 +869,10 @@ What a field's sentence request carries: the inputs of the step that
 writes it (*step*, `sentence_step` where None), from the field (its
 name, what it means and the names of its list, owner decision
 2026-11-05) and from what the document says of itself (*context*, its
-texts only).
+texts only). Read with that step's own values, whichever step asks: the
+box that orders the chunks of a field of the whole document asks the
+sentence too, and what a rule of the step that writes it shows (the
+field's example, `field_example`) is shown there as well.
 
 ### sentences_written
 

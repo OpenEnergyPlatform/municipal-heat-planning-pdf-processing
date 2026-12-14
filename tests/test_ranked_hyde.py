@@ -88,6 +88,72 @@ def test_a_list_parameter_is_written_with_its_names_a_string_one_without():
         "name": "Paper 4"}
 
 
+# Promise (owner decision 2026-12-14, on the search sentences of the scenario
+# harvest m9, which read "The author of the publication ... is John Doe."):
+# the request for a field's sentence shows the example the spec gives of the
+# field where the step that writes the sentences has the rule
+# `field_example` on, AND not where it has not, whose request stays as it
+# was; AND it does so whichever step asks the sentence; AND the prompt says
+# what the example is only to a request that carries it; AND the scenario
+# profile's step has the rule on, kwp's not.
+def sentences_step(**own) -> dict:
+    return {"id": "sentences", "box": "ask", "preset": "sentences",
+            "rules": {"temperature": 0, "max_tokens": 300, **own}}
+
+
+def test_a_field_s_sentence_is_shown_the_field_s_example_where_its_step_says():
+    from docpipe import prompts
+    from docpipe.extraction import thread
+    from docpipe.profile import load_profile
+    author = BY_URI["publication_author"]
+    shown = runner.phrase_payload(author, {"name": "Paper 4"},
+                                  sentences_step(field_example=True))
+    assert shown["example"]["line"] == author.example["source"]
+    # the failure by construction: the step does not say so, and the
+    # request is the one it was
+    bare = runner.phrase_payload(author, {"name": "Paper 4"},
+                                 sentences_step())
+    assert "example" not in bare
+    assert bare == {key: value for key, value in shown.items()
+                    if key != "example"}
+    prompt = prompts.load(runner.PHRASE_PROMPT_ID, load_profile("scenarios"))
+    told = thread.cut(prompt)
+    assert '"example"' in told.system(shown.keys()).text
+    assert '"example"' not in told.system(bare.keys()).text
+    assert '"example"' in runner.phrase_told(prompt)
+
+
+def test_the_example_is_shown_whichever_step_asks_the_sentence():
+    from docpipe import rules
+    author = BY_URI["publication_author"]
+    step = sentences_step(field_example=True)
+    # the box that orders the chunks of a field of the whole document asks
+    # the sentence from its own step, which sets no such rule
+    with rules.in_step(rules.stepped({"id": "document_order",
+                                      "box": "order"}, {})):
+        assert "example" in runner.phrase_payload(author, None, step)
+        # the failure by construction: read with the asking step's values
+        # alone, the rule is off there
+        assert rules.get("field_example") is False
+    # and a step that sets it does not show it for a step that does not
+    with rules.in_step(rules.stepped({"id": "document_fields", "box": "ask"},
+                                     {"field_example": True})):
+        assert "example" not in runner.phrase_payload(
+            author, None, sentences_step(field_example=False))
+
+
+def test_the_scenario_profile_shows_the_example_at_its_sentences_and_kwp_not():
+    from docpipe.extraction import blocks, flow
+    from docpipe.profile import load_profile
+
+    def step_of(name: str) -> dict:
+        return next(node for node, _frames
+                    in flow.walk(flow.tree_of(load_profile(name)))
+                    if blocks.target_of(node) == "chunk_order")
+    assert step_of("scenarios")["rules"].get("field_example") is True
+    assert not step_of("kwp")["rules"].get("field_example")
+
+
 def test_a_publication_says_its_title_from_the_index():
     conn = sqlite3.connect(":memory:")
     conn.execute("CREATE TABLE DocumentMeta (document INTEGER, title TEXT)")
